@@ -64,3 +64,35 @@ export function exportToExcel(data: any[], fileName: string, sheetName: string =
     window.URL.revokeObjectURL(url);
     document.body.removeChild(a);
 }
+
+
+/**
+ * Exports multiple sheets to a single Excel file.
+ * @param sheets Array of { name: string, data: any[] }
+ * @param fileName Name of the file (without extension)
+ */
+export function exportMultiSheetToExcel(sheets: { name: string, data: any[] }[], fileName: string) {
+    if (!sheets || sheets.length === 0 || sheets.every(s => !s.data || s.data.length === 0)) {
+        alert("Tidak ada data untuk di-export");
+        return;
+    }
+
+    const workbook = XLSX.utils.book_new();
+
+    sheets.forEach(sheet => {
+        if (!sheet.data || sheet.data.length === 0) return;
+        const worksheet = XLSX.utils.json_to_sheet(sheet.data);
+        XLSX.utils.book_append_sheet(workbook, worksheet, sheet.name.substring(0, 31));
+    });
+
+    const wbout = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    const blob = new Blob([wbout], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${fileName}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+}

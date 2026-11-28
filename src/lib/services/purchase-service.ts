@@ -13,7 +13,14 @@ export async function createPurchaseRequestService(data: any, userId: string) {
     return await prisma.$transaction(async (tx: any) => {
         const txDate = data.date ? new Date(data.date) : new Date();
         const dateStr = `${txDate.getFullYear()}${(txDate.getMonth() + 1).toString().padStart(2, '0')}${txDate.getDate().toString().padStart(2, '0')}`;
-        const prefix = `KB-PR-${dateStr}-`;
+        let prefix = `KB-PR-${dateStr}-`;
+        if (data.category === "PEMBELIAN") {
+            const taxRatePercent = Number(data.taxRate || 0);
+            const totalDiscountNominal = Number(data.totalDiscount || 0);
+            const hasItemDisc = (data.items || []).some((i: any) => Number(i.discount || 0) > 0);
+            const hasTaxOrDisc = taxRatePercent > 0 || totalDiscountNominal > 0 || hasItemDisc;
+            prefix = hasTaxOrDisc ? `KB-PR-LPBD-${dateStr}-` : `KB-PR-LPB-${dateStr}-`;
+        }
         const latest = await tx.purchaseRequest.findFirst({
             where: { number: { startsWith: prefix } },
             orderBy: { number: 'desc' }
@@ -38,11 +45,20 @@ export async function createPurchaseRequestService(data: any, userId: string) {
                 invoiceNumber: data.invoiceNumber,
                 receiptNumber: data.receiptNumber,
                 items: {
+                    vendorName: data.vendorName || null,
+                warehouseId: data.warehouseId || null,
+                taxRate: Number(data.taxRate || 0),
+                totalDiscount: Number(data.totalDiscount || 0),
+                items: {
                     create: data.items.map((i: any) => ({
+                        productId: i.productId || null,
                         itemName: i.itemName,
-                        quantity: i.quantity,
-                        estimatedPrice: i.estimatedPrice
+                        quantity: Number(i.quantity),
+                        estimatedPrice: Number(i.estimatedPrice),
+                        discount: Number(i.discount || 0),
+                        uom: i.uom || null
                     }))
+                }
                 }
             }
         });
@@ -77,6 +93,10 @@ export async function updatePurchaseRequestService(id: string, data: any, userId
                 salesPerson: data.salesPerson,
                 invoiceNumber: data.invoiceNumber,
                 receiptNumber: data.receiptNumber,
+                vendorName: data.vendorName !== undefined ? data.vendorName : undefined,
+                warehouseId: data.warehouseId !== undefined ? data.warehouseId : undefined,
+                taxRate: data.taxRate !== undefined ? Number(data.taxRate) : undefined,
+                totalDiscount: data.totalDiscount !== undefined ? Number(data.totalDiscount) : undefined,
                 updatedAt: new Date()
             }
         });
@@ -89,9 +109,12 @@ export async function updatePurchaseRequestService(id: string, data: any, userId
         await tx.purchaseRequestItem.createMany({
             data: data.items.map((i: any) => ({
                 purchaseRequestId: id,
+                productId: i.productId || null,
                 itemName: i.itemName,
-                quantity: i.quantity,
-                estimatedPrice: i.estimatedPrice
+                quantity: Number(i.quantity),
+                estimatedPrice: Number(i.estimatedPrice),
+                discount: Number(i.discount || 0),
+                uom: i.uom || null
             }))
         });
 
@@ -178,6 +201,8 @@ export async function createGoodsReceiptService(data: any, userId: string) {
                 grandTotal: grandTotal,
                 cashbacks: data.cashbacks || [],
                 isVerified: false,
+                stockPosted: data.stockPosted !== false,
+                purchaseRequestId: data.purchaseRequestId || null,
                 paymentStatus: "PENDING",
                 items: {
                     create: data.items.map((item: any) => ({
@@ -191,7 +216,9 @@ export async function createGoodsReceiptService(data: any, userId: string) {
             }
         });
 
-        // Always add stock at creation stage (Option A)
+        const shouldPostStock = data.stockPosted !== false;
+        if (shouldPostStock) {
+        // Option A: Add stock at creation stage
         for (const item of data.items) {
             const vendorName = data.receivedFrom || "CIBINONG";
             await tx.stock.upsert({
@@ -222,6 +249,8 @@ export async function createGoodsReceiptService(data: any, userId: string) {
                 }
             });
         }
+
+        } // End if (shouldPostStock)
 
         // ─── FASE 2a: Create ProductLot for each item ───────────────────
         // Fetch the newly created GoodsReceiptItems to get their IDs
@@ -710,26 +739,126 @@ export async function updatePurchaseRequestStatusService(id: string, status: str
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
 
-    const data: any = { status };
-    if (status === "APPROVED_BY_ADMIN") {
-        data.approvedById = userId;
-        data.approvedAt = new Date();
-    } else if (status === "VERIFIED_BY_FINANCE") {
-        data.verifiedById = userId;
-        data.verifiedAt = new Date();
-    } else if (status === "REJECTED") {
-        // Just status
-    }
+    return await prisma.$transaction(async (tx: any) => {
+        const pr = await tx.purchaseRequest.findUnique({
+            where: { id },
+            include: { items: { include: { product: true } } }
+        });
 
-    const res = await prisma.purchaseRequest.update({
-        where: { id },
-        data
-    });
+        if (!pr) throw new Error("Pengajuan tidak ditemukan.");
 
-    revalidatePath("/purchase");
-    revalidatePath("/operational");
-    revalidatePath("/finance");
-    return { success: true, request: res };
+        const data: any = { status };
+        if (status === "APPROVED_BY_ADMIN") {
+            data.approvedById = userId;
+            data.approvedAt = new Date();
+        } else if (status === "VERIFIED_BY_FINANCE") {
+            data.verifiedById = userId;
+            data.verifiedAt = new Date();
+
+            // IF category === "PEMBELIAN" and not already converted to GoodsReceipt
+            if (pr.category === "PEMBELIAN" && !pr.goodsReceiptId) {
+                // Determine warehouse
+                let targetWarehouseId = pr.warehouseId;
+                if (!targetWarehouseId) {
+                    const defaultWh = await tx.warehouse.findFirst();
+                    targetWarehouseId = defaultWh?.id;
+                }
+                if (!targetWarehouseId) throw new Error("Gudang tujuan tidak ditemukan.");
+
+                const txDate = pr.date || new Date();
+                const day = String(txDate.getDate()).padStart(2, "0");
+                const month = String(txDate.getMonth() + 1).padStart(2, "0");
+                const year = txDate.getFullYear();
+                const dateStr = `${day}${month}${year}`;
+
+                const taxRatePercent = Number(pr.taxRate || 0);
+                const totalDiscountNominal = Number(pr.totalDiscount || 0);
+                const hasItemDisc = pr.items.some((i: any) => Number(i.discount || 0) > 0);
+                const hasTaxOrDisc = taxRatePercent > 0 || totalDiscountNominal > 0 || hasItemDisc;
+
+                const prefix = hasTaxOrDisc ? `KB-LPBD-${dateStr}-` : `KB-LPB-${dateStr}-`;
+
+                const latest = await tx.goodsReceipt.findFirst({
+                    where: { receiptNumber: { startsWith: prefix } },
+                    orderBy: { receiptNumber: "desc" }
+                });
+
+                let nextNum = 1;
+                if (latest) {
+                    const parts = latest.receiptNumber.split("-");
+                    const lastSeq = parseInt(parts[parts.length - 1]);
+                    if (!isNaN(lastSeq)) nextNum = lastSeq + 1;
+                }
+                const receiptNumber = `${prefix}${String(nextNum).padStart(3, "0")}`;
+
+                let grossAmount = 0;
+                let totalItemDiscounts = 0;
+                pr.items.forEach((i: any) => {
+                    const lineGross = (Number(i.quantity) || 0) * (Number(i.estimatedPrice) || 0);
+                    const lineDiscount = Number(i.discount || 0);
+                    grossAmount += lineGross;
+                    totalItemDiscounts += lineDiscount;
+                });
+
+                const subtotalExact = grossAmount - totalItemDiscounts;
+                const exactDpp = subtotalExact - totalDiscountNominal;
+                const exactDppNilaiLain = taxRatePercent === 12 ? (exactDpp * (11 / 12)) : exactDpp;
+                const exactTaxAmount = taxRatePercent > 0 ? (exactDppNilaiLain * (taxRatePercent / 100)) : 0;
+
+                const subtotal = Math.round(subtotalExact);
+                const taxAmount = Math.round(exactTaxAmount);
+                const grandTotal = Math.round(exactDpp + exactTaxAmount);
+
+                const gr = await tx.goodsReceipt.create({
+                    data: {
+                        receiptNumber,
+                        formNumber: pr.number,
+                        receivedFrom: pr.vendorName || "CIBINONG",
+                        warehouseId: targetWarehouseId,
+                        salesPerson: pr.salesPerson || "UMUM",
+                        notes: `Dari Pengajuan: ${pr.number}${pr.notes ? " - " + pr.notes : ""}`,
+                        date: txDate,
+                        createdById: userId,
+                        subtotal: subtotal,
+                        totalDiscount: totalDiscountNominal,
+                        taxRate: taxRatePercent,
+                        taxAmount: taxAmount,
+                        isTaxCreditable: true,
+                        grandTotal: grandTotal,
+                        isVerified: false,
+                        stockPosted: false, // STOK BELUM MASUK HINGGA DIVERIFIKASI GUDANG!
+                        paymentStatus: "PENDING",
+                        purchaseRequestId: pr.id,
+                        items: {
+                            create: pr.items.map((item: any) => ({
+                                productId: item.productId,
+                                quantity: item.quantity,
+                                purchasePrice: item.estimatedPrice,
+                                discount: item.discount || 0,
+                                uom: item.uom || item.product?.uom || "KARTON"
+                            }))
+                        }
+                    }
+                });
+
+                data.goodsReceiptId = gr.id;
+                data.receiptNumber = gr.receiptNumber;
+            }
+        } else if (status === "REJECTED") {
+            // Rejected
+        }
+
+        const res = await tx.purchaseRequest.update({
+            where: { id },
+            data
+        });
+
+        revalidatePath("/purchase");
+        revalidatePath("/warehouse");
+        revalidatePath("/operational");
+        revalidatePath("/finance");
+        return { success: true, request: res };
+    }, { timeout: 30000 });
 }
 
 export async function executePurchaseRequestService(id: string, paymentData: any, userId: string) {

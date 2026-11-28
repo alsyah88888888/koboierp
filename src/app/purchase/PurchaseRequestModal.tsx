@@ -7,17 +7,26 @@ import { Plus, Trash2, X, ClipboardList, Calculator } from "lucide-react";
 import { formatCurrency, cn } from "@/lib/utils";
 
 interface RequestItem {
+    productId?: string;
     itemName: string;
     quantity: number | "";
     estimatedPrice: number | "";
+    discount?: number | "";
+    uom?: string;
 }
 
 export function PurchaseRequestModal({ 
     onClose, 
-    initialPr 
+    initialPr,
+    products = [],
+    warehouses = [],
+    vendors = []
 }: { 
     onClose: () => void,
-    initialPr?: any 
+    initialPr?: any,
+    products?: any[],
+    warehouses?: any[],
+    vendors?: any[]
 }) {
     const isEditing = !!initialPr;
     const [category, setCategory] = useState(initialPr?.category || "PEMBELIAN");
@@ -26,6 +35,10 @@ export function PurchaseRequestModal({
     const [invoiceNumber, setInvoiceNumber] = useState(initialPr?.invoiceNumber || "");
     const [receiptNumber, setReceiptNumber] = useState(initialPr?.receiptNumber || "");
     const [notes, setNotes] = useState(initialPr?.notes || "");
+    const [vendorName, setVendorName] = useState(initialPr?.vendorName || (vendors?.[0]?.name || ""));
+    const [warehouseId, setWarehouseId] = useState(initialPr?.warehouseId || (warehouses?.[0]?.id || ""));
+    const [taxRate, setTaxRate] = useState<number | "">(initialPr?.taxRate !== undefined ? Number(initialPr.taxRate) : 0);
+    const [totalDiscount, setTotalDiscount] = useState<number | "">(initialPr?.totalDiscount !== undefined ? Number(initialPr.totalDiscount) : 0);
     const [salesRefs, setSalesRefs] = useState<any[]>([]);
     const [purchaseRefs, setPurchaseRefs] = useState<any[]>([]);
     const [isSalesDropdownOpen, setIsSalesDropdownOpen] = useState(false);
@@ -61,15 +74,18 @@ export function PurchaseRequestModal({
     const [items, setItems] = useState<RequestItem[]>(
         initialPr?.items?.length > 0 
             ? initialPr.items.map((i: any) => ({
+                productId: i.productId || "",
                 itemName: i.itemName,
                 quantity: i.quantity,
-                estimatedPrice: Number(i.estimatedPrice)
+                estimatedPrice: Number(i.estimatedPrice),
+                discount: Number(i.discount || 0),
+                uom: i.uom || i.product?.uom || "KARTON"
             }))
-            : [{ itemName: "", quantity: 1, estimatedPrice: 0 }]
+            : [{ productId: "", itemName: "", quantity: 1, estimatedPrice: 0, discount: 0, uom: "KARTON" }]
     );
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const addItem = () => setItems([...items, { itemName: "", quantity: 1, estimatedPrice: 0 }]);
+    const addItem = () => setItems([...items, { productId: "", itemName: "", quantity: 1, estimatedPrice: 0, discount: 0, uom: "KARTON" }]);
     const removeItem = (index: number) => setItems(items.filter((_, i) => i !== index));
 
     const updateItem = (index: number, field: string, value: any) => {
@@ -88,12 +104,22 @@ export function PurchaseRequestModal({
     };
 
     const totalEstimation = useMemo(() => {
-        return items.reduce((acc, item) => {
-            const q = Number(item.quantity) || 0;
-            const p = Number(item.estimatedPrice) || 0;
-            return acc + (q * p);
-        }, 0);
-    }, [items]);
+        let gross = 0;
+        let itemDiscounts = 0;
+        items.forEach(it => {
+            const q = Number(it.quantity) || 0;
+            const p = Number(it.estimatedPrice) || 0;
+            const d = Number(it.discount) || 0;
+            gross += (q * p);
+            itemDiscounts += d;
+        });
+        const subtotal = gross - itemDiscounts;
+        const discNominal = Number(totalDiscount) || 0;
+        const dpp = Math.max(0, subtotal - discNominal);
+        const taxPercent = Number(taxRate) || 0;
+        const taxAmount = taxPercent > 0 ? (taxPercent === 12 ? (dpp * 11 / 12 * 0.12) : (dpp * taxPercent / 100)) : 0;
+        return Math.round(dpp + taxAmount);
+    }, [items, totalDiscount, taxRate]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -110,12 +136,19 @@ export function PurchaseRequestModal({
                 notes,
                 category,
                 salesPerson,
+                vendorName: category === "PEMBELIAN" ? vendorName : undefined,
+                warehouseId: category === "PEMBELIAN" ? warehouseId : undefined,
+                taxRate: category === "PEMBELIAN" ? Number(taxRate || 0) : 0,
+                totalDiscount: category === "PEMBELIAN" ? Number(totalDiscount || 0) : 0,
                 invoiceNumber: invoiceNumber || undefined,
                 receiptNumber: receiptNumber || undefined,
                 items: items.map(i => ({
+                    productId: i.productId || undefined,
                     itemName: i.itemName,
                     quantity: Number(i.quantity),
-                    estimatedPrice: Number(i.estimatedPrice)
+                    estimatedPrice: Number(i.estimatedPrice),
+                    discount: Number(i.discount || 0),
+                    uom: i.uom || undefined
                 }))
             };
 
@@ -199,6 +232,102 @@ export function PurchaseRequestModal({
                             </div>
                         </div>
                     </div>
+
+                    {/* Additional Fields for PEMBELIAN */}
+                    {category === "PEMBELIAN" && (
+                        <div className="space-y-4 p-4 bg-primary/5 rounded-2xl border border-primary/10 animate-in fade-in slide-in-from-top-2 duration-300">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Supplier / Vendor</label>
+                                    <input
+                                        list="vendor-list"
+                                        type="text"
+                                        placeholder="Ketik / Pilih Supplier..."
+                                        value={vendorName}
+                                        onChange={e => setVendorName(e.target.value)}
+                                        className="w-full p-3 bg-white border-2 border-slate-200 rounded-xl text-sm font-bold focus:border-primary outline-none"
+                                    />
+                                    <datalist id="vendor-list">
+                                        {vendors.map((v: any) => (
+                                            <option key={v.id || v.name} value={v.name} />
+                                        ))}
+                                    </datalist>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Gudang Tujuan</label>
+                                    <select
+                                        value={warehouseId}
+                                        onChange={e => setWarehouseId(e.target.value)}
+                                        className="w-full p-3 bg-white border-2 border-slate-200 rounded-xl text-sm font-bold focus:border-primary outline-none"
+                                    >
+                                        <option value="">Pilih Gudang...</option>
+                                        {warehouses.map((w: any) => (
+                                            <option key={w.id} value={w.id}>{w.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Sales Person</label>
+                                    <div className="flex gap-2">
+                                        {["BC", "PF", "OWEN", "UMUM"].map((sp) => (
+                                            <button
+                                                key={sp}
+                                                type="button"
+                                                onClick={() => setSalesPerson(sp)}
+                                                className={cn(
+                                                    "flex-1 py-2.5 rounded-xl border-2 font-black text-xs transition-all",
+                                                    salesPerson === sp
+                                                        ? "bg-slate-900 border-slate-900 text-white shadow-md"
+                                                        : "bg-white border-slate-200 text-slate-500 hover:border-slate-300"
+                                                )}
+                                            >
+                                                {sp}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-primary/10">
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">PPN (%)</label>
+                                    <div className="flex gap-2">
+                                        {[0, 11, 12].map((rate) => (
+                                            <button
+                                                key={rate}
+                                                type="button"
+                                                onClick={() => setTaxRate(rate)}
+                                                className={cn(
+                                                    "flex-1 py-2 rounded-xl border-2 font-bold text-xs transition-all",
+                                                    taxRate === rate
+                                                        ? "bg-primary border-primary text-white"
+                                                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                                )}
+                                            >
+                                                {rate === 0 ? "Non-PPN (0%)" : rate + "%"}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Diskon Nota / Potongan Total (Rp)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="0"
+                                        value={totalDiscount ? Number(totalDiscount).toLocaleString("id-ID") : ""}
+                                        onChange={e => {
+                                            const raw = e.target.value.replace(/\D/g, "");
+                                            setTotalDiscount(raw ? parseInt(raw, 10) : 0);
+                                        }}
+                                        className="w-full p-2.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-bold text-right font-mono focus:border-primary outline-none"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Sales Person Selection for Operasional */}
                     {category === "OPERASIONAL" && (

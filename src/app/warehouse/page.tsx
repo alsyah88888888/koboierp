@@ -18,7 +18,7 @@ export default async function WarehousePage() {
         redirect("/login");
     }
     // 1. Fetch Products, Warehouses, Receipts, and latest GR item prices in parallel
-    const [products, warehouses, recentReceiptsRaw, latestGRItems, rawMovements] = await Promise.all([
+    const [products, warehouses, recentReceiptsRaw, latestGRItems, rawMovements, rawPendingPRs] = await Promise.all([
         prisma.product.findMany({
             include: { stocks: true },
             orderBy: { sku: 'asc' }
@@ -44,6 +44,17 @@ export default async function WarehousePage() {
         prisma.stockMovement.findMany({
             take: 10,
             orderBy: { createdAt: 'desc' },
+        }).catch(() => []),
+        prisma.purchaseRequest.findMany({
+            where: {
+                category: 'PEMBELIAN',
+                status: { notIn: ['REJECTED', 'EXECUTED'] }
+            },
+            include: {
+                items: { include: { product: true } },
+                requestedBy: { select: { name: true } }
+            },
+            orderBy: { createdAt: 'desc' }
         }).catch(() => [])
     ]);
 
@@ -119,5 +130,6 @@ export default async function WarehousePage() {
         warehouses={serializeDecimal(warehouses.map(w => JSON.parse(JSON.stringify(w))))}
         unverifiedReceipts={serializeDecimal(safeRecentReceipts)}
         movements={serializeDecimal(movements)}
+        pendingPurchaseRequests={serializeDecimal(rawPendingPRs)}
     />;
 }

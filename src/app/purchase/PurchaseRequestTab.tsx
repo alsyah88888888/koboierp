@@ -128,7 +128,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="font-mono text-primary font-bold">
-                                            {pr.number && (pr.number.startsWith('PR-') || pr.number.startsWith('KB-PR-')) ? pr.number : (
+                                            {pr.number && (pr.number.startsWith('PR-') || pr.number.startsWith('KB-PR')) ? pr.number : (
                                                 <span className="text-red-500 text-[10px] italic">Nomor Tidak Valid</span>
                                             )}
                                         </div>
@@ -159,6 +159,11 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                     </td>
                                     <td className="px-6 py-4">
                                         {getStatusBadge(pr.status)}
+                                        {pr.receiptNumber && (
+                                            <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit mt-1">
+                                                LPB: {pr.receiptNumber}
+                                            </span>
+                                        )}
                                         {pr.status === "EXECUTED" && (
                                             <span className="bg-slate-100 text-slate-500 px-2 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit mt-1">
                                                 <CheckCircle2 className="h-3 w-3" /> Terbayar
@@ -182,7 +187,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                             )}
 
                                             {/* Finance Execution Button */}
-                                            {(userRole === "FINANCE" || userRole === "ADMIN") && pr.status === "VERIFIED_BY_FINANCE" && (
+                                            {(userRole === "FINANCE" || userRole === "ADMIN") && pr.status === "VERIFIED_BY_FINANCE" && pr.category !== "PEMBELIAN" && (
                                                 <button
                                                     disabled={loading === pr.id}
                                                     onClick={() => setExecutingPr(pr.id)}

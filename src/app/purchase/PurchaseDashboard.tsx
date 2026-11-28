@@ -645,6 +645,9 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                         setEditData(null);
                     }}
                     initialPr={editData}
+                    products={products}
+                    warehouses={warehouses}
+                    vendors={vendors}
                 />
             )}
 

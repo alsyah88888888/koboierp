@@ -99,8 +99,8 @@ model FinanceTransaction {
   amount          Decimal
   category        String?
   salesPerson     String?
-  invoiceNumber   String?        // Tautan nomor invoice untuk perhitungan margin bersih
-  receiptNumber   String?        // Tautan nomor LPB untuk perhitungan landed cost HPP
+  invoiceNumber   String? // Tautan nomor invoice untuk perhitungan margin bersih
+  receiptNumber   String? // Tautan nomor LPB untuk perhitungan landed cost HPP
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   createdById     String?
@@ -178,26 +178,31 @@ model PurchaseOrderItem {
 }
 
 model PurchaseRequest {
-  id            String                @id @default(cuid())
-  number        String                @unique
-  date          DateTime              @default(now())
-  status        String                @default("PENDING")
-  notes         String?
-  requestedById String
-  approvedById  String?
-  approvedAt    DateTime?
-  verifiedById  String?
-  verifiedAt    DateTime?
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
-  category      String?
-  salesPerson   String?
-  invoiceNumber String?
-  receiptNumber String?
-  approvedBy    User?                 @relation("ApprovedBy", fields: [approvedById], references: [id])
-  requestedBy   User                  @relation("RequestedBy", fields: [requestedById], references: [id])
-  verifiedBy    User?                 @relation("VerifiedBy", fields: [verifiedById], references: [id])
-  items         PurchaseRequestItem[]
+  id             String                @id @default(cuid())
+  number         String                @unique
+  date           DateTime              @default(now())
+  status         String                @default("PENDING")
+  notes          String?
+  requestedById  String
+  approvedById   String?
+  approvedAt     DateTime?
+  verifiedById   String?
+  verifiedAt     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  category       String?
+  salesPerson    String?
+  invoiceNumber  String?
+  receiptNumber  String?
+  vendorName     String?
+  warehouseId    String?
+  taxRate        Decimal               @default(0)
+  totalDiscount  Decimal               @default(0)
+  goodsReceiptId String?
+  approvedBy     User?                 @relation("ApprovedBy", fields: [approvedById], references: [id])
+  requestedBy    User                  @relation("RequestedBy", fields: [requestedById], references: [id])
+  verifiedBy     User?                 @relation("VerifiedBy", fields: [verifiedById], references: [id])
+  items          PurchaseRequestItem[]
 
   @@index([status])
   @@index([createdAt])
@@ -209,42 +214,48 @@ model PurchaseRequestItem {
   itemName          String
   quantity          Int
   estimatedPrice    Decimal
+  productId         String?
+  discount          Decimal         @default(0)
+  uom               String?
+  product           Product?        @relation(fields: [productId], references: [id])
   purchaseRequest   PurchaseRequest @relation(fields: [purchaseRequestId], references: [id])
 }
 
 model GoodsReceipt {
-  id               String                     @id @default(cuid())
-  receiptNumber    String                     @unique
-  receivedFrom     String
-  formNumber       String?                    @unique
-  date             DateTime?
-  taxInvoiceDate   DateTime?
-  taxInvoiceNumber String?
-  salesPerson      String?
-  warehouseId      String
-  isVerified       Boolean                    @default(false)
-  verifiedAt       DateTime?
-  verifiedBy       String?
-  paymentStatus    String                     @default("PENDING")
-  subtotal         Decimal                    @default(0)
-  totalDiscount    Decimal                    @default(0)
-  taxRate          Decimal                    @default(0)
-  taxAmount        Decimal                    @default(0)
-  isTaxCreditable  Boolean                    @default(true)
-  grandTotal       Decimal                    @default(0)
-  paidAmount       Decimal                    @default(0)
-  createdAt        DateTime                   @default(now())
-  updatedAt        DateTime                   @default(now()) @updatedAt
-  createdById      String?
-  isVoid           Boolean                    @default(false)
-  voidReason       String?
-  notes            String?                    @default("")
-  cashbacks        Json?                      @default("[]")
-  createdBy        User?                      @relation("GRCreatedBy", fields: [createdById], references: [id])
-  warehouse        Warehouse                  @relation(fields: [warehouseId], references: [id])
-  items            GoodsReceiptItem[]
-  verifications    GoodsReceiptVerification[]
-  returns          PurchaseReturn[]
+  id                String                     @id @default(cuid())
+  receiptNumber     String                     @unique
+  receivedFrom      String
+  formNumber        String?                    @unique
+  date              DateTime?
+  taxInvoiceDate    DateTime?
+  taxInvoiceNumber  String?
+  salesPerson       String?
+  warehouseId       String
+  isVerified        Boolean                    @default(false)
+  verifiedAt        DateTime?
+  verifiedBy        String?
+  paymentStatus     String                     @default("PENDING")
+  subtotal          Decimal                    @default(0)
+  totalDiscount     Decimal                    @default(0)
+  taxRate           Decimal                    @default(0)
+  taxAmount         Decimal                    @default(0)
+  isTaxCreditable   Boolean                    @default(true)
+  grandTotal        Decimal                    @default(0)
+  paidAmount        Decimal                    @default(0)
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @default(now()) @updatedAt
+  createdById       String?
+  isVoid            Boolean                    @default(false)
+  voidReason        String?
+  notes             String?                    @default("")
+  cashbacks         Json?                      @default("[]")
+  stockPosted       Boolean                    @default(true)
+  purchaseRequestId String?
+  createdBy         User?                      @relation("GRCreatedBy", fields: [createdById], references: [id])
+  warehouse         Warehouse                  @relation(fields: [warehouseId], references: [id])
+  items             GoodsReceiptItem[]
+  verifications     GoodsReceiptVerification[]
+  returns           PurchaseReturn[]
 
   @@index([receiptNumber])
   @@index([createdAt])
@@ -312,7 +323,7 @@ model SalesOrder {
   orderNumber    String           @unique
   proformaNumber String?          @unique
   poNumber       String?
-  invoiceNumber  String?          // Locked Invoice Number when confirmed (KB-TRN or KB-TRD)
+  invoiceNumber  String? // Locked Invoice Number when confirmed (KB-TRN or KB-TRD)
   status         String           @default("OPEN")
   recipient      String
   buyerName      String
@@ -356,36 +367,36 @@ model SalesOrderItem {
 }
 
 model SalesDelivery {
-  id             String              @id @default(cuid())
-  deliveryNumber String              @unique
-  recipient      String
-  buyerName      String
-  salesPerson    String?
-  date           DateTime            @default(now())
-  warehouseId    String
-  paymentStatus  String              @default("PENDING")
-  subtotal       Decimal             @default(0)
-  totalDiscount  Decimal             @default(0)
-  taxRate        Decimal             @default(0)
-  taxAmount      Decimal             @default(0)
-  grandTotal     Decimal             @default(0)
-  paidAmount     Decimal             @default(0)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  createdById    String?
-  poNumber       String?
-  invoiceNumber  String?             // Nomor Invoice Penjualan (bisa sama untuk SJ Parsial)
-  isVoid         Boolean             @default(false)
-  voidReason     String?
-  vehicleNumber  String?
-  orderId        String?
+  id               String              @id @default(cuid())
+  deliveryNumber   String              @unique
+  recipient        String
+  buyerName        String
+  salesPerson      String?
+  date             DateTime            @default(now())
+  warehouseId      String
+  paymentStatus    String              @default("PENDING")
+  subtotal         Decimal             @default(0)
+  totalDiscount    Decimal             @default(0)
+  taxRate          Decimal             @default(0)
+  taxAmount        Decimal             @default(0)
+  grandTotal       Decimal             @default(0)
+  paidAmount       Decimal             @default(0)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  createdById      String?
+  poNumber         String?
+  invoiceNumber    String? // Nomor Invoice Penjualan (bisa sama untuk SJ Parsial)
+  isVoid           Boolean             @default(false)
+  voidReason       String?
+  vehicleNumber    String?
+  orderId          String?
   taxInvoiceNumber String?
   taxInvoiceDate   DateTime?
-  createdBy      User?               @relation("SDCreatedBy", fields: [createdById], references: [id])
-  order          SalesOrder?         @relation(fields: [orderId], references: [id])
-  warehouse      Warehouse           @relation(fields: [warehouseId], references: [id])
-  items          SalesDeliveryItem[]
-  returns        SalesReturn[]
+  createdBy        User?               @relation("SDCreatedBy", fields: [createdById], references: [id])
+  order            SalesOrder?         @relation(fields: [orderId], references: [id])
+  warehouse        Warehouse           @relation(fields: [warehouseId], references: [id])
+  items            SalesDeliveryItem[]
+  returns          SalesReturn[]
 
   @@index([deliveryNumber])
   @@index([createdAt])
@@ -451,28 +462,29 @@ model Warehouse {
 }
 
 model Product {
-  id                  String                     @id @default(cuid())
-  sku                 String                     @unique
-  name                String
-  brand               String?
-  category            String?
-  barcode             String?
-  uom                 String?
-  purchasePrice       Decimal                    @default(0)
-  salesPrice          Decimal                    @default(0)
-  lowStockThreshold   Int                        @default(10)
-  createdById         String?
-  receiptItems        GoodsReceiptItem[]
-  verifications       GoodsReceiptVerification[]
-  createdBy           User?                      @relation("ProductCreatedBy", fields: [createdById], references: [id])
-  purchaseOrderItems  PurchaseOrderItem[]
-  purchaseReturnItems PurchaseReturnItem[]
-  salesItems          SalesDeliveryItem[]
-  orderItems          SalesOrderItem[]
-  salesReturnItems    SalesReturnItem[]
-  stocks              Stock[]
-  movements           StockMovement[]
-  lots                ProductLot[]
+  id                   String                     @id @default(cuid())
+  sku                  String                     @unique
+  name                 String
+  brand                String?
+  category             String?
+  barcode              String?
+  uom                  String?
+  purchasePrice        Decimal                    @default(0)
+  salesPrice           Decimal                    @default(0)
+  lowStockThreshold    Int                        @default(10)
+  createdById          String?
+  receiptItems         GoodsReceiptItem[]
+  verifications        GoodsReceiptVerification[]
+  createdBy            User?                      @relation("ProductCreatedBy", fields: [createdById], references: [id])
+  purchaseOrderItems   PurchaseOrderItem[]
+  purchaseRequestItems PurchaseRequestItem[]
+  purchaseReturnItems  PurchaseReturnItem[]
+  salesItems           SalesDeliveryItem[]
+  orderItems           SalesOrderItem[]
+  salesReturnItems     SalesReturnItem[]
+  stocks               Stock[]
+  movements            StockMovement[]
+  lots                 ProductLot[]
 }
 
 model Stock {
@@ -511,10 +523,10 @@ model StockMovement {
  * Enables 100% deterministic FIFO traceability.
  */
 model ProductLot {
-  id            String           @id @default(cuid())
-  lotNumber     String           @unique
+  id            String   @id @default(cuid())
+  lotNumber     String   @unique
   productId     String
-  grItemId      String           @unique
+  grItemId      String   @unique
   supplierName  String
   purchasePrice Decimal
   landedCost    Decimal?
@@ -522,12 +534,12 @@ model ProductLot {
   grDate        DateTime
   initialQty    Int
   remainingQty  Int
-  isVoided      Boolean          @default(false)
-  createdAt     DateTime         @default(now())
+  isVoided      Boolean  @default(false)
+  createdAt     DateTime @default(now())
 
-  product       Product          @relation(fields: [productId], references: [id])
-  grItem        GoodsReceiptItem @relation(fields: [grItemId], references: [id], onDelete: Cascade)
-  allocations   LotAllocation[]
+  product     Product          @relation(fields: [productId], references: [id])
+  grItem      GoodsReceiptItem @relation(fields: [grItemId], references: [id], onDelete: Cascade)
+  allocations LotAllocation[]
 
   @@index([productId])
   @@index([grDate])
@@ -535,15 +547,15 @@ model ProductLot {
 }
 
 model LotAllocation {
-  id        String            @id @default(cuid())
+  id        String   @id @default(cuid())
   lotId     String
   sdItemId  String
   qty       Int
   hppAtTime Decimal
-  createdAt DateTime          @default(now())
+  createdAt DateTime @default(now())
 
-  lot       ProductLot        @relation(fields: [lotId], references: [id], onDelete: Cascade)
-  sdItem    SalesDeliveryItem @relation(fields: [sdItemId], references: [id])
+  lot    ProductLot        @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  sdItem SalesDeliveryItem @relation(fields: [sdItemId], references: [id])
 
   @@index([lotId])
   @@index([sdItemId])
@@ -579,18 +591,19 @@ model NotificationRead {
 
   @@unique([notificationId, userId])
 }
-model AuditLog {
-  id          String   @id @default(cuid())
-  userId      String?
-  action      String   // e.g., "CREATE_PURCHASE", "LOGIN", "VOID_RECEIPT"
-  resource    String   // e.g., "GoodsReceipt", "User"
-  resourceId  String?
-  details     Json?    // Store old/new values or extra info
-  ipAddress   String?
-  userAgent   String?
-  createdAt   DateTime @default(now())
 
-  user        User?    @relation(fields: [userId], references: [id])
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String // e.g., "CREATE_PURCHASE", "LOGIN", "VOID_RECEIPT"
+  resource   String // e.g., "GoodsReceipt", "User"
+  resourceId String?
+  details    Json? // Store old/new values or extra info
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
 
   @@index([userId])
   @@index([createdAt])
@@ -598,20 +611,20 @@ model AuditLog {
 }
 
 model BankMutation {
-  id                 String              @id @default(cuid())
-  bank               String              // e.g., "BCA", "Mandiri", "BNI"
-  date               DateTime
-  description        String
-  type               String              // "CR" (Credit/Masuk) or "DB" (Debit/Keluar)
-  amount             Decimal             @db.Decimal(15, 2)
-  isReconciled       Boolean             @default(false)
-  
+  id           String   @id @default(cuid())
+  bank         String // e.g., "BCA", "Mandiri", "BNI"
+  date         DateTime
+  description  String
+  type         String // "CR" (Credit/Masuk) or "DB" (Debit/Keluar)
+  amount       Decimal  @db.Decimal(15, 2)
+  isReconciled Boolean  @default(false)
+
   // Relasi ke transaksi kas/bank internal ERP
   transactionId      String?             @unique
   financeTransaction FinanceTransaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
 
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([date])
   @@index([isReconciled])
@@ -637,27 +650,26 @@ model ShippingMapping {
 }
 
 model CmsContent {
-  id          String   @id @default(cuid())
-  title       String
-  category    String   @default("FLOW_KEGIATAN") // FLOW_KEGIATAN, JADWAL_PENGIRIMAN, PENGUMUMAN, SOP
-  summary     String?
-  content     String
-  steps       String?  // JSON string: Array of { title, desc, linkUrl, linkText, icon }
-  linkUrl     String?  // Direct action button e.g. /warehouse/jadwal-pengiriman
-  linkText    String?  // e.g. "Buka Jadwal Pengiriman"
-  badge       String?  // e.g. "LOGISTIK", "OPERASIONAL", "PENGUMUMAN"
-  colorTheme  String?  @default("indigo") // indigo, blue, emerald, amber, purple, rose
-  icon        String?  @default("Truck") // Truck, Calendar, Activity, Package, AlertCircle, Info
-  priority    Int      @default(0)
-  isPinned    Boolean  @default(false)
-  isActive    Boolean  @default(true)
-  targetRole  String?  @default("ALL")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(cuid())
+  title      String
+  category   String   @default("FLOW_KEGIATAN") // FLOW_KEGIATAN, JADWAL_PENGIRIMAN, PENGUMUMAN, SOP
+  summary    String?
+  content    String
+  steps      String? // JSON string: Array of { title, desc, linkUrl, linkText, icon }
+  linkUrl    String? // Direct action button e.g. /warehouse/jadwal-pengiriman
+  linkText   String? // e.g. "Buka Jadwal Pengiriman"
+  badge      String? // e.g. "LOGISTIK", "OPERASIONAL", "PENGUMUMAN"
+  colorTheme String?  @default("indigo") // indigo, blue, emerald, amber, purple, rose
+  icon       String?  @default("Truck") // Truck, Calendar, Activity, Package, AlertCircle, Info
+  priority   Int      @default(0)
+  isPinned   Boolean  @default(false)
+  isActive   Boolean  @default(true)
+  targetRole String?  @default("ALL")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([category])
   @@index([isPinned])
   @@index([isActive])
   @@index([createdAt])
 }
-

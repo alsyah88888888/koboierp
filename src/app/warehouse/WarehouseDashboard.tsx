@@ -13,16 +13,17 @@ import { useSession } from "next-auth/react";
 import { callAction } from "@/proxy";
 
 import { format } from "date-fns";
-import { exportToExcel } from "@/lib/excel";
+import { exportToExcel, exportMultiSheetToExcel } from "@/lib/excel";
 import { ReportPreviewModal } from "@/components/ReportPreviewModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Link from "next/link";
 
-export function WarehouseDashboard({ initialProducts, warehouses, unverifiedReceipts, movements }: {
+export function WarehouseDashboard({ initialProducts, warehouses, unverifiedReceipts, movements, pendingPurchaseRequests = [] }: {
     initialProducts: any[],
     warehouses: any[],
     unverifiedReceipts: any[],
-    movements: any[]
+    movements: any[],
+    pendingPurchaseRequests?: any[]
 }) {
     const { data: session } = useSession() as any;
     const isAdmin = session?.user?.role === "ADMIN";
@@ -391,7 +392,41 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                         };
                     })
             );
-            exportToExcel(data, `Laporan_Stok_Gudang_${format(new Date(), "yyyyMMdd")}`, 'Inventory');
+            // Map pending purchase requests for DATA PENGAJUAN PO sheet
+            const pengajuanRows: any[] = [];
+            (pendingPurchaseRequests || []).forEach((pr: any) => {
+                const whName = warehouses.find((w: any) => w.id === pr.warehouseId)?.name || 'CIBINONG';
+                const taxRate = Number(pr.taxRate || 0);
+                (pr.items || []).forEach((item: any) => {
+                    const prod = item.product || initialProducts.find((p: any) => p.id === item.productId || p.name === item.itemName);
+                    const qty = Number(item.quantity || 0);
+                    const hppDpp = Math.round(Number(item.estimatedPrice || prod?.purchasePrice || 0));
+                    const hppPlusPpn = Math.round(hppDpp * (1 + (taxRate / 100)));
+                    const totalNilai = Math.round(qty * hppPlusPpn);
+                    
+                    pengajuanRows.push({
+                        'SKU': prod?.sku || '-',
+                        'Barcode': prod?.barcode || '-',
+                        'Nama Barang': item.itemName || prod?.name || '-',
+                        'Kategori': prod?.category || '-',
+                        'Vendor / PT': pr.vendorName || 'CIBINONG',
+                        'Gudang': whName,
+                        'Sales Person': pr.salesPerson || 'PF',
+                        'Satuan': item.uom || prod?.uom || 'KARTON',
+                        'Total Stok': qty,
+                        'HPP (DPP)': hppDpp,
+                        'PPN (%)': taxRate,
+                        'HPP + PPN': hppPlusPpn,
+                        'Total Nilai (Inc. Tax)': totalNilai,
+                        'Keterangan ': 'PENGAJUAN (' + (pr.number || 'PR') + ' - ' + (pr.status || 'PENDING') + ')'
+                    });
+                });
+            });
+
+            exportMultiSheetToExcel([
+                { name: 'INVENTORY', data: data },
+                { name: 'DATA PENGAJUAN PO', data: pengajuanRows }
+            ], `Laporan_Stok_Gudang_${format(new Date(), "yyyyMMdd")}`);
         } else {
             // Detailed LPB Export: Exports each receipt item, its quantity, and UOM/Unit, including HPP
             const data: any[] = [];

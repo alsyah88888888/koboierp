@@ -284,9 +284,80 @@ export async function verifyGoodsReceiptService(receiptId: string, verifiedBy: s
             data: {
                 isVerified: true,
                 verifiedBy,
-                verifiedAt: new Date()
+                verifiedAt: new Date(),
+                stockPosted: true
             }
         });
+
+        // 1.1 If stock was not posted when LPB was drafted (e.g., from Purchase Request), post it now!
+        if (receipt.stockPosted === false) {
+            const vendorName = receipt.receivedFrom || "CIBINONG";
+            const txDate = receipt.date || new Date();
+            
+            for (const item of receipt.items) {
+                const actualQty = Number(checkedItems[item.id] ?? item.quantity);
+                if (actualQty <= 0) continue;
+
+                await tx.stock.upsert({
+                    where: {
+                        productId_warehouseId_vendorName: {
+                            productId: item.productId,
+                            warehouseId: receipt.warehouseId,
+                            vendorName: vendorName
+                        }
+                    },
+                    update: { quantity: { increment: actualQty } },
+                    create: {
+                        productId: item.productId,
+                        warehouseId: receipt.warehouseId,
+                        vendorName: vendorName,
+                        quantity: actualQty
+                    }
+                });
+
+                await tx.stockMovement.create({
+                    data: {
+                        productId: item.productId,
+                        warehouseId: receipt.warehouseId,
+                        vendorName: vendorName,
+                        quantity: actualQty,
+                        type: "PURCHASE",
+                        reference: receipt.receiptNumber
+                    }
+                });
+
+                // Create ProductLot for verified goods
+                const sku = (item.product?.sku || "PROD").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+                const grDateStr = txDate.toISOString().slice(0, 10).replace(/-/g, "");
+                const prefix = `LOT-${sku}-${grDateStr}-`;
+                const latestLot = await tx.productLot.findFirst({
+                    where: { lotNumber: { startsWith: prefix } },
+                    orderBy: { lotNumber: "desc" }
+                });
+                let lotSeq = 1;
+                if (latestLot) {
+                    const parts = latestLot.lotNumber.split("-");
+                    const lastNum = parseInt(parts[parts.length - 1]);
+                    if (!isNaN(lastNum)) lotSeq = lastNum + 1;
+                }
+                const lotNumber = `${prefix}${String(lotSeq).padStart(3, "0")}`;
+
+                await tx.productLot.create({
+                    data: {
+                        lotNumber,
+                        productId: item.productId,
+                        grItemId: item.id,
+                        supplierName: vendorName,
+                        purchasePrice: item.purchasePrice,
+                        landedCost: item.purchasePrice,
+                        grNumber: receipt.receiptNumber,
+                        grDate: txDate,
+                        initialQty: actualQty,
+                        remainingQty: actualQty
+                    }
+                });
+            }
+        }
 
         // 2. Create Audit Records (Verification) for each item
         for (const item of receipt.items) {
@@ -335,9 +406,44 @@ export async function bulkVerifyGoodsReceiptsService(verifiedBy: string) {
                 data: {
                     isVerified: true,
                     verifiedBy,
-                    verifiedAt: new Date()
+                    verifiedAt: new Date(),
+                    stockPosted: true
                 }
             });
+
+            if (receipt.stockPosted === false) {
+                const vendorName = receipt.receivedFrom || "CIBINONG";
+                const txDate = receipt.date || new Date();
+                for (const item of receipt.items) {
+                    await tx.stock.upsert({
+                        where: {
+                            productId_warehouseId_vendorName: {
+                                productId: item.productId,
+                                warehouseId: receipt.warehouseId,
+                                vendorName: vendorName
+                            }
+                        },
+                        update: { quantity: { increment: item.quantity } },
+                        create: {
+                            productId: item.productId,
+                            warehouseId: receipt.warehouseId,
+                            vendorName: vendorName,
+                            quantity: item.quantity
+                        }
+                    });
+
+                    await tx.stockMovement.create({
+                        data: {
+                            productId: item.productId,
+                            warehouseId: receipt.warehouseId,
+                            vendorName: vendorName,
+                            quantity: item.quantity,
+                            type: "PURCHASE",
+                            reference: receipt.receiptNumber
+                        }
+                    });
+                }
+            }
 
             for (const item of receipt.items) {
                 await tx.goodsReceiptVerification.create({
