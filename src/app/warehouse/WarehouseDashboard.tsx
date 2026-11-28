@@ -32,6 +32,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
     const [searchTerm, setSearchTerm] = useState("");
     const [warehouseFilter, setWarehouseFilter] = useState<string>("ALL");
     const [statusFilter, setStatusFilter] = useState<string>("ALL");
+    const [locationFilter, setLocationFilter] = useState<"ALL" | "IN_WAREHOUSE" | "AT_SUPPLIER">("ALL");
     const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
     const [vendorFilter, setVendorFilter] = useState<string>("ALL");
     const [salesFilter, setSalesFilter] = useState<string>("ALL");
@@ -196,17 +197,65 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
     const minusCount = stockStats.minus;
     const lowStockCount = stockStats.low;
 
+    // Pre-index unverified LPB quantities per (productId, warehouseId, vendorName)
+    // These are items ALREADY PURCHASED (our stock), but NOT YET VERIFIED by Cibinong Checker (still at Supplier Warehouse / In-Transit)
+    const unverifiedStockMap = useMemo(() => {
+        const map = new Map<string, { qty: number; lpbNumbers: string[]; supplierName: string }>();
+        if (!Array.isArray(unverifiedReceipts)) return map;
+        for (const r of unverifiedReceipts) {
+            if (!r || r.isVerified || r.isVoid || r.stockPosted === false) continue;
+            const vKey = String(r.receivedFrom || "CIBINONG").trim().toLowerCase();
+            for (const it of (r.items || [])) {
+                if (!it || !it.productId) continue;
+                const key = `${it.productId}_${r.warehouseId}_${vKey}`;
+                const cur = map.get(key) || { qty: 0, lpbNumbers: [] as string[], supplierName: String(r.receivedFrom || "SUPPLIER") };
+                cur.qty += Number(it.quantity || 0);
+                if (r.receiptNumber && !cur.lpbNumbers.includes(r.receiptNumber)) {
+                    cur.lpbNumbers.push(r.receiptNumber);
+                }
+                map.set(key, cur);
+            }
+        }
+        return map;
+    }, [unverifiedReceipts]);
+
+    // Helper: Get breakdown of a sub-stock between Physical Ready in Cibinong vs Still at Supplier Warehouse
+    const getStockLocation = (productId: string, warehouseId: string, vendorName: string, currentQty: number) => {
+        const q = Number(currentQty || 0);
+        const vKey = String(vendorName || "CIBINONG").trim().toLowerCase();
+        const unv = unverifiedStockMap.get(`${productId}_${warehouseId}_${vKey}`);
+        const atSupplierQty = q > 0 && unv ? Math.min(q, unv.qty) : 0;
+        const readyInWarehouseQty = q - atSupplierQty;
+        return {
+            readyInWarehouseQty,
+            atSupplierQty,
+            lpbNumbers: unv?.lpbNumbers || [],
+            supplierName: unv?.supplierName || vendorName || "SUPPLIER"
+        };
+    };
+
     // Warehouse KPI Summary Metrics for the 3 Full-Width Flex Cards
     const warehouseMetrics = useMemo(() => {
         let physicalQty = 0;
         let physicalValue = 0;
+        let readyInWarehouseQty = 0;
+        let readyInWarehouseValue = 0;
+        let atSupplierQty = 0;
+        let atSupplierValue = 0;
+
         for (const p of initialProducts) {
             for (const s of (p.stocks || [])) {
                 const q = Number(s.quantity || 0);
                 const meta = getStockMetadata(p.id, s.warehouseId, s.vendorName);
                 const hpp = Number(s.hpp || meta.hpp || p.purchasePrice || 0);
+                const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, q);
+
                 physicalQty += q;
                 physicalValue += q * hpp;
+                readyInWarehouseQty += loc.readyInWarehouseQty;
+                readyInWarehouseValue += loc.readyInWarehouseQty * hpp;
+                atSupplierQty += loc.atSupplierQty;
+                atSupplierValue += loc.atSupplierQty * hpp;
             }
         }
 
@@ -224,8 +273,9 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
             });
         });
 
+        const pendingCheckerReceipts = (unverifiedReceipts || []).filter((r: any) => !r.isVerified && !r.isVoid);
         let checkerQty = 0;
-        (unverifiedReceipts || []).forEach((r: any) => {
+        pendingCheckerReceipts.forEach((r: any) => {
             (r.items || []).forEach((it: any) => {
                 checkerQty += Number(it.quantity || 0);
             });
@@ -234,18 +284,23 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
         return {
             physicalQty,
             physicalValue: Math.round(physicalValue),
+            readyInWarehouseQty,
+            readyInWarehouseValue: Math.round(readyInWarehouseValue),
+            atSupplierQty,
+            atSupplierValue: Math.round(atSupplierValue),
             poQty,
             poValue: Math.round(poValue),
             poCount: (pendingPurchaseRequests || []).length,
-            checkerCount: (unverifiedReceipts || []).length,
+            checkerCount: pendingCheckerReceipts.length,
             checkerQty
         };
-    }, [initialProducts, pendingPurchaseRequests, unverifiedReceipts, receiptMetaMap]);
+    }, [initialProducts, pendingPurchaseRequests, unverifiedReceipts, receiptMetaMap, unverifiedStockMap]);
 
     const isFiltered = Boolean(
         searchTerm.trim() !== "" ||
         warehouseFilter !== "ALL" ||
         statusFilter !== "ALL" ||
+        locationFilter !== "ALL" ||
         categoryFilter !== "ALL" ||
         vendorFilter !== "ALL" ||
         salesFilter !== "ALL" ||
@@ -256,6 +311,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
         setSearchTerm("");
         setWarehouseFilter("ALL");
         setStatusFilter("ALL");
+        setLocationFilter("ALL");
         setCategoryFilter("ALL");
         setVendorFilter("ALL");
         setSalesFilter("ALL");
@@ -345,6 +401,23 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                 }
             }
 
+            // 6b. Location Filter (Physical Ready in Cibinong vs Purchased Stock Still at Supplier Warehouse)
+            if (locationFilter !== "ALL") {
+                const matchingLocStocks = allStocks.filter((s: any) => {
+                    if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) return false;
+                    if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) return false;
+                    if (salesFilter !== "ALL") {
+                        const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
+                        if (sp !== salesFilter) return false;
+                    }
+                    const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                    if (locationFilter === "IN_WAREHOUSE") return loc.readyInWarehouseQty > 0;
+                    if (locationFilter === "AT_SUPPLIER") return loc.atSupplierQty > 0;
+                    return true;
+                });
+                if (matchingLocStocks.length === 0) return false;
+            }
+
             return true;
         });
 
@@ -386,7 +459,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
 
             return 0;
         });
-    }, [initialProducts, searchTerm, warehouseFilter, statusFilter, categoryFilter, vendorFilter, salesFilter, sortBy, productQtyMap]);
+    }, [initialProducts, searchTerm, warehouseFilter, statusFilter, locationFilter, categoryFilter, vendorFilter, salesFilter, sortBy, productQtyMap, unverifiedStockMap]);
 
     const handleDeleteProduct = async (id: string) => {
         if (!confirm("Hapus produk ini? Semua data stok terkait juga akan dihapus.")) return;
@@ -411,6 +484,11 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                             const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
                             if (sp !== salesFilter) return false;
                         }
+                        if (locationFilter !== "ALL") {
+                            const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                            if (locationFilter === "IN_WAREHOUSE" && loc.readyInWarehouseQty <= 0) return false;
+                            if (locationFilter === "AT_SUPPLIER" && loc.atSupplierQty <= 0) return false;
+                        }
                         if (statusFilter === "MINUS") return Number(s.quantity || 0) < 0;
                         if (statusFilter === "OUT_OF_STOCK") return Number(s.quantity || 0) === 0;
                         return Number(s.quantity || 0) !== 0;
@@ -419,13 +497,22 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                         const meta = getStockMetadata(p.id, s.warehouseId, s.vendorName);
                         const hpp = Math.round(s.hpp || meta.hpp || Number(p.purchasePrice) || 0);
                         const salesPerson = s.salesPerson || meta.salesPerson || "-";
+                        const whName = warehouses.find(w => w.id === s.warehouseId)?.name || 'CIBINONG';
+                        const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                        const lpbRef = loc.lpbNumbers.length > 0 ? ` (${loc.lpbNumbers.join(", ")})` : "";
+                        let ketLokasi = `READY DI GUDANG ${whName}`;
+                        if (loc.atSupplierQty > 0 && loc.readyInWarehouseQty <= 0) {
+                            ketLokasi = `DI GUDANG SUPPLIER: ${s.vendorName || "SUPPLIER"}${lpbRef}`;
+                        } else if (loc.atSupplierQty > 0 && loc.readyInWarehouseQty > 0) {
+                            ketLokasi = `READY DI ${whName}: ${loc.readyInWarehouseQty} | DI SUPPLIER (${s.vendorName}): ${loc.atSupplierQty}${lpbRef}`;
+                        }
                         return {
                             'SKU': p.sku,
                             'Barcode': p.barcode || "-",
                             'Nama Barang': p.name,
                             'Kategori': p.category || "-",
                             'Vendor / PT': s.vendorName || "CIBINONG",
-                            'Gudang': warehouses.find(w => w.id === s.warehouseId)?.name || 'Unknown',
+                            'Gudang': whName,
                             'Sales Person': salesPerson,
                             'Satuan': p.uom,
                             'Total Stok': s.quantity,
@@ -433,7 +520,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                             'PPN (%)': meta.taxRate || 0,
                             'HPP + PPN': Math.round(hpp * (1 + ((meta.taxRate || 0) / 100))),
                             'Total Nilai (Inc. Tax)': Math.round((s.quantity || 0) * (hpp * (1 + ((meta.taxRate || 0) / 100)))),
-                            'Keterangan ': ''
+                            'Keterangan ': ketLokasi
                         };
                     })
             );
@@ -738,26 +825,54 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                         </h3>
                         <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-slate-400 font-bold">Total Fisik:</span>
+                                <span className="text-slate-400 font-bold">Total Stok Kita:</span>
                                 <span className="font-black text-slate-800 font-mono">{isClient ? warehouseMetrics.physicalQty.toLocaleString("id-ID") : "..."} Item</span>
                             </div>
                             <div className="h-3 w-[1px] bg-slate-200" />
                             <div className="flex items-center gap-1.5">
-                                <span className="text-slate-400 font-bold">Master:</span>
-                                <span className="font-black text-slate-800 font-mono">{initialProducts.length.toLocaleString("id-ID")} SKU</span>
+                                <span className="text-slate-400 font-bold">Ada Stok:</span>
+                                <span className="font-black text-slate-800 font-mono">{stockStats.inStock} SKU</span>
                             </div>
                         </div>
                     </div>
 
                     <div className="relative flex items-center gap-2 pt-1">
-                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-emerald-700">
-                            <span className="text-[10px] font-black uppercase tracking-wider">Ada Stok</span>
-                            <span className="text-xs font-black font-mono">{stockStats.inStock} SKU</span>
-                        </div>
-                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200/70 text-amber-700">
-                            <span className="text-[10px] font-black uppercase tracking-wider">Menipis</span>
-                            <span className="text-xs font-black font-mono">{lowStockCount} SKU</span>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveTab("inventory");
+                                setLocationFilter(locationFilter === "IN_WAREHOUSE" ? "ALL" : "IN_WAREHOUSE");
+                            }}
+                            className={cn(
+                                "flex-1 flex items-center justify-between px-3 py-2 rounded-xl border transition-all",
+                                locationFilter === "IN_WAREHOUSE"
+                                    ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
+                                    : "bg-emerald-50/70 border-emerald-200/70 text-emerald-700 hover:bg-emerald-100/70"
+                            )}
+                            title="Filter barang yang fisik barangnya sudah ada di Gudang Cibinong"
+                        >
+                            <span className="text-[10px] font-black uppercase tracking-wider">Di Cibinong</span>
+                            <span className="text-xs font-black font-mono">{isClient ? warehouseMetrics.readyInWarehouseQty.toLocaleString("id-ID") : "..."}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveTab("inventory");
+                                setLocationFilter(locationFilter === "AT_SUPPLIER" ? "ALL" : "AT_SUPPLIER");
+                            }}
+                            className={cn(
+                                "flex-1 flex items-center justify-between px-3 py-2 rounded-xl border transition-all",
+                                locationFilter === "AT_SUPPLIER"
+                                    ? "bg-amber-500 border-amber-500 text-white shadow-sm"
+                                    : "bg-amber-50/70 border-amber-200/70 text-amber-800 hover:bg-amber-100/70"
+                            )}
+                            title="Filter barang yang sudah dibeli tapi fisik masih di Gudang Supplier"
+                        >
+                            <span className="text-[10px] font-black uppercase tracking-wider">Di Supplier</span>
+                            <span className="text-xs font-black font-mono">{isClient ? warehouseMetrics.atSupplierQty.toLocaleString("id-ID") : "..."}</span>
+                        </button>
                     </div>
                 </div>
 
@@ -1115,18 +1230,74 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                     <div className="bg-white border border-slate-200/90 rounded-2xl md:rounded-3xl shadow-xs overflow-hidden md:min-h-[600px]">
                                 {/* Professional Filter & Control Bar */}
                                 <div className="p-4 md:p-5 border-b border-slate-200/70 bg-white space-y-3.5">
-                                    {/* Top Row: Title & Quick Segmented Status Tabs */}
+                                    {/* Top Row: Title, Location Filter Pills & Quick Segmented Status Tabs */}
                                     <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                                        <div>
-                                            <div className="flex items-center gap-2">
-                                                <h3 className="text-base font-extrabold text-slate-900 tracking-tight">Master Stock</h3>
-                                                <span className="text-xs font-semibold text-slate-400">
-                                                    ({filteredProducts.length.toLocaleString("id-ID")} produk)
-                                                </span>
+                                        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <h3 className="text-base font-extrabold text-slate-900 tracking-tight">Master Stock</h3>
+                                                    <span className="text-xs font-semibold text-slate-400">
+                                                        ({filteredProducts.length.toLocaleString("id-ID")} produk)
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs text-slate-500 font-medium">
+                                                    Pemisahan lokasi stok fisik di Gudang Utama vs barang sudah dibeli yang masih di Gudang Supplier.
+                                                </p>
                                             </div>
-                                            <p className="text-xs text-slate-500 font-medium">
-                                                Monitoring posisi stok barang real-time per gudang dan vendor pemasok.
-                                            </p>
+
+                                            {/* Location Filter Segmented Pills */}
+                                            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 rounded-xl border border-slate-200/70">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLocationFilter("ALL")}
+                                                    className={cn(
+                                                        "px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap",
+                                                        locationFilter === "ALL"
+                                                            ? "bg-slate-900 text-white shadow-xs"
+                                                            : "text-slate-600 hover:text-slate-900"
+                                                    )}
+                                                >
+                                                    Semua Lokasi
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLocationFilter(locationFilter === "IN_WAREHOUSE" ? "ALL" : "IN_WAREHOUSE")}
+                                                    className={cn(
+                                                        "px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap",
+                                                        locationFilter === "IN_WAREHOUSE"
+                                                            ? "bg-emerald-600 text-white shadow-xs"
+                                                            : "text-emerald-800 hover:bg-emerald-50"
+                                                    )}
+                                                >
+                                                    <WarehouseIcon className="h-3 w-3 shrink-0" />
+                                                    <span>Fisik di Cibinong</span>
+                                                    <span className={cn(
+                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                                        locationFilter === "IN_WAREHOUSE" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800"
+                                                    )}>
+                                                        {isClient ? warehouseMetrics.readyInWarehouseQty.toLocaleString("id-ID") : "..."}
+                                                    </span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLocationFilter(locationFilter === "AT_SUPPLIER" ? "ALL" : "AT_SUPPLIER")}
+                                                    className={cn(
+                                                        "px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap",
+                                                        locationFilter === "AT_SUPPLIER"
+                                                            ? "bg-amber-500 text-white shadow-xs"
+                                                            : "text-amber-800 hover:bg-amber-50"
+                                                    )}
+                                                >
+                                                    <Truck className="h-3 w-3 shrink-0" />
+                                                    <span>Di Gudang Supplier</span>
+                                                    <span className={cn(
+                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                                        locationFilter === "AT_SUPPLIER" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800"
+                                                    )}>
+                                                        {isClient ? warehouseMetrics.atSupplierQty.toLocaleString("id-ID") : "..."}
+                                                    </span>
+                                                </button>
+                                            </div>
                                         </div>
 
                                         {/* Quick Status Tabs (Linear/Shopify style) */}
@@ -1380,13 +1551,13 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                         <thead className="bg-slate-100/80 text-slate-700 border-b border-slate-200 sticky top-0 z-20 shadow-2xs">
                                             <tr>
                                                 <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider w-64 text-slate-700">Barang / SKU</th>
-                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-left w-40 text-slate-700">Gudang</th>
-                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-left w-48 text-slate-700">Vendor / Pemasok</th>
-                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-center w-28 text-slate-700">Sales</th>
+                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-left w-48 text-slate-700">Lokasi Fisik Barang</th>
+                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-left w-52 text-slate-700">Vendor / Ref. LPB</th>
+                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-center w-24 text-slate-700">Sales</th>
                                                 <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-36 text-slate-700">Qty Tersedia</th>
                                                 <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-36 text-slate-700">HPP per Unit</th>
                                                 <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-36 text-slate-700">Total Nilai</th>
-                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-28 text-slate-700">Status</th>
+                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-32 text-slate-700">Status Lokasi</th>
                                                 {isAdmin && <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-center w-24 text-slate-700">Aksi</th>}
                                             </tr>
                                         </thead>
@@ -1399,6 +1570,11 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                         const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
                                                         if (sp !== salesFilter) return false;
                                                     }
+                                                    if (locationFilter !== "ALL") {
+                                                        const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                                                        if (locationFilter === "IN_WAREHOUSE" && loc.readyInWarehouseQty <= 0) return false;
+                                                        if (locationFilter === "AT_SUPPLIER" && loc.atSupplierQty <= 0) return false;
+                                                    }
                                                     return true;
                                                 });
 
@@ -1410,8 +1586,15 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                             ? matchingStocks.filter((s: any) => Number(s.quantity || 0) > 0 && Number(s.quantity || 0) <= Number(p.lowStockThreshold || 10))
                                                             : matchingStocks.filter((s: any) => Number(s.quantity || 0) !== 0);
 
-                                                const totalNetQty = productQtyMap.get(p.id) ?? 
-                                                    matchingStocks.reduce((sum: number, s: any) => sum + Number(s.quantity || 0), 0);
+                                                const totalNetQty = matchingStocks.reduce((sum: number, s: any) => sum + Number(s.quantity || 0), 0);
+                                                let parentReadyQty = 0;
+                                                let parentSupplierQty = 0;
+                                                matchingStocks.forEach((s: any) => {
+                                                    const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                                                    parentReadyQty += loc.readyInWarehouseQty;
+                                                    parentSupplierQty += loc.atSupplierQty;
+                                                });
+
                                                 const hasSubStocks = activeStocks.length > 0;
                                                 const isExpanded = Boolean(expandedProducts[p.id] && hasSubStocks);
                                                 const hasNegative = matchingStocks.some((s: any) => Number(s.quantity || 0) < 0);
@@ -1439,11 +1622,21 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                                         <div className="w-5 text-center text-slate-300 font-bold text-xs">-</div>
                                                                     )}
                                                                     <div>
-                                                                        <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                                                                        <div className="font-bold text-slate-900 text-sm flex flex-wrap items-center gap-2">
                                                                             <span>{p.name}</span>
                                                                             {hasNegative && (
                                                                                 <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200">
                                                                                     <AlertTriangle className="h-3 w-3" /> Minus
+                                                                                </span>
+                                                                            )}
+                                                                            {parentReadyQty > 0 && (
+                                                                                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md text-[10px] font-black border border-emerald-200">
+                                                                                    <WarehouseIcon className="h-3 w-3" /> Fisik Cibinong: {isClient ? parentReadyQty.toLocaleString("id-ID") : "..."}
+                                                                                </span>
+                                                                            )}
+                                                                            {parentSupplierQty > 0 && (
+                                                                                <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md text-[10px] font-black border border-amber-300">
+                                                                                    <Truck className="h-3 w-3" /> Di Gudang Supplier: {isClient ? parentSupplierQty.toLocaleString("id-ID") : "..."}
                                                                                 </span>
                                                                             )}
                                                                         </div>
@@ -1454,7 +1647,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                                 </div>
                                                             </td>
                                                             <td className="px-6 py-3.5 text-right">
-                                                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Stok</div>
+                                                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Stok Kita</div>
                                                                 <div className={cn("text-base font-mono font-extrabold", totalNetQty < 0 ? "text-rose-600" : "text-slate-900")}>
                                                                     {isClient ? totalNetQty.toLocaleString("id-ID") : "..."}
                                                                     <span className="text-[10px] text-slate-400 font-normal ml-1">{p.uom}</span>
@@ -1465,24 +1658,61 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                         
                                                         {/* Child Rows (Sub-Stock Details) */}
                                                         {isExpanded && activeStocks.map((s: any) => {
-                                                            const whName = warehouses.find(w => w.id === s.warehouseId)?.name || "Unknown";
+                                                            const whName = warehouses.find(w => w.id === s.warehouseId)?.name || "CIBINONG";
                                                             const isLow = s.quantity > 0 && s.quantity <= p.lowStockThreshold;
                                                             const isNegative = s.quantity < 0;
                                                             const meta = getStockMetadata(p.id, s.warehouseId, s.vendorName);
                                                             const salesPerson = s.salesPerson || meta.salesPerson || "-";
                                                             const hpp = Math.round(s.hpp || meta.hpp || Number(p.purchasePrice) || 0);
                                                             const totalVal = Math.round(hpp * Number(s.quantity || 0));
+                                                            const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                                                            const isAllAtSupplier = loc.atSupplierQty > 0 && loc.readyInWarehouseQty <= 0;
+                                                            const isSplitLocation = loc.atSupplierQty > 0 && loc.readyInWarehouseQty > 0;
                                                             
                                                             return (
                                                                 <tr key={`${p.id}-${s.id}`} className="bg-slate-50/40 hover:bg-slate-100/60 transition-colors group border-l-2 border-l-slate-300">
                                                                     <td className="px-6 py-2.5 pl-14 text-slate-400 text-xs font-semibold">
                                                                         Sub-Stok
                                                                     </td>
-                                                                    <td className="px-6 py-2.5 text-left font-bold text-slate-700 text-xs truncate">
-                                                                        {whName}
+                                                                    <td className="px-6 py-2.5 text-left">
+                                                                        {isAllAtSupplier ? (
+                                                                            <div className="space-y-0.5">
+                                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black uppercase">
+                                                                                    <Truck className="h-3 w-3 shrink-0" /> Di Gudang Supplier
+                                                                                </span>
+                                                                                <div className="text-[10px] font-bold text-slate-400">
+                                                                                    Tujuan: Gudang {whName}
+                                                                                </div>
+                                                                            </div>
+                                                                        ) : isSplitLocation ? (
+                                                                            <div className="space-y-1">
+                                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black uppercase">
+                                                                                    <WarehouseIcon className="h-3 w-3 shrink-0" /> Di {whName}: {loc.readyInWarehouseQty.toLocaleString("id-ID")}
+                                                                                </span>
+                                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black uppercase">
+                                                                                    <Truck className="h-3 w-3 shrink-0" /> Di Supplier: {loc.atSupplierQty.toLocaleString("id-ID")}
+                                                                                </span>
+                                                                            </div>
+                                                                        ) : (
+                                                                            <div className="space-y-0.5">
+                                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black uppercase">
+                                                                                    <WarehouseIcon className="h-3 w-3 shrink-0" /> Gudang {whName}
+                                                                                </span>
+                                                                                <div className="text-[10px] font-bold text-emerald-600">
+                                                                                    Fisik Ready di Rak
+                                                                                </div>
+                                                                            </div>
+                                                                        )}
                                                                     </td>
-                                                                    <td className="px-6 py-2.5 text-left text-xs text-slate-800 font-semibold truncate">
-                                                                        {s.vendorName || "CIBINONG"}
+                                                                    <td className="px-6 py-2.5 text-left">
+                                                                        <div className="text-xs text-slate-800 font-bold truncate" title={s.vendorName || "CIBINONG"}>
+                                                                            {s.vendorName || "CIBINONG"}
+                                                                        </div>
+                                                                        {loc.atSupplierQty > 0 && loc.lpbNumbers.length > 0 && (
+                                                                            <div className="text-[10px] font-mono font-bold text-amber-700 mt-0.5 truncate" title={loc.lpbNumbers.join(", ")}>
+                                                                                Ref: {loc.lpbNumbers.join(", ")}
+                                                                            </div>
+                                                                        )}
                                                                     </td>
                                                                     <td className="px-6 py-2.5 text-center">
                                                                         {salesPerson !== "-" ? (
@@ -1504,12 +1734,14 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                                     </td>
                                                                     <td className="px-6 py-2.5 text-right">
                                                                         <span className={cn(
-                                                                            "px-2 py-0.5 rounded text-[10px] font-bold border",
+                                                                            "px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap",
                                                                             isNegative ? "bg-rose-50 text-rose-700 border-rose-200" 
+                                                                            : isAllAtSupplier ? "bg-amber-50 text-amber-800 border-amber-300"
+                                                                            : isSplitLocation ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                                                                             : isLow ? "bg-amber-50 text-amber-700 border-amber-200" 
                                                                             : "bg-emerald-50 text-emerald-700 border-emerald-200"
                                                                         )}>
-                                                                            {isNegative ? "Minus" : isLow ? "Low Stock" : "In Stock"}
+                                                                            {isNegative ? "Minus" : isAllAtSupplier ? "Di Supplier" : isSplitLocation ? "Cibinong + Supplier" : isLow ? "Low Stock" : "Ready Cibinong"}
                                                                         </span>
                                                                     </td>
                                                                     {isAdmin && (
@@ -1542,6 +1774,11 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                 const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
                                                 if (sp !== salesFilter) return false;
                                             }
+                                            if (locationFilter !== "ALL") {
+                                                const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                                                if (locationFilter === "IN_WAREHOUSE" && loc.readyInWarehouseQty <= 0) return false;
+                                                if (locationFilter === "AT_SUPPLIER" && loc.atSupplierQty <= 0) return false;
+                                            }
                                             return true;
                                         });
 
@@ -1553,8 +1790,14 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                     ? matchingStocks.filter((s: any) => Number(s.quantity || 0) > 0 && Number(s.quantity || 0) <= Number(p.lowStockThreshold || 10))
                                                     : matchingStocks.filter((s: any) => Number(s.quantity || 0) !== 0);
 
-                                        const totalNetQty = productQtyMap.get(p.id) ?? 
-                                            matchingStocks.reduce((sum: number, s: any) => sum + Number(s.quantity || 0), 0);
+                                        const totalNetQty = matchingStocks.reduce((sum: number, s: any) => sum + Number(s.quantity || 0), 0);
+                                        let parentReadyQty = 0;
+                                        let parentSupplierQty = 0;
+                                        matchingStocks.forEach((s: any) => {
+                                            const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                                            parentReadyQty += loc.readyInWarehouseQty;
+                                            parentSupplierQty += loc.atSupplierQty;
+                                        });
                                         const hasSubStocks = activeStocks.length > 0;
                                         const isExpanded = Boolean(expandedProducts[p.id] && hasSubStocks);
                                         const hasNegative = matchingStocks.some((s: any) => Number(s.quantity || 0) < 0);
@@ -1571,10 +1814,22 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                         if (hasSubStocks) toggleProduct(p.id);
                                                     }}
                                                 >
-                                                    <div className="flex-1 min-w-0 pr-4">
-                                                        <div className="font-bold text-slate-900 text-sm flex items-center gap-2 mb-1">
+                                                    <div className="flex-1 min-w-0 pr-4 space-y-1">
+                                                        <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
                                                             <div className="truncate">{p.name}</div>
                                                             {hasNegative && <AlertTriangle className="h-4 w-4 text-rose-500 shrink-0" />}
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            {parentReadyQty > 0 && (
+                                                                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded text-[9px] font-black border border-emerald-200">
+                                                                    <WarehouseIcon className="h-2.5 w-2.5" /> Cibinong: {isClient ? parentReadyQty.toLocaleString("id-ID") : "..."}
+                                                                </span>
+                                                            )}
+                                                            {parentSupplierQty > 0 && (
+                                                                <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded text-[9px] font-black border border-amber-300">
+                                                                    <Truck className="h-2.5 w-2.5" /> Di Supplier: {isClient ? parentSupplierQty.toLocaleString("id-ID") : "..."}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                         <div className="text-[11px] font-mono text-slate-400">
                                                             {p.sku} {p.category ? `• ${p.category}` : ''} {hasSubStocks ? `• ${activeStocks.length} sub-stok` : ''}
@@ -1601,30 +1856,36 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                 {isExpanded && (
                                                     <div className="bg-slate-50/50 border-t border-slate-100 divide-y divide-slate-100">
                                                         {activeStocks.map((s: any) => {
-                                                            const whName = warehouses.find(w => w.id === s.warehouseId)?.name || "Unknown";
+                                                            const whName = warehouses.find(w => w.id === s.warehouseId)?.name || "CIBINONG";
                                                             const isLow = s.quantity > 0 && s.quantity <= p.lowStockThreshold;
                                                             const isNegative = s.quantity < 0;
-                                                            const meta = getStockMetadata(p.id, s.warehouseId, s.vendorName);
-                                                            const salesPerson = s.salesPerson || meta.salesPerson || "-";
-                                                            const hpp = Math.round(s.hpp || meta.hpp || Number(p.purchasePrice) || 0);
+                                                            const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
+                                                            const isAllAtSupplier = loc.atSupplierQty > 0 && loc.readyInWarehouseQty <= 0;
+                                                            const isSplitLocation = loc.atSupplierQty > 0 && loc.readyInWarehouseQty > 0;
                                                             
                                                             return (
                                                                 <div key={`${p.id}-${s.id}`} className="p-4 pl-6 space-y-3 relative overflow-hidden">
                                                                     {isNegative && <div className="absolute left-0 top-0 bottom-0 w-1 bg-rose-500" />}
                                                                     <div className="flex justify-between items-start gap-3">
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <div className="font-bold text-slate-700 text-xs truncate mb-1">{whName}</div>
-                                                                            <span className="inline-block px-2 py-0.5 rounded bg-white text-slate-700 text-[10px] font-bold border border-slate-200 truncate">
+                                                                        <div className="flex-1 min-w-0 space-y-1">
+                                                                            <div className="font-bold text-slate-800 text-xs truncate">
                                                                                 {s.vendorName || "CIBINONG"}
-                                                                            </span>
+                                                                            </div>
+                                                                            {loc.atSupplierQty > 0 && loc.lpbNumbers.length > 0 && (
+                                                                                <div className="text-[10px] font-mono font-bold text-amber-700 truncate">
+                                                                                    Ref: {loc.lpbNumbers.join(", ")}
+                                                                                </div>
+                                                                            )}
                                                                         </div>
                                                                         <span className={cn(
                                                                             "shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border",
                                                                             isNegative ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                                            : isAllAtSupplier ? "bg-amber-100 text-amber-900 border-amber-300"
+                                                                            : isSplitLocation ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                                                                             : isLow ? "bg-amber-50 text-amber-700 border-amber-200" 
                                                                             : "bg-emerald-50 text-emerald-700 border-emerald-200"
                                                                         )}>
-                                                                            {isNegative ? "Minus" : isLow ? "Low Stock" : "In Stock"}
+                                                                            {isNegative ? "Minus" : isAllAtSupplier ? "Di Gudang Supplier" : isSplitLocation ? `Cibinong: ${loc.readyInWarehouseQty} | Supplier: ${loc.atSupplierQty}` : `Ready di ${whName}`}
                                                                         </span>
                                                                     </div>
                                                                     
