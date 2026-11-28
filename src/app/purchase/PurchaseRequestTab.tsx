@@ -125,62 +125,63 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
 
                         return (
                             <React.Fragment key={pr.id}>
-                                <tr className={cn("hover:bg-muted/10 transition-colors", isExpanded && "bg-muted/5")}>
-                                    <td className="px-6 py-4">
-                                        <button onClick={() => setExpandedPr(isExpanded ? null : pr.id)} className="p-1 hover:bg-slate-100 rounded">
+                                <tr className={cn("hover:bg-slate-50/80 transition-colors", isExpanded && "bg-slate-50/50")}>
+                                    <td className="px-4 py-4">
+                                        <button onClick={() => setExpandedPr(isExpanded ? null : pr.id)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500">
                                             {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                                         </button>
                                     </td>
-                                    <td className="px-6 py-4">
-                                        <div className="font-mono text-primary font-bold">
+                                    <td className="px-4 py-4 whitespace-nowrap">
+                                        <div className="font-mono text-primary font-black text-xs">
                                             {pr.number && (pr.number.startsWith('PR-') || pr.number.startsWith('KB-PR')) ? pr.number : (
                                                 <span className="text-red-500 text-[10px] italic">Nomor Tidak Valid</span>
                                             )}
                                         </div>
-                                        <div className="text-[10px] text-slate-500 font-bold">{format(new Date(pr.date), "dd/MM/yyyy HH:mm")}</div>
+                                        <div className="text-[10px] text-slate-400 font-bold mt-0.5">{format(new Date(pr.date), "dd/MM/yyyy HH:mm")}</div>
                                     </td>
-                                    <td className="px-6 py-4 font-medium">
-                                        <div className="font-black text-slate-900">{pr.vendorName || "-"}</div>
-                                        <div className="text-[10px] text-slate-400 font-bold uppercase">Pemohon: {pr.requestedBy?.name || "Unknown"}</div>
+                                    <td className="px-4 py-4 whitespace-nowrap">
+                                        <div className="font-black text-slate-900 text-xs uppercase">{pr.vendorName || "-"}</div>
+                                        <div className="text-[10px] text-slate-400 font-bold uppercase mt-0.5">PIC: {pr.salesPerson || "PF"} • {pr.requestedBy?.name || "Admin"}</div>
                                     </td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex flex-wrap gap-1 max-w-[200px]">
+                                    <td className="px-4 py-4">
+                                        <div className="flex flex-wrap items-center gap-1.5 max-w-[260px]">
                                             {pr.items.slice(0, 2).map((item: any) => (
-                                                <span key={item.id} className="bg-slate-100 text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 truncate max-w-full">
-                                                    {item.itemName} ({item.quantity})
+                                                <span key={item.id} className="bg-slate-100 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-200 text-slate-700 truncate max-w-full">
+                                                    {item.itemName} ({item.quantity.toLocaleString('id-ID')})
                                                 </span>
                                             ))}
-                                            {pr.items.length > 2 && <span className="text-[10px] text-slate-500 font-black">+{pr.items.length - 2} lagi</span>}
+                                            {pr.items.length > 2 && (
+                                                <span className="text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-100 px-2 py-0.5 rounded-md font-black">
+                                                    +{pr.items.length - 2} Item
+                                                </span>
+                                            )}
                                         </div>
                                     </td>
 
-                                    <td className="px-6 py-4">
-                                        {getStatusBadge(pr.status)}
-                                        {pr.receiptNumber && (
-                                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit mt-1">
-                                                PO/LPB: {pr.receiptNumber}
-                                            </span>
-                                        )}
-                                        {pr.status === "EXECUTED" && (
-                                            <span className="bg-slate-100 text-slate-500 px-2 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit mt-1">
-                                                <CheckCircle2 className="h-3 w-3" /> Terbayar
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="px-6 py-4 text-right">
-                                        <div className="font-black text-slate-800">{formatCurrency(totalEst)}</div>
-                                        <div className="text-[10px] font-bold text-slate-400">
-                                            {totalItemQty.toLocaleString('id-ID')} Item {taxRate > 0 ? `(Inc. PPN ${taxRate}%)` : "(Non-PKP)"}
+                                    <td className="px-4 py-4 whitespace-nowrap">
+                                        <div className="flex flex-col gap-1">
+                                            {getStatusBadge(pr.status)}
+                                            {pr.receiptNumber && (
+                                                <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit">
+                                                    PO/LPB: {pr.receiptNumber}
+                                                </span>
+                                            )}
                                         </div>
                                     </td>
-                                    <td className="px-6 py-4">
-                                        <div className="flex items-center justify-center gap-2">
+                                    <td className="px-4 py-4 text-right whitespace-nowrap">
+                                        <div className="font-black text-slate-900 font-mono text-sm">{formatCurrency(totalEst)}</div>
+                                        <div className="text-[10px] font-bold text-slate-400 mt-0.5">
+                                            {totalItemQty.toLocaleString('id-ID')} Item {taxRate > 0 ? `• Inc. PPN ${taxRate}%` : "• Non-PKP"}
+                                        </div>
+                                    </td>
+                                    <td className="px-4 py-4 whitespace-nowrap">
+                                        <div className="flex items-center justify-end gap-1.5">
                                             {/* Admin Approval: PENDING -> APPROVED_BY_ADMIN */}
                                             {userRole === "ADMIN" && pr.status === "PENDING" && (
                                                 <button
                                                     disabled={loading === pr.id}
                                                     onClick={() => handleStatusUpdate(pr.id, "APPROVED_BY_ADMIN")}
-                                                    className="bg-primary text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-primary/90 transition-all shrink-0 shadow-sm"
+                                                    className="bg-slate-900 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-indigo-600 transition-all shrink-0 shadow-xs"
                                                 >
                                                     {loading === pr.id ? "..." : "ACC Admin"}
                                                 </button>
@@ -191,7 +192,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                                 <button
                                                     disabled={loading === pr.id}
                                                     onClick={() => handleStatusUpdate(pr.id, "VERIFIED_BY_FINANCE")}
-                                                    className="bg-emerald-600 text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-emerald-700 transition-all shrink-0 shadow-md shadow-emerald-200"
+                                                    className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-emerald-700 transition-all shrink-0 shadow-sm shadow-emerald-200"
                                                 >
                                                     {loading === pr.id ? "..." : "ACC Jadi PO"}
                                                 </button>
@@ -202,7 +203,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                                 <button
                                                     disabled={loading === pr.id}
                                                     onClick={() => setExecutingPr(pr.id)}
-                                                    className="bg-indigo-600 text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-indigo-700 transition-all shrink-0 animate-pulse"
+                                                    className="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-[10px] font-bold hover:bg-indigo-700 transition-all shrink-0 animate-pulse"
                                                 >
                                                     {loading === pr.id ? "..." : "Eksekusi / Bayar"}
                                                 </button>
@@ -213,7 +214,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                                 <button
                                                     disabled={loading === pr.id}
                                                     onClick={() => handleStatusUpdate(pr.id, "REJECTED")}
-                                                    className="border-2 border-red-200 text-red-600 p-1.5 rounded hover:bg-red-50 transition-all"
+                                                    className="border border-rose-200 bg-rose-50/50 text-rose-600 p-1.5 rounded-lg hover:bg-rose-100 transition-all"
                                                     title="Tolak"
                                                 >
                                                     <XCircle className="h-4 w-4" />
@@ -224,7 +225,8 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                             <a
                                                 href={`/purchase/request/print/${pr.id}`}
                                                 target="_blank"
-                                                className="p-1.5 text-slate-400 hover:text-slate-900 rounded transition-colors"
+                                                className="p-1.5 border border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-lg transition-colors"
+                                                title="Cetak PR"
                                             >
                                                 <Printer className="h-4 w-4" />
                                             </a>
@@ -233,8 +235,8 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                             {(userRole === "ADMIN" || pr.requestedById === userId) && pr.status !== "EXECUTED" && (
                                                 <button
                                                     onClick={() => onEdit?.(pr)}
-                                                    className="p-1.5 text-slate-400 hover:text-indigo-600 rounded transition-colors"
-                                                    title="Edit"
+                                                    className="p-1.5 border border-slate-200 bg-white text-slate-500 hover:text-indigo-600 hover:border-indigo-200 hover:bg-indigo-50/50 rounded-lg transition-colors"
+                                                    title="Edit Pengajuan"
                                                 >
                                                     <Pencil className="h-4 w-4" />
                                                 </button>
@@ -244,7 +246,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                             {(userRole === "ADMIN" || pr.requestedById === userId) && (
                                                 <button
                                                     onClick={() => handleDelete(pr)}
-                                                    className="p-1.5 text-slate-400 hover:text-red-500 rounded transition-colors"
+                                                    className="p-1.5 border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/50 rounded-lg transition-colors"
                                                     title="Hapus"
                                                 >
                                                     <Trash2 className="h-4 w-4" />
