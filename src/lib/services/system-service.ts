@@ -139,29 +139,32 @@ export async function getDashboardSummaryService(userId: string, prefix: string,
     }
     const monthEnd = endOfMonth || new Date();
 
-    const [deliveries, receipts, expenses, countRequests, countDeliveries, purchaseVolRes, salesPaidRes, purchasePaidRes] = await Promise.all([
-        prisma.salesDelivery.findMany({ 
+    const [deliveriesBySales, receiptsBySales, expensesBySales, countRequests, countDeliveries, purchaseVolRes, salesPaidRes, purchasePaidRes] = await Promise.all([
+        prisma.salesDelivery.groupBy({
+            by: ['salesPerson'],
             where: {
                 ...userFilter,
                 ...dateFilter
             },
-            select: { subtotal: true, totalDiscount: true, salesPerson: true } 
+            _sum: { subtotal: true, totalDiscount: true }
         }),
-        prisma.goodsReceipt.findMany({
-            where: { 
-                ...userFilter, 
+        prisma.goodsReceipt.groupBy({
+            by: ['salesPerson'],
+            where: {
+                ...userFilter,
                 isVerified: true,
                 ...dateFilter
             },
-            select: { subtotal: true, salesPerson: true }
+            _sum: { subtotal: true }
         }),
-        prisma.financeTransaction.findMany({
-            where: { 
-                ...userFilter, 
+        prisma.financeTransaction.groupBy({
+            by: ['salesPerson', 'transactionType'],
+            where: {
+                ...userFilter,
                 journals: { some: { account: { code: { startsWith: '6' } } } },
                 ...txDateFilter
             },
-            select: { amount: true, transactionType: true, salesPerson: true }
+            _sum: { amount: true }
         }),
         prisma.purchaseRequest.count({ 
             where: { 
@@ -201,24 +204,24 @@ export async function getDashboardSummaryService(userId: string, prefix: string,
     const totalPaidPurchases = Number(purchasePaidRes._sum?.paidAmount || 0);
 
     let revenueBC = 0, revenuePF = 0, revenueOWEN = 0;
-    deliveries.forEach((d: any) => {
-        const net = Number(d.subtotal || 0) - Number(d.totalDiscount || 0);
+    deliveriesBySales.forEach((d: any) => {
+        const net = Number(d._sum?.subtotal || 0) - Number(d._sum?.totalDiscount || 0);
         if (d.salesPerson === 'BC') revenueBC += net;
         else if (d.salesPerson === 'PF') revenuePF += net;
         else if (d.salesPerson === 'OWEN') revenueOWEN += net;
     });
 
     let purchaseBC = 0, purchasePF = 0, purchaseOWEN = 0;
-    receipts.forEach((r: any) => {
-        const cost = Number(r.subtotal || 0);
+    receiptsBySales.forEach((r: any) => {
+        const cost = Number(r._sum?.subtotal || 0);
         if (r.salesPerson === 'BC') purchaseBC += cost;
         else if (r.salesPerson === 'PF') purchasePF += cost;
         else if (r.salesPerson === 'OWEN') purchaseOWEN += cost;
     });
 
     let expBC = 0, expPF = 0, expOWEN = 0;
-    expenses.forEach((t: any) => {
-        const amt = (t.transactionType === "PAYMENT") ? Number(t.amount) : -Number(t.amount);
+    expensesBySales.forEach((t: any) => {
+        const amt = (t.transactionType === "PAYMENT") ? Number(t._sum?.amount || 0) : -Number(t._sum?.amount || 0);
         if (t.salesPerson === 'BC') expBC += amt;
         else if (t.salesPerson === 'PF') expPF += amt;
         else if (t.salesPerson === 'OWEN') expOWEN += amt;

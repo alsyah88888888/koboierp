@@ -26,9 +26,7 @@ export default async function SalesPage() {
         rawProducts,
         rawWarehouses,
         rawDeliveries,
-        rawReceipts,
         rawCustomers,
-        rawSalesExpenses,
         rawSalesReturns,
         rawSalesOrders,
         rawSystemSettings
@@ -48,40 +46,9 @@ export default async function SalesPage() {
             orderBy: { createdAt: 'desc' },
             
         }).catch(() => []),
-        prisma.goodsReceipt.findMany({
-            where: { isVerified: true },
-            include: { items: true },
-            orderBy: { createdAt: 'desc' },
-            
-        }).catch(() => []),
         prisma.customer.findMany({
             orderBy: { name: 'asc' }
         }).catch(() => []),
-        prisma.financeTransaction.findMany({
-            where: {
-                journals: {
-                    some: {
-                        account: { code: { startsWith: '6' } }
-                    }
-                },
-                ...(isAdmin ? {} : {
-                    OR: [
-                        { salesPerson: 'BC' },
-                        { salesPerson: 'OWEN' },
-                        { createdById: session?.user?.id }
-                    ],
-                    NOT: { salesPerson: 'PF' }
-                })
-            },
-            include: {
-                journals: {
-                    where: { account: { code: { startsWith: '6' } } },
-                    include: { account: true }
-                }
-            },
-            orderBy: { date: 'desc' },
-            
-        }),
         prisma.salesReturn.findMany({
             where: isAdmin ? {} : {
                 OR: [
@@ -117,13 +84,7 @@ export default async function SalesPage() {
     const products = serializeDecimal(rawProducts);
     const warehouses = serializeDecimal(rawWarehouses);
     const deliveries = serializeDecimal(rawDeliveries);
-    const receipts = serializeDecimal(rawReceipts);
     const serializedCustomers = serializeDecimal(rawCustomers);
-    
-    const salesExpenses = serializeDecimal(rawSalesExpenses.map((t: any) => ({
-        ...t,
-        accountCode: t.journals[0]?.account?.code
-    })));
     const salesReturns = serializeDecimal(rawSalesReturns);
     const salesOrders = serializeDecimal(rawSalesOrders);
     const systemSettings = serializeDecimal(rawSystemSettings);
@@ -131,13 +92,11 @@ export default async function SalesPage() {
     return (
         <SalesDashboard
             initialDeliveries={deliveries}
-            initialReceipts={receipts}
             initialReturns={salesReturns}
             initialSalesOrders={salesOrders}
             products={products}
             warehouses={warehouses}
             customers={serializedCustomers}
-            salesExpenses={salesExpenses}
             systemSettings={systemSettings}
         />
     );

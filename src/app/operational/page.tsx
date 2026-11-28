@@ -56,9 +56,18 @@ export default async function OperationalPage() {
         include: { account: true }
     });
 
+    // Index journals by transactionId in O(N) instead of O(N*M) nested filter
+    const journalsByTxId = new Map<string, any[]>();
+    for (const j of journals) {
+        if (!j.transactionId) continue;
+        const arr = journalsByTxId.get(j.transactionId);
+        if (arr) arr.push(j);
+        else journalsByTxId.set(j.transactionId, [j]);
+    }
+
     const transactionsWithJournals = transactions.map((t: any) => ({
         ...t,
-        journals: journals.filter((j: any) => j.transactionId === t.id)
+        journals: journalsByTxId.get(t.id) || []
     }));
 
     // Serialize Decimal for client

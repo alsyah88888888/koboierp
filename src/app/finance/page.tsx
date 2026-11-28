@@ -2,13 +2,13 @@ import { getPrisma } from "@/lib/prisma";
 import { getBalanceSheet } from "@/modules/finance/finance.service";
 import { FinanceDashboard } from "./FinanceDashboard";
 import { serializeDecimal } from "@/lib/utils";
-import { getFinanceTransactionsAction } from "@/actions/finance";
-
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
+
+const PAYMENT_ACCOUNT_CODES = new Set(["101", "102", "106", "107", "108"]);
 
 export default async function FinancePage() {
     // Force dynamic rendering to skip build-time DB check
@@ -42,7 +42,6 @@ export default async function FinancePage() {
         totalPaidARRes,
         settledAPRaw,
         settledARRaw,
-        paymentHistory,
         currentMonthPaidAPRes,
         currentMonthPaidARRes,
         dueSoonAPRes,
@@ -53,7 +52,6 @@ export default async function FinancePage() {
         prisma.journalEntry.findMany({
             include: { account: true, transaction: true },
             orderBy: { date: 'desc' },
-            
         }).catch(() => []),
         prisma.vendor.findMany({
             orderBy: { balance: 'desc' },
@@ -67,53 +65,44 @@ export default async function FinancePage() {
             where: { isVoid: false, paymentStatus: { not: "PAID" } },
             orderBy: { createdAt: 'desc' },
             include: { items: { include: { product: true } }, warehouse: true },
-            
         }).catch(() => []),
         prisma.salesDelivery.findMany({
             where: { isVoid: false, paymentStatus: { not: "PAID" } },
             orderBy: { createdAt: 'desc' },
             include: { items: { include: { product: true } }, warehouse: true, order: true },
-            
         }).catch(() => []),
         prisma.goodsReceipt.findMany({
             where: { isVerified: false, isVoid: false },
             include: { items: { include: { product: true } }, warehouse: true },
             orderBy: { createdAt: 'desc' },
-            
         }).catch(() => []),
         prisma.purchaseReturn.findMany({
             where: { status: 'PENDING', isVoid: false },
             include: { items: { include: { product: true } }, receipt: true },
             orderBy: { createdAt: 'desc' },
-            
         }).catch(() => []),
         prisma.salesReturn.findMany({
             where: { status: 'PENDING', isVoid: false },
             include: { items: { include: { product: true } }, delivery: true },
             orderBy: { createdAt: 'desc' },
-            
         }).catch(() => []),
         prisma.purchaseRequest.findMany({
             where: { status: 'APPROVED_BY_ADMIN' },
             include: { items: true, requestedBy: true, approvedBy: true },
             orderBy: { createdAt: 'desc' },
-            
         }).catch(() => []),
         prisma.financeTransaction.findMany({
             where: userFilter,
             orderBy: { date: 'desc' },
-            
         }).catch(() => []),
         prisma.goodsReceipt.findMany({
             where: { isVoid: false, paymentStatus: "PAID" },
             orderBy: { createdAt: 'desc' },
-            
             include: { items: { include: { product: true } }, warehouse: true, createdBy: { select: { name: true } } }
         }).catch(() => []),
         prisma.salesDelivery.findMany({
             where: { isVoid: false, paymentStatus: "PAID" },
             orderBy: { updatedAt: 'desc' },
-            
             include: { items: { include: { product: true } }, warehouse: true, order: true, createdBy: { select: { name: true } } }
         }).catch(() => []),
         prisma.goodsReceipt.aggregate({
@@ -139,14 +128,6 @@ export default async function FinancePage() {
                 date: { gte: new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1) } 
             },
             select: { date: true, paidAmount: true }
-        }).catch(() => []),
-        prisma.journalEntry.findMany({
-            where: {
-                account: { code: { in: ["101", "102", "106", "107", "108"] } }
-            },
-            include: { account: true },
-            orderBy: { date: 'desc' },
-            
         }).catch(() => []),
         prisma.goodsReceipt.aggregate({
             where: { 
@@ -187,20 +168,26 @@ export default async function FinancePage() {
         prisma.bankMutation.findMany({
             include: { financeTransaction: true },
             orderBy: { date: 'desc' },
-            
         }).catch(() => [])
     ]);
 
-    // Fetch journals separately for the transactions to populate relation data in OperationalModal
-    const txIds = rawTransactions.map((t: any) => t.id);
-    const txJournals = await prisma.journalEntry.findMany({
-        where: { transactionId: { in: txIds } },
-        include: { account: true }
-    }).catch(() => []);
+    // Derive paymentHistory and journalsByTxId in O(N) from already-fetched ledger
+    const journalsByTxId = new Map<string, any[]>();
+    const paymentHistory: any[] = [];
+    for (const j of (ledger || [])) {
+        if (j.account?.code && PAYMENT_ACCOUNT_CODES.has(j.account.code)) {
+            paymentHistory.push(j);
+        }
+        if (j.transactionId) {
+            const arr = journalsByTxId.get(j.transactionId);
+            if (arr) arr.push(j);
+            else journalsByTxId.set(j.transactionId, [j]);
+        }
+    }
 
     const transactions = rawTransactions.map((t: any) => ({
         ...t,
-        journals: txJournals.filter((j: any) => j.transactionId === t.id)
+        journals: journalsByTxId.get(t.id) || []
     }));
 
     // Helper to calculate total safely without NaN
@@ -249,7 +236,7 @@ export default async function FinancePage() {
                 g.allPaid = false;
             }
         }
-        
+        
         return Array.from(grouped.values()).map(g => {
             if (g.allPaid !== false || (g.paidAmount >= g.total && g.total > 0)) {
                 g.paymentStatus = 'PAID';
@@ -339,4 +326,3 @@ export default async function FinancePage() {
         />
     );
 }
-

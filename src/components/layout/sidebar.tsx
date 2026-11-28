@@ -150,6 +150,7 @@ export function Sidebar() {
                             <Link
                                 key={item.href}
                                 href={item.href}
+                                prefetch={false}
                                 onClick={() => setIsOpen(false)}
                                 className={cn(
                                     "flex items-center justify-between px-5 py-4 text-xs font-bold rounded-2xl transition-all duration-300 group relative overflow-hidden mb-1.5",
