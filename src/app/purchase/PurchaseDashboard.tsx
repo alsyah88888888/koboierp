@@ -835,6 +835,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                                             userRole={userRole}
                                             userId={session?.user?.id}
                                             coa={coa}
+                                            filterCategory="PEMBELIAN"
                                             onEdit={(pr) => {
                                                 setEditData(pr);
                                                 setShowRequestModal(true);

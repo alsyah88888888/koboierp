@@ -6,17 +6,33 @@ import { callAction } from "@/proxy";
 
 import { formatCurrency } from "@/lib/utils";
 
-export function PurchaseRequestStats() {
+export function PurchaseRequestStats({ requests }: { requests?: any[] }) {
     const [stats, setStats] = useState<any>(null);
 
     useEffect(() => {
+        if (requests) {
+            const pending = requests.filter(r => r.status === "PENDING").length;
+            const approved = requests.filter(r => r.status === "APPROVED_BY_ADMIN").length;
+            const verified = requests.filter(r => r.status === "VERIFIED_BY_FINANCE").length;
+            const totalEstimation = requests
+                .filter(r => r.status !== "REJECTED")
+                .reduce((acc, r) => {
+                    const lineTotal = (r.items || []).reduce((sum: number, item: any) => {
+                        return sum + (Number(item.quantity || 0) * Number(item.estimatedPrice || 0));
+                    }, 0);
+                    return acc + lineTotal;
+                }, 0);
+            setStats({ pending, approved, verified, totalEstimation });
+            return;
+        }
+
         const loadStats = async () => {
             const data = await callAction("getPurchaseRequestSummary");
             setStats(data);
         };
 
         loadStats();
-    }, []);
+    }, [requests]);
 
     if (!stats) return (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 animate-pulse">

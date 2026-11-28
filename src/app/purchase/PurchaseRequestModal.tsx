@@ -20,16 +20,20 @@ export function PurchaseRequestModal({
     initialPr,
     products = [],
     warehouses = [],
-    vendors = []
+    vendors = [],
+    defaultCategory = "OPERASIONAL"
 }: { 
     onClose: () => void,
     initialPr?: any,
     products?: any[],
     warehouses?: any[],
-    vendors?: any[]
+    vendors?: any[],
+    defaultCategory?: "OPERASIONAL" | "PEMBELIAN"
 }) {
     const isEditing = !!initialPr;
-    const [category] = useState("PEMBELIAN");
+    const [category, setCategory] = useState<"OPERASIONAL" | "PEMBELIAN">(
+        initialPr?.category || defaultCategory || "OPERASIONAL"
+    );
     const [date, setDate] = useState(initialPr?.date ? new Date(initialPr.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]);
     const [salesPerson, setSalesPerson] = useState(initialPr?.salesPerson || "UMUM");
     const [invoiceNumber, setInvoiceNumber] = useState(initialPr?.invoiceNumber || "");
@@ -201,11 +205,34 @@ export function PurchaseRequestModal({
                             />
                         </div>
 
-                        {/* Type Indicator */}
+                        {/* Type Indicator / Category Selector */}
                         <div className="space-y-2">
                             <label className="text-xs font-black uppercase tracking-widest text-slate-400">Tipe Dokumen</label>
-                            <div className="p-4 bg-primary/10 border-2 border-primary/20 rounded-xl text-primary font-black text-sm flex items-center gap-2">
-                                📦 Pengajuan Pembelian Barang (PR-LPB / PR-LPBD)
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setCategory("OPERASIONAL")}
+                                    className={cn(
+                                        "p-3.5 rounded-xl border-2 font-black text-xs transition-all flex items-center justify-center gap-2",
+                                        category === "OPERASIONAL"
+                                            ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                                            : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                    )}
+                                >
+                                    💼 Pengajuan Operasional
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setCategory("PEMBELIAN")}
+                                    className={cn(
+                                        "p-3.5 rounded-xl border-2 font-black text-xs transition-all flex items-center justify-center gap-2",
+                                        category === "PEMBELIAN"
+                                            ? "bg-primary border-primary text-white shadow-sm"
+                                            : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                    )}
+                                >
+                                    📦 Pembelian Barang (PO)
+                                </button>
                             </div>
                         </div>
                     </div>

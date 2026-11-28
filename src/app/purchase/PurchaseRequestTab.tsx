@@ -7,7 +7,21 @@ import { formatCurrency, cn } from "@/lib/utils";
 import { callAction } from "@/proxy";
 
 
-export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdit }: { requests: any[], userRole: string, userId: string, coa?: any[], onEdit?: (pr: any) => void }) {
+export function PurchaseRequestTab({ 
+    requests, 
+    userRole, 
+    userId, 
+    coa = [], 
+    onEdit,
+    filterCategory = "ALL"
+}: { 
+    requests: any[], 
+    userRole: string, 
+    userId: string, 
+    coa?: any[], 
+    onEdit?: (pr: any) => void,
+    filterCategory?: "ALL" | "OPERASIONAL" | "PEMBELIAN"
+}) {
     const [loading, setLoading] = useState<string | null>(null);
     const [executingPr, setExecutingPr] = useState<string | null>(null);
     const [expandedPr, setExpandedPr] = useState<string | null>(null);
@@ -98,6 +112,16 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
         }
     };
 
+    const displayRequests = Array.isArray(requests) ? requests.filter((r: any) => {
+        if (filterCategory === "PEMBELIAN") {
+            return r.category === "PEMBELIAN" || Boolean(r.vendorName) || String(r.number || "").includes("KB-PR-LPB");
+        }
+        if (filterCategory === "OPERASIONAL") {
+            return r.category === "OPERASIONAL" || (!r.category && !String(r.number || "").includes("KB-PR-LPB"));
+        }
+        return true;
+    }) : [];
+
     return (
         <div className="table-responsive w-full overflow-x-auto">
             <table className="w-auto min-w-full mx-auto text-sm text-left">
@@ -113,90 +137,103 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                     </tr>
                 </thead>
                 <tbody className="divide-y">
-                    {Array.isArray(requests) && requests.filter((r: any) => r.category === "PEMBELIAN" && (r.vendorName || r.number?.includes("KB-PR-LPB"))).map((pr: any) => {
-                        const isExpanded = expandedPr === pr.id;
-                        const taxRate = Number(pr.taxRate || 0);
-                        const totalDpp = pr.items.reduce((acc: number, item: any) => acc + ((Number(item.quantity) * Math.round(Number(item.estimatedPrice))) - Number(item.discount || 0)), 0) - Number(pr.totalDiscount || 0);
-                        const totalEst = pr.items.reduce((acc: number, item: any) => {
-                            const lineDpp = (Number(item.quantity) * Math.round(Number(item.estimatedPrice))) - Number(item.discount || 0);
-                            return acc + Math.round(lineDpp * (1 + (taxRate / 100)));
-                        }, 0) - Math.round(Number(pr.totalDiscount || 0) * (1 + (taxRate / 100)));
-                        const totalItemQty = pr.items.reduce((acc: number, item: any) => acc + Number(item.quantity || 0), 0);
+                    {displayRequests.length === 0 ? (
+                        <tr>
+                            <td colSpan={7} className="px-6 py-12 text-center text-slate-400 font-bold text-xs italic">
+                                Belum ada data pengajuan yang sesuai.
+                            </td>
+                        </tr>
+                    ) : (
+                        displayRequests.map((pr: any) => {
+                            const isExpanded = expandedPr === pr.id;
+                            const taxRate = Number(pr.taxRate || 0);
+                            const totalDpp = pr.items.reduce((acc: number, item: any) => acc + ((Number(item.quantity) * Math.round(Number(item.estimatedPrice))) - Number(item.discount || 0)), 0) - Number(pr.totalDiscount || 0);
+                            const totalEst = pr.items.reduce((acc: number, item: any) => {
+                                const lineDpp = (Number(item.quantity) * Math.round(Number(item.estimatedPrice))) - Number(item.discount || 0);
+                                return acc + Math.round(lineDpp * (1 + (taxRate / 100)));
+                            }, 0) - Math.round(Number(pr.totalDiscount || 0) * (1 + (taxRate / 100)));
+                            const totalItemQty = pr.items.reduce((acc: number, item: any) => acc + Number(item.quantity || 0), 0);
 
-                        return (
-                            <React.Fragment key={pr.id}>
-                                <tr className={cn("hover:bg-slate-50/80 transition-colors", isExpanded && "bg-slate-50/50")}>
-                                    <td className="px-4 py-4">
-                                        <button onClick={() => setExpandedPr(isExpanded ? null : pr.id)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500">
-                                            {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                                        </button>
-                                    </td>
-                                    <td className="px-4 py-4 whitespace-nowrap">
-                                        <div className="font-mono text-primary font-black text-xs">
-                                            {pr.number && (pr.number.startsWith('PR-') || pr.number.startsWith('KB-PR')) ? pr.number : (
-                                                <span className="text-red-500 text-[10px] italic">Nomor Tidak Valid</span>
-                                            )}
-                                        </div>
-                                        <div className="text-[10px] text-slate-400 font-bold mt-0.5">{format(new Date(pr.date), "dd/MM/yyyy HH:mm")}</div>
-                                    </td>
-                                    <td className="px-4 py-4 whitespace-nowrap">
-                                        <div className="font-black text-slate-900 text-xs uppercase">{pr.vendorName || "-"}</div>
-                                        <div className="text-[10px] text-slate-400 font-bold uppercase mt-0.5">PIC: {pr.salesPerson || "PF"} • {pr.requestedBy?.name || "Admin"}</div>
-                                    </td>
-                                    <td className="px-4 py-4">
-                                        <div className="flex flex-wrap items-center gap-1.5 max-w-[260px]">
-                                            {pr.items.slice(0, 2).map((item: any) => (
-                                                <span key={item.id} className="bg-slate-100 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-200 text-slate-700 truncate max-w-full">
-                                                    {item.itemName} ({item.quantity.toLocaleString('id-ID')})
-                                                </span>
-                                            ))}
-                                            {pr.items.length > 2 && (
-                                                <span className="text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-100 px-2 py-0.5 rounded-md font-black">
-                                                    +{pr.items.length - 2} Item
-                                                </span>
-                                            )}
-                                        </div>
-                                    </td>
+                            return (
+                                <React.Fragment key={pr.id}>
+                                    <tr className={cn("hover:bg-slate-50/80 transition-colors", isExpanded && "bg-slate-50/50")}>
+                                        <td className="px-4 py-4">
+                                            <button onClick={() => setExpandedPr(isExpanded ? null : pr.id)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500">
+                                                {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                                            </button>
+                                        </td>
+                                        <td className="px-4 py-4 whitespace-nowrap">
+                                            <div className="font-mono text-primary font-black text-xs">
+                                                {pr.number && (pr.number.startsWith('PR-') || pr.number.startsWith('KB-PR')) ? pr.number : (
+                                                    <span className="text-red-500 text-[10px] italic">Nomor Tidak Valid</span>
+                                                )}
+                                            </div>
+                                            <div className="text-[10px] text-slate-400 font-bold mt-0.5">{format(new Date(pr.date), "dd/MM/yyyy HH:mm")}</div>
+                                        </td>
+                                        <td className="px-4 py-4 whitespace-nowrap">
+                                            <div className="font-black text-slate-900 text-xs uppercase">
+                                                {pr.vendorName ? pr.vendorName : (pr.requestedBy?.name || "Operasional")}
+                                            </div>
+                                            <div className="text-[10px] text-slate-400 font-bold uppercase mt-0.5">
+                                                {pr.category === "PEMBELIAN"
+                                                    ? `PIC: ${pr.salesPerson || "PF"} • ${pr.requestedBy?.name || "Admin"}`
+                                                    : `Klasifikasi: ${pr.salesPerson || "UMUM"} • ${pr.notes ? pr.notes.slice(0, 30) : "Operasional"}`}
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-4">
+                                            <div className="flex flex-wrap items-center gap-1.5 max-w-[260px]">
+                                                {pr.items.slice(0, 2).map((item: any) => (
+                                                    <span key={item.id} className="bg-slate-100 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-200 text-slate-700 truncate max-w-full">
+                                                        {item.itemName} ({item.quantity.toLocaleString('id-ID')})
+                                                    </span>
+                                                ))}
+                                                {pr.items.length > 2 && (
+                                                    <span className="text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-100 px-2 py-0.5 rounded-md font-black">
+                                                        +{pr.items.length - 2} Item
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
 
-                                    <td className="px-4 py-4 whitespace-nowrap">
-                                        <div className="flex flex-col gap-1">
-                                            {getStatusBadge(pr.status)}
-                                            {pr.receiptNumber && (
-                                                <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit">
-                                                    PO/LPB: {pr.receiptNumber}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-4 text-right whitespace-nowrap">
-                                        <div className="font-black text-slate-900 font-mono text-sm">{formatCurrency(totalEst)}</div>
-                                        <div className="text-[10px] font-bold text-slate-400 mt-0.5">
-                                            {totalItemQty.toLocaleString('id-ID')} Item {taxRate > 0 ? `• Inc. PPN ${taxRate}%` : "• Non-PKP"}
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-4 whitespace-nowrap">
-                                        <div className="flex items-center justify-end gap-1.5">
-                                            {/* Admin Approval: PENDING -> APPROVED_BY_ADMIN */}
-                                            {userRole === "ADMIN" && pr.status === "PENDING" && (
-                                                <button
-                                                    disabled={loading === pr.id}
-                                                    onClick={() => handleStatusUpdate(pr.id, "APPROVED_BY_ADMIN")}
-                                                    className="bg-slate-900 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-indigo-600 transition-all shrink-0 shadow-xs"
-                                                >
-                                                    {loading === pr.id ? "..." : "ACC Admin"}
-                                                </button>
-                                            )}
+                                        <td className="px-4 py-4 whitespace-nowrap">
+                                            <div className="flex flex-col gap-1">
+                                                {getStatusBadge(pr.status)}
+                                                {pr.receiptNumber && (
+                                                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit">
+                                                        PO/LPB: {pr.receiptNumber}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-4 text-right whitespace-nowrap">
+                                            <div className="font-black text-slate-900 font-mono text-sm">{formatCurrency(totalEst)}</div>
+                                            <div className="text-[10px] font-bold text-slate-400 mt-0.5">
+                                                {totalItemQty.toLocaleString('id-ID')} Item {taxRate > 0 ? `• Inc. PPN ${taxRate}%` : "• Non-PKP"}
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-4 whitespace-nowrap">
+                                            <div className="flex items-center justify-end gap-1.5">
+                                                {/* Admin Approval: PENDING -> APPROVED_BY_ADMIN */}
+                                                {userRole === "ADMIN" && pr.status === "PENDING" && (
+                                                    <button
+                                                        disabled={loading === pr.id}
+                                                        onClick={() => handleStatusUpdate(pr.id, "APPROVED_BY_ADMIN")}
+                                                        className="bg-slate-900 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-indigo-600 transition-all shrink-0 shadow-xs"
+                                                    >
+                                                        {loading === pr.id ? "..." : "ACC Admin"}
+                                                    </button>
+                                                )}
 
-                                            {/* Finance / Admin Approval: APPROVED_BY_ADMIN -> VERIFIED_BY_FINANCE (generates PO/LPB) */}
-                                            {(userRole === "FINANCE" || userRole === "ADMIN") && pr.status === "APPROVED_BY_ADMIN" && (
-                                                <button
-                                                    disabled={loading === pr.id}
-                                                    onClick={() => handleStatusUpdate(pr.id, "VERIFIED_BY_FINANCE")}
-                                                    className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-emerald-700 transition-all shrink-0 shadow-sm shadow-emerald-200"
-                                                >
-                                                    {loading === pr.id ? "..." : "ACC Jadi PO"}
-                                                </button>
-                                            )}
+                                                {/* Finance / Admin Approval: APPROVED_BY_ADMIN -> VERIFIED_BY_FINANCE (generates PO/LPB for Pembelian, or approves operational) */}
+                                                {(userRole === "FINANCE" || userRole === "ADMIN") && pr.status === "APPROVED_BY_ADMIN" && (
+                                                    <button
+                                                        disabled={loading === pr.id}
+                                                        onClick={() => handleStatusUpdate(pr.id, "VERIFIED_BY_FINANCE")}
+                                                        className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-emerald-700 transition-all shrink-0 shadow-sm shadow-emerald-200"
+                                                    >
+                                                        {loading === pr.id ? "..." : (pr.category === "PEMBELIAN" ? "ACC Jadi PO" : "Verifikasi Finance")}
+                                                    </button>
+                                                )}
 
                                             {/* Finance Execution Button for non-PEMBELIAN */}
                                             {(userRole === "FINANCE" || userRole === "ADMIN") && pr.status === "VERIFIED_BY_FINANCE" && pr.category !== "PEMBELIAN" && (
@@ -361,14 +398,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                 )}
                             </React.Fragment>
                         );
-                    })}
-                    {requests.length === 0 && (
-                        <tr>
-                            <td colSpan={8} className="px-6 py-12 text-center text-slate-400 italic font-bold">
-                                Tidak ada data pengajuan.
-                            </td>
-                        </tr>
-                    )}
+                    }))}
                 </tbody>
             </table>
         </div>

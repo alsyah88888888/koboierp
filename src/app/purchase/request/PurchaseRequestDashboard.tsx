@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Search, Eye, Download, FileText } from "lucide-react";
+import { useState, useMemo } from "react";
+import { Plus, Search, Eye, Download, FileText, Briefcase, Package } from "lucide-react";
 import { ReportPreviewModal } from "@/components/ReportPreviewModal";
 import { format } from "date-fns";
 import { useSession } from "next-auth/react";
 import { exportToExcel } from "@/lib/excel";
 import { PurchaseRequestTab } from "../PurchaseRequestTab";
 import { PurchaseRequestModal } from "../PurchaseRequestModal";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, cn } from "@/lib/utils";
 import { PurchaseRequestStats } from "./PurchaseRequestStats";
 
 export function PurchaseRequestDashboard({ purchaseRequests, coa = [] }: {
@@ -22,16 +22,37 @@ export function PurchaseRequestDashboard({ purchaseRequests, coa = [] }: {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingPr, setEditingPr] = useState<any>(null);
     const [searchTerm, setSearchTerm] = useState("");
+    const [categoryTab, setCategoryTab] = useState<"ALL" | "OPERASIONAL" | "PEMBELIAN">("OPERASIONAL");
 
     const [showPreview, setShowPreview] = useState(false);
     const [previewData, setPreviewData] = useState<any[]>([]);
     const [previewTitle, setPreviewTitle] = useState("");
 
-    const filteredRequests = (purchaseRequests || []).filter(r =>
-        r.number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        r.requestedBy?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        r.notes?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const opRequests = useMemo(() => {
+        return (purchaseRequests || []).filter(r => r.category === "OPERASIONAL" || (!r.category && !String(r.number || "").includes("KB-PR-LPB")));
+    }, [purchaseRequests]);
+
+    const poRequests = useMemo(() => {
+        return (purchaseRequests || []).filter(r => r.category === "PEMBELIAN" || Boolean(r.vendorName) || String(r.number || "").includes("KB-PR-LPB"));
+    }, [purchaseRequests]);
+
+    const categoryRequests = useMemo(() => {
+        if (categoryTab === "OPERASIONAL") return opRequests;
+        if (categoryTab === "PEMBELIAN") return poRequests;
+        return purchaseRequests || [];
+    }, [categoryTab, opRequests, poRequests, purchaseRequests]);
+
+    const filteredRequests = useMemo(() => {
+        if (!searchTerm.trim()) return categoryRequests;
+        const term = searchTerm.toLowerCase();
+        return categoryRequests.filter(r =>
+            (r.number || "").toLowerCase().includes(term) ||
+            (r.requestedBy?.name || "").toLowerCase().includes(term) ||
+            (r.notes || "").toLowerCase().includes(term) ||
+            (r.vendorName || "").toLowerCase().includes(term) ||
+            (r.items || []).some((item: any) => (item.itemName || "").toLowerCase().includes(term))
+        );
+    }, [categoryRequests, searchTerm]);
 
     const handleEdit = (pr: any) => {
         setEditingPr(pr);
@@ -115,7 +136,9 @@ export function PurchaseRequestDashboard({ purchaseRequests, coa = [] }: {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hide-print px-1">
                 <div>
                     <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight uppercase">Pengajuan</h1>
-                    <p className="text-slate-500 text-[10px] md:text-sm font-bold uppercase tracking-widest opacity-70">Draft dokumen pembelian & operasional</p>
+                    <p className="text-slate-500 text-[10px] md:text-sm font-bold uppercase tracking-widest opacity-70">
+                        {categoryTab === "OPERASIONAL" ? "Pengajuan Biaya & Voucher Operasional" : categoryTab === "PEMBELIAN" ? "Pengajuan Pembelian Barang Dagangan (PO)" : "Draft Dokumen Pembelian & Operasional"}
+                    </p>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                     <button
@@ -143,19 +166,84 @@ export function PurchaseRequestDashboard({ purchaseRequests, coa = [] }: {
             </div>
 
             <div className="hide-print">
-                <PurchaseRequestStats />
+                <PurchaseRequestStats requests={categoryRequests} />
             </div>
 
-            <div className="rounded-xl border bg-card shadow-sm">
-                <div className="p-6 border-b flex flex-col md:flex-row justify-between items-start md:items-center gap-4 text-primary">
-                    <h3 className="text-lg font-bold">Data Pengajuan (Draft)</h3>
-                    <div className="relative w-full md:max-w-md">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <div className="rounded-2xl border bg-white shadow-xs overflow-hidden">
+                <div className="p-4 sm:p-5 border-b flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 bg-white">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full xl:w-auto">
+                        <h3 className="text-base font-black text-slate-900 tracking-tight whitespace-nowrap">Data Pengajuan</h3>
+                        
+                        {/* Category Switcher Tabs */}
+                        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 rounded-xl border border-slate-200/80">
+                            <button
+                                type="button"
+                                onClick={() => setCategoryTab("OPERASIONAL")}
+                                className={cn(
+                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap",
+                                    categoryTab === "OPERASIONAL"
+                                        ? "bg-slate-900 text-white shadow-xs font-black"
+                                        : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                                )}
+                            >
+                                <Briefcase className="h-3.5 w-3.5" />
+                                <span>Operasional</span>
+                                <span className={cn(
+                                    "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                    categoryTab === "OPERASIONAL" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                                )}>
+                                    {opRequests.length}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setCategoryTab("PEMBELIAN")}
+                                className={cn(
+                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap",
+                                    categoryTab === "PEMBELIAN"
+                                        ? "bg-primary text-white shadow-xs font-black"
+                                        : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                                )}
+                            >
+                                <Package className="h-3.5 w-3.5" />
+                                <span>Pembelian Barang (PO)</span>
+                                <span className={cn(
+                                    "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                    categoryTab === "PEMBELIAN" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                                )}>
+                                    {poRequests.length}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setCategoryTab("ALL")}
+                                className={cn(
+                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap",
+                                    categoryTab === "ALL"
+                                        ? "bg-white text-slate-900 shadow-xs font-black ring-1 ring-slate-200"
+                                        : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                                )}
+                            >
+                                <span>Semua</span>
+                                <span className={cn(
+                                    "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                    categoryTab === "ALL" ? "bg-slate-100 text-slate-800" : "bg-slate-200 text-slate-700"
+                                )}>
+                                    {purchaseRequests.length}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="relative w-full xl:max-w-md">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                         <input
                             value={searchTerm}
                             onChange={e => setSearchTerm(e.target.value)}
-                            placeholder="Cari PR / Pemohon..."
-                            className="w-full pl-10 pr-4 py-2 bg-muted/50 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            placeholder="Cari PR, pemohon, keperluan, vendor..."
+                            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-white transition-all text-slate-800"
                         />
                     </div>
                 </div>
@@ -166,6 +254,7 @@ export function PurchaseRequestDashboard({ purchaseRequests, coa = [] }: {
                     userId={userId}
                     coa={coa}
                     onEdit={handleEdit}
+                    filterCategory="ALL"
                 />
             </div>
 
@@ -173,6 +262,7 @@ export function PurchaseRequestDashboard({ purchaseRequests, coa = [] }: {
                 <PurchaseRequestModal
                     onClose={handleCloseModal}
                     initialPr={editingPr}
+                    defaultCategory={categoryTab === "PEMBELIAN" ? "PEMBELIAN" : "OPERASIONAL"}
                 />
             )}
 
