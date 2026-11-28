@@ -45,7 +45,7 @@ export default async function WarehousePage() {
             take: 10,
             orderBy: { createdAt: 'desc' },
         }).catch(() => []),
-        prisma.purchaseRequest.findMany({
+        (prisma as any).purchaseRequest.findMany({
             where: {
                 category: 'PEMBELIAN',
                 status: { notIn: ['REJECTED', 'EXECUTED'] }
@@ -125,11 +125,24 @@ export default async function WarehousePage() {
         }))
     }));
 
+    const verifiedGRs = await prisma.goodsReceipt.findMany({
+        where: { isVerified: true },
+        select: { receiptNumber: true, purchaseRequestId: true }
+    }).catch(() => []);
+    const verifiedPRIds = new Set(verifiedGRs.map((g: any) => g.purchaseRequestId).filter(Boolean));
+    const verifiedGRNumbers = new Set(verifiedGRs.map((g: any) => g.receiptNumber).filter(Boolean));
+
+    const pendingPRsOnly = (rawPendingPRs || []).filter((pr: any) => {
+        if (verifiedPRIds.has(pr.id)) return false;
+        if (pr.receiptNumber && verifiedGRNumbers.has(pr.receiptNumber)) return false;
+        return true;
+    });
+
     return <WarehouseDashboard
         initialProducts={serializeDecimal(safeProducts)}
         warehouses={serializeDecimal(warehouses.map(w => JSON.parse(JSON.stringify(w))))}
         unverifiedReceipts={serializeDecimal(safeRecentReceipts)}
         movements={serializeDecimal(movements)}
-        pendingPurchaseRequests={serializeDecimal(rawPendingPRs)}
+        pendingPurchaseRequests={serializeDecimal(pendingPRsOnly)}
     />;
 }
