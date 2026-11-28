@@ -60,7 +60,7 @@ export default async function PurchasePage() {
             include: { receipt: true, items: { include: { product: true } } },
             orderBy: { createdAt: 'desc' }
         }).catch(() => []),
-        prisma.purchaseRequest.findMany({
+        (prisma as any).purchaseRequest.findMany({
             where: {
                 category: 'PEMBELIAN',
                 vendorName: { not: null },
