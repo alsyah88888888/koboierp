@@ -80,8 +80,7 @@ export function exportMultiSheetToExcel(sheets: { name: string, data: any[] }[],
     const workbook = XLSX.utils.book_new();
 
     sheets.forEach(sheet => {
-        if (!sheet.data || sheet.data.length === 0) return;
-        const worksheet = XLSX.utils.json_to_sheet(sheet.data);
+        const worksheet = XLSX.utils.json_to_sheet(sheet.data && sheet.data.length > 0 ? sheet.data : [{}]);
         XLSX.utils.book_append_sheet(workbook, worksheet, sheet.name.substring(0, 31));
     });
 

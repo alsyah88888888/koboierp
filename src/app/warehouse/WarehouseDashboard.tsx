@@ -28,7 +28,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
     const { data: session } = useSession() as any;
     const isAdmin = session?.user?.role === "ADMIN";
     const [showInputModal, setShowInputModal] = useState(false);
-    const [activeTab, setActiveTab] = useState<"inventory" | "checker">("inventory");
+    const [activeTab, setActiveTab] = useState<"inventory" | "pengajuan" | "checker">("inventory");
     const [searchTerm, setSearchTerm] = useState("");
     const [warehouseFilter, setWarehouseFilter] = useState<string>("ALL");
     const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -355,7 +355,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
     };
 
     const handleExport = () => {
-        if (activeTab === "inventory") {
+        if (activeTab === "inventory" || activeTab === "pengajuan") {
             const data = filteredProducts.flatMap(p =>
                 (p.stocks || [])
                     .filter((s: any) => {
@@ -387,14 +387,14 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                             'PPN (%)': meta.taxRate || 0,
                             'HPP + PPN': Math.round(hpp * (1 + ((meta.taxRate || 0) / 100))),
                             'Total Nilai (Inc. Tax)': Math.round((s.quantity || 0) * (hpp * (1 + ((meta.taxRate || 0) / 100)))),
-                            'Threshold': p.lowStockThreshold,
-                            'Status': s.quantity < 0 ? 'MINUS' : s.quantity <= p.lowStockThreshold ? 'LOW' : 'NORMAL'
+                            'Keterangan ': ''
                         };
                     })
             );
             // Map pending purchase requests for DATA PENGAJUAN PO sheet
             const pengajuanRows: any[] = [];
-            (pendingPurchaseRequests || []).forEach((pr: any) => {
+            const sortedPRs = [...(pendingPurchaseRequests || [])].sort((a: any, b: any) => String(a.number || '').localeCompare(String(b.number || '')));
+            sortedPRs.forEach((pr: any) => {
                 const whName = warehouses.find((w: any) => w.id === pr.warehouseId)?.name || 'CIBINONG';
                 const taxRate = Number(pr.taxRate || 0);
                 (pr.items || []).forEach((item: any) => {
@@ -402,7 +402,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                     const qty = Number(item.quantity || 0);
                     const hppDpp = Math.round(Number(item.estimatedPrice || prod?.purchasePrice || 0));
                     const hppPlusPpn = Math.round(hppDpp * (1 + (taxRate / 100)));
-                    const totalNilai = Math.round(qty * hppPlusPpn);
+                    const totalNilai = Math.round(qty * (hppDpp * (1 + (taxRate / 100))));
                     
                     pengajuanRows.push({
                         'SKU': prod?.sku || '-',
@@ -418,7 +418,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                         'PPN (%)': taxRate,
                         'HPP + PPN': hppPlusPpn,
                         'Total Nilai (Inc. Tax)': totalNilai,
-                        'Keterangan ': 'PENGAJUAN (' + (pr.number || 'PR') + ' - ' + (pr.status || 'PENDING') + ')'
+                        'Keterangan ': 'PENGAJUAN'
                     });
                 });
             });
@@ -569,6 +569,18 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                         <span>Inventory</span>
                     </button>
                     <button
+                        onClick={() => setActiveTab("pengajuan")}
+                        className={cn(
+                            "flex-1 lg:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all duration-300",
+                            activeTab === "pengajuan"
+                                ? "bg-amber-500 text-white shadow-md scale-102"
+                                : "text-slate-500 hover:text-slate-800"
+                        )}
+                    >
+                        <FileText className={cn("h-4 w-4", activeTab === "pengajuan" ? "text-white" : "text-amber-500")} />
+                        <span>Data Pengajuan PO</span>
+                    </button>
+                    <button
                         onClick={() => setActiveTab("checker")}
                         className={cn(
                             "flex-1 lg:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all duration-300",
@@ -644,6 +656,121 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                 <ErrorBoundary fallbackTitle="Checker Module Error">
                     <CheckerBoard unverifiedReceipts={unverifiedReceipts} />
                 </ErrorBoundary>
+            ) : activeTab === "pengajuan" ? (
+                <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+                    <div className="p-6 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-amber-50/40">
+                        <div>
+                            <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight">Data Pengajuan PO (Belum Masuk Stok Gudang)</h3>
+                            <p className="text-xs font-bold text-slate-500 mt-0.5">Daftar barang yang masih berstatus pengajuan pembelian (PO) dan belum masuk ke inventory fisik gudang.</p>
+                        </div>
+                        <button
+                            onClick={handleExport}
+                            className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-xs uppercase tracking-wider transition-all shadow-sm flex items-center gap-2"
+                        >
+                            <Download className="h-4 w-4" />
+                            <span>Export Excel (Inventory + Pengajuan PO)</span>
+                        </button>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left">
+                            <thead className="bg-amber-400/90 text-slate-950 font-black uppercase text-[10px] tracking-wider border-b border-amber-500">
+                                <tr>
+                                    <th className="px-4 py-3">SKU</th>
+                                    <th className="px-4 py-3">Barcode</th>
+                                    <th className="px-4 py-3">Nama Barang</th>
+                                    <th className="px-4 py-3">Kategori</th>
+                                    <th className="px-4 py-3">Vendor / PT</th>
+                                    <th className="px-4 py-3 text-center">Gudang</th>
+                                    <th className="px-4 py-3 text-center">Sales Person</th>
+                                    <th className="px-4 py-3 text-center">Satuan</th>
+                                    <th className="px-4 py-3 text-right">Total Stok</th>
+                                    <th className="px-4 py-3 text-right">HPP (DPP)</th>
+                                    <th className="px-4 py-3 text-center">PPN (%)</th>
+                                    <th className="px-4 py-3 text-right">HPP + PPN</th>
+                                    <th className="px-4 py-3 text-right">Total Nilai (Inc. Tax)</th>
+                                    <th className="px-4 py-3 text-center">Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {(() => {
+                                    const sortedPRs = [...(pendingPurchaseRequests || [])].sort((a: any, b: any) => String(a.number || '').localeCompare(String(b.number || '')));
+                                    const rows: any[] = [];
+                                    let sumQty = 0;
+                                    let sumVal = 0;
+                                    sortedPRs.forEach((pr: any) => {
+                                        const whName = warehouses.find((w: any) => w.id === pr.warehouseId)?.name || 'CIBINONG';
+                                        const taxRate = Number(pr.taxRate || 0);
+                                        (pr.items || []).forEach((item: any) => {
+                                            const prod = item.product || initialProducts.find((p: any) => p.id === item.productId || p.name === item.itemName);
+                                            const qty = Number(item.quantity || 0);
+                                            const hppDpp = Math.round(Number(item.estimatedPrice || prod?.purchasePrice || 0));
+                                            const hppPlusPpn = Math.round(hppDpp * (1 + (taxRate / 100)));
+                                            const totalNilai = Math.round(qty * (hppDpp * (1 + (taxRate / 100))));
+                                            sumQty += qty;
+                                            sumVal += totalNilai;
+                                            rows.push({
+                                                id: item.id,
+                                                sku: prod?.sku || '-',
+                                                barcode: prod?.barcode || '-',
+                                                itemName: item.itemName || prod?.name || '-',
+                                                category: prod?.category || '-',
+                                                vendor: pr.vendorName || 'CIBINONG',
+                                                gudang: whName,
+                                                salesPerson: pr.salesPerson || 'PF',
+                                                uom: item.uom || prod?.uom || 'KARTON',
+                                                qty,
+                                                hppDpp,
+                                                taxRate,
+                                                hppPlusPpn,
+                                                totalNilai
+                                            });
+                                        });
+                                    });
+                                    if (rows.length === 0) {
+                                        return (
+                                            <tr>
+                                                <td colSpan={14} className="px-6 py-12 text-center text-slate-400 font-bold italic">
+                                                    Belum ada data pengajuan PO yang aktif.
+                                                </td>
+                                            </tr>
+                                        );
+                                    }
+                                    return (
+                                        <>
+                                            {rows.map((r, i) => (
+                                                <tr key={r.id || i} className="hover:bg-amber-50/30 transition-colors">
+                                                    <td className="px-4 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">{r.sku}</td>
+                                                    <td className="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">{r.barcode}</td>
+                                                    <td className="px-4 py-2.5 font-bold text-slate-800">{r.itemName}</td>
+                                                    <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{r.category}</td>
+                                                    <td className="px-4 py-2.5 font-semibold text-slate-800 whitespace-nowrap">{r.vendor}</td>
+                                                    <td className="px-4 py-2.5 text-center font-bold text-slate-700">{r.gudang}</td>
+                                                    <td className="px-4 py-2.5 text-center font-bold text-slate-700">{r.salesPerson}</td>
+                                                    <td className="px-4 py-2.5 text-center text-slate-600">{r.uom}</td>
+                                                    <td className="px-4 py-2.5 text-right font-black text-slate-900">{r.qty.toLocaleString('id-ID')}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-slate-700">{r.hppDpp.toLocaleString('id-ID')}</td>
+                                                    <td className="px-4 py-2.5 text-center font-bold text-slate-700">{r.taxRate}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono text-slate-700">{r.hppPlusPpn.toLocaleString('id-ID')}</td>
+                                                    <td className="px-4 py-2.5 text-right font-mono font-black text-slate-900">{r.totalNilai.toLocaleString('id-ID')}</td>
+                                                    <td className="px-4 py-2.5 text-center">
+                                                        <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-black text-[10px] uppercase">PENGAJUAN</span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            <tr className="bg-slate-900 text-white font-black">
+                                                <td colSpan={8} className="px-4 py-3 text-right uppercase tracking-wider">Total Pengajuan PO</td>
+                                                <td className="px-4 py-3 text-right font-mono">{sumQty.toLocaleString('id-ID')}</td>
+                                                <td colSpan={3}></td>
+                                                <td className="px-4 py-3 text-right font-mono text-emerald-400">Rp {sumVal.toLocaleString('id-ID')}</td>
+                                                <td></td>
+                                            </tr>
+                                        </>
+                                    );
+                                })()}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             ) : (
                 <>
                     <div className="grid gap-6 md:grid-cols-4">
