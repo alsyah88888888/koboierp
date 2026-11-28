@@ -196,6 +196,52 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
     const minusCount = stockStats.minus;
     const lowStockCount = stockStats.low;
 
+    // Warehouse KPI Summary Metrics for the 3 Full-Width Flex Cards
+    const warehouseMetrics = useMemo(() => {
+        let physicalQty = 0;
+        let physicalValue = 0;
+        for (const p of initialProducts) {
+            for (const s of (p.stocks || [])) {
+                const q = Number(s.quantity || 0);
+                const meta = getStockMetadata(p.id, s.warehouseId, s.vendorName);
+                const hpp = Number(s.hpp || meta.hpp || p.purchasePrice || 0);
+                physicalQty += q;
+                physicalValue += q * hpp;
+            }
+        }
+
+        let poQty = 0;
+        let poValue = 0;
+        (pendingPurchaseRequests || []).forEach((pr: any) => {
+            const taxRate = Number(pr.taxRate || 0);
+            (pr.items || []).forEach((it: any) => {
+                const q = Number(it.quantity || 0);
+                const hpp = Math.round(Number(it.estimatedPrice || 0));
+                const disc = Number(it.discount || 0);
+                const lineDpp = (q * hpp) - disc;
+                poQty += q;
+                poValue += Math.round(lineDpp * (1 + (taxRate / 100)));
+            });
+        });
+
+        let checkerQty = 0;
+        (unverifiedReceipts || []).forEach((r: any) => {
+            (r.items || []).forEach((it: any) => {
+                checkerQty += Number(it.quantity || 0);
+            });
+        });
+
+        return {
+            physicalQty,
+            physicalValue: Math.round(physicalValue),
+            poQty,
+            poValue: Math.round(poValue),
+            poCount: (pendingPurchaseRequests || []).length,
+            checkerCount: (unverifiedReceipts || []).length,
+            checkerQty
+        };
+    }, [initialProducts, pendingPurchaseRequests, unverifiedReceipts, receiptMetaMap]);
+
     const isFiltered = Boolean(
         searchTerm.trim() !== "" ||
         warehouseFilter !== "ALL" ||
@@ -552,105 +598,283 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                 </div>
             </div>
 
-            {/* Control Panel: Navigation & Actions */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white border border-slate-200/80 p-3 rounded-[1.5rem] shadow-sm">
-                {/* Tabs Selector */}
-                <div className="flex bg-slate-100/80 p-1 rounded-2xl w-full lg:w-fit gap-1">
+            {/* Control Panel: Responsive Flex-Grid Navigation & Actions */}
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white border border-slate-200/90 p-3 rounded-2xl shadow-sm">
+                {/* Tabs Selector (Strict Single-Line Flex with Badges) */}
+                <div className="flex items-center bg-slate-100/80 p-1 rounded-xl w-full xl:w-auto gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <button
                         onClick={() => setActiveTab("inventory")}
                         className={cn(
-                            "flex-1 lg:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all duration-300",
+                            "flex-1 xl:flex-initial flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-black text-[11px] uppercase tracking-wider transition-all whitespace-nowrap",
                             activeTab === "inventory"
-                                ? "bg-white text-slate-900 shadow-md scale-102"
+                                ? "bg-white text-slate-900 shadow-sm"
                                 : "text-slate-500 hover:text-slate-800"
                         )}
                     >
-                        <Box className={cn("h-4 w-4", activeTab === "inventory" ? "text-slate-900" : "text-slate-400")} />
+                        <Box className={cn("h-3.5 w-3.5 shrink-0", activeTab === "inventory" ? "text-blue-600" : "text-slate-400")} />
                         <span>Inventory</span>
+                        <span className={cn("px-1.5 py-0.5 rounded text-[9px] font-mono font-black", activeTab === "inventory" ? "bg-blue-50 text-blue-700" : "bg-slate-200/70 text-slate-600")}>
+                            {isClient ? warehouseMetrics.physicalQty.toLocaleString("id-ID") : "..."}
+                        </span>
                     </button>
                     <button
                         onClick={() => setActiveTab("pengajuan")}
                         className={cn(
-                            "flex-1 lg:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all duration-300",
+                            "flex-1 xl:flex-initial flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-black text-[11px] uppercase tracking-wider transition-all whitespace-nowrap",
                             activeTab === "pengajuan"
-                                ? "bg-amber-500 text-white shadow-md scale-102"
+                                ? "bg-amber-500 text-white shadow-sm"
                                 : "text-slate-500 hover:text-slate-800"
                         )}
                     >
-                        <FileText className={cn("h-4 w-4", activeTab === "pengajuan" ? "text-white" : "text-amber-500")} />
+                        <FileText className={cn("h-3.5 w-3.5 shrink-0", activeTab === "pengajuan" ? "text-white" : "text-amber-500")} />
                         <span>Data Pengajuan PO</span>
+                        <span className={cn("px-1.5 py-0.5 rounded text-[9px] font-mono font-black", activeTab === "pengajuan" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800")}>
+                            {isClient ? warehouseMetrics.poQty.toLocaleString("id-ID") : "..."}
+                        </span>
                     </button>
                     <button
                         onClick={() => setActiveTab("checker")}
                         className={cn(
-                            "flex-1 lg:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all duration-300",
+                            "flex-1 xl:flex-initial flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-black text-[11px] uppercase tracking-wider transition-all whitespace-nowrap",
                             activeTab === "checker"
-                                ? "bg-white text-slate-900 shadow-md scale-102"
+                                ? "bg-white text-slate-900 shadow-sm"
                                 : "text-slate-500 hover:text-slate-800"
                         )}
                     >
-                        <Layers className={cn("h-4 w-4", activeTab === "checker" ? "text-slate-900" : "text-slate-400")} />
+                        <Layers className={cn("h-3.5 w-3.5 shrink-0", activeTab === "checker" ? "text-emerald-600" : "text-slate-400")} />
                         <span>Checker</span>
+                        <span className={cn("px-1.5 py-0.5 rounded text-[9px] font-mono font-black", activeTab === "checker" ? "bg-emerald-50 text-emerald-700" : "bg-slate-200/70 text-slate-600")}>
+                            {warehouseMetrics.checkerCount}
+                        </span>
                     </button>
                 </div>
 
-                {/* Actions Toolbar */}
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Actions Toolbar (Responsive Grid on Mobile/Tablet, Clean Single-Row Flex on Desktop) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-center gap-2 w-full xl:w-auto">
                     <Link
                         href="/warehouse/jadwal-pengiriman"
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs uppercase tracking-wider transition-all shadow-xs"
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[11px] uppercase tracking-wider transition-all whitespace-nowrap shadow-2xs"
                     >
-                        <Truck className="h-4 w-4 text-amber-600" />
+                        <Truck className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                         <span>Jadwal Pengiriman</span>
                     </Link>
                     <Link
                         href="/warehouse/print-form-harian"
                         target="_blank"
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs uppercase tracking-wider transition-all"
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] uppercase tracking-wider transition-all whitespace-nowrap"
                     >
-                        <FileText className="h-4 w-4 text-slate-500" />
-                        <span className="hidden sm:inline">Rekap Harian</span>
+                        <FileText className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        <span>Rekap Harian</span>
                     </Link>
                     <Link
                         href="/warehouse/print-database"
                         target="_blank"
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs uppercase tracking-wider transition-all"
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] uppercase tracking-wider transition-all whitespace-nowrap"
                     >
-                        <FileText className="h-4 w-4 text-slate-500" />
+                        <FileText className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                         <span>Cetak DB</span>
                     </Link>
-
                     <button
                         onClick={() => {
                             setSelectedProductIdForCard(undefined);
                             setShowStockCard(true);
                         }}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs uppercase tracking-wider transition-all"
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] uppercase tracking-wider transition-all whitespace-nowrap"
                     >
-                        <FileText className="h-4 w-4 text-slate-500" />
+                        <FileText className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                         <span>Kartu Stok</span>
                     </button>
-
                     <button
                         onClick={handlePreview}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs uppercase tracking-wider transition-all"
+                        className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] uppercase tracking-wider transition-all whitespace-nowrap"
                         title="Preview Report"
                     >
-                        <Eye className="h-4 w-4 text-slate-500" />
+                        <Eye className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                         <span>Preview</span>
                     </button>
-
                     <button
                         onClick={handleExport}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200/50 text-emerald-800 font-bold text-xs uppercase tracking-wider transition-all shadow-sm shadow-emerald-500/5 hover:shadow-md"
+                        className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] uppercase tracking-wider transition-all shadow-sm whitespace-nowrap"
                     >
-                        <Download className="h-4 w-4 text-emerald-600" />
+                        <Download className="h-3.5 w-3.5 shrink-0" />
                         <span>Export Excel</span>
                     </button>
                 </div>
             </div>
 
-            <DashboardStats />
+            {/* Full-Width 3-Column Warehouse Flex KPI Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Card 1: Stok Fisik Gudang (Inventory Ready) */}
+                <div
+                    onClick={() => setActiveTab("inventory")}
+                    className={cn(
+                        "bg-white border rounded-[1.75rem] p-6 relative group transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/5 hover:-translate-y-0.5 overflow-hidden cursor-pointer flex flex-col justify-between gap-5",
+                        activeTab === "inventory" ? "border-blue-400 ring-2 ring-blue-500/15 shadow-md" : "border-slate-200/90 shadow-sm"
+                    )}
+                >
+                    <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-[0.06] group-hover:opacity-[0.12] blur-3xl transition-all duration-500 bg-blue-500" />
+                    <div className="relative flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="bg-blue-50 p-3 rounded-2xl border border-blue-100 shrink-0 group-hover:scale-105 transition-transform">
+                                <Box className="h-5 w-5 text-blue-600" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-black uppercase tracking-wider text-slate-700 truncate">
+                                    Inventory Stok Fisik
+                                </p>
+                                <p className="text-[10px] font-bold text-slate-400 truncate">
+                                    Nilai & kuantitas stok riil di rak
+                                </p>
+                            </div>
+                        </div>
+                        <span className="px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60 text-[9px] font-black uppercase tracking-widest shrink-0">
+                            Ready Stock
+                        </span>
+                    </div>
+
+                    <div className="relative space-y-3">
+                        <h3 className="text-2xl xl:text-3xl font-black tracking-tight leading-none text-blue-600 font-mono">
+                            {isClient ? formatCurrency(warehouseMetrics.physicalValue) : "Rp ---"}
+                        </h3>
+                        <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
+                            <div className="flex items-center gap-1.5">
+                                <span className="text-slate-400 font-bold">Total Fisik:</span>
+                                <span className="font-black text-slate-800 font-mono">{isClient ? warehouseMetrics.physicalQty.toLocaleString("id-ID") : "..."} Item</span>
+                            </div>
+                            <div className="h-3 w-[1px] bg-slate-200" />
+                            <div className="flex items-center gap-1.5">
+                                <span className="text-slate-400 font-bold">Master:</span>
+                                <span className="font-black text-slate-800 font-mono">{initialProducts.length.toLocaleString("id-ID")} SKU</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="relative flex items-center gap-2 pt-1">
+                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-emerald-700">
+                            <span className="text-[10px] font-black uppercase tracking-wider">Ada Stok</span>
+                            <span className="text-xs font-black font-mono">{stockStats.inStock} SKU</span>
+                        </div>
+                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200/70 text-amber-700">
+                            <span className="text-[10px] font-black uppercase tracking-wider">Menipis</span>
+                            <span className="text-xs font-black font-mono">{lowStockCount} SKU</span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Card 2: Data Pengajuan PO (Incoming Stock) */}
+                <div
+                    onClick={() => setActiveTab("pengajuan")}
+                    className={cn(
+                        "bg-white border rounded-[1.75rem] p-6 relative group transition-all duration-300 hover:shadow-xl hover:shadow-amber-500/5 hover:-translate-y-0.5 overflow-hidden cursor-pointer flex flex-col justify-between gap-5",
+                        activeTab === "pengajuan" ? "border-amber-400 ring-2 ring-amber-500/15 shadow-md" : "border-slate-200/90 shadow-sm"
+                    )}
+                >
+                    <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-[0.06] group-hover:opacity-[0.12] blur-3xl transition-all duration-500 bg-amber-500" />
+                    <div className="relative flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="bg-amber-50 p-3 rounded-2xl border border-amber-100 shrink-0 group-hover:scale-105 transition-transform">
+                                <FileText className="h-5 w-5 text-amber-600" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-black uppercase tracking-wider text-slate-700 truncate">
+                                    Data Pengajuan PO
+                                </p>
+                                <p className="text-[10px] font-bold text-slate-400 truncate">
+                                    Barang diajukan belum masuk stok
+                                </p>
+                            </div>
+                        </div>
+                        <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-[9px] font-black uppercase tracking-widest shrink-0">
+                            {warehouseMetrics.poCount} PO Pending
+                        </span>
+                    </div>
+
+                    <div className="relative space-y-3">
+                        <h3 className="text-2xl xl:text-3xl font-black tracking-tight leading-none text-amber-600 font-mono">
+                            {isClient ? formatCurrency(warehouseMetrics.poValue) : "Rp ---"}
+                        </h3>
+                        <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
+                            <div className="flex items-center gap-1.5">
+                                <span className="text-slate-400 font-bold">Qty Pengajuan:</span>
+                                <span className="font-black text-slate-800 font-mono">{isClient ? warehouseMetrics.poQty.toLocaleString("id-ID") : "..."} Item</span>
+                            </div>
+                            <div className="h-3 w-[1px] bg-slate-200" />
+                            <div className="flex items-center gap-1.5">
+                                <span className="text-slate-400 font-bold">Dokumen:</span>
+                                <span className="font-black text-slate-800 font-mono">{warehouseMetrics.poCount} Nota PR</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="relative flex items-center gap-2 pt-1">
+                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200/70 text-amber-700">
+                            <span className="text-[10px] font-black uppercase tracking-wider">Incoming</span>
+                            <span className="text-xs font-black font-mono">+{isClient ? warehouseMetrics.poQty.toLocaleString("id-ID") : "..."}</span>
+                        </div>
+                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100/80 border border-slate-200 text-slate-700">
+                            <span className="text-[10px] font-black uppercase tracking-wider">Est. Total</span>
+                            <span className="text-xs font-black font-mono">{isClient ? (warehouseMetrics.physicalQty + warehouseMetrics.poQty).toLocaleString("id-ID") : "..."}</span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Card 3: Antrian Checker & Distribusi Gudang */}
+                <div
+                    onClick={() => setActiveTab("checker")}
+                    className={cn(
+                        "bg-white border rounded-[1.75rem] p-6 relative group transition-all duration-300 hover:shadow-xl hover:shadow-emerald-500/5 hover:-translate-y-0.5 overflow-hidden cursor-pointer flex flex-col justify-between gap-5",
+                        activeTab === "checker" ? "border-emerald-400 ring-2 ring-emerald-500/15 shadow-md" : "border-slate-200/90 shadow-sm"
+                    )}
+                >
+                    <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-[0.06] group-hover:opacity-[0.12] blur-3xl transition-all duration-500 bg-emerald-500" />
+                    <div className="relative flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-100 shrink-0 group-hover:scale-105 transition-transform">
+                                <Layers className="h-5 w-5 text-emerald-600" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-black uppercase tracking-wider text-slate-700 truncate">
+                                    Verifikasi Checker LPB
+                                </p>
+                                <p className="text-[10px] font-bold text-slate-400 truncate">
+                                    Antrian pemeriksaan barang masuk
+                                </p>
+                            </div>
+                        </div>
+                        <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[9px] font-black uppercase tracking-widest shrink-0">
+                            Checker Gudang
+                        </span>
+                    </div>
+
+                    <div className="relative space-y-3">
+                        <h3 className="text-2xl xl:text-3xl font-black tracking-tight leading-none text-emerald-600 font-mono">
+                            {warehouseMetrics.checkerCount} Nota LPB
+                        </h3>
+                        <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-[11px]">
+                            <div className="flex items-center gap-1.5">
+                                <span className="text-slate-400 font-bold">Qty Antrian:</span>
+                                <span className="font-black text-slate-800 font-mono">{isClient ? warehouseMetrics.checkerQty.toLocaleString("id-ID") : "..."} Item</span>
+                            </div>
+                            <div className="h-3 w-[1px] bg-slate-200" />
+                            <div className="flex items-center gap-1.5">
+                                <span className="text-slate-400 font-bold">Lokasi:</span>
+                                <span className="font-black text-slate-800">{warehouses.length} Gudang</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="relative flex items-center gap-2 pt-1">
+                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-emerald-700">
+                            <span className="text-[10px] font-black uppercase tracking-wider">Gudang Aktif</span>
+                            <span className="text-xs font-black truncate max-w-[90px]">{warehouses[0]?.name || "CIBINONG"}</span>
+                        </div>
+                        <div className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 text-white">
+                            <span className="text-[10px] font-black uppercase tracking-wider">Buka Checker</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             {activeTab === "checker" ? (
                 <ErrorBoundary fallbackTitle="Checker Module Error">
@@ -772,55 +996,123 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                     </div>
                 </div>
             ) : (
-                <>
-                    <div className="grid gap-6 md:grid-cols-4">
-                        <div className="md:col-span-3 space-y-6">
-                            {/* Warehouse Occupancy Indicators */}
-                            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                                {warehouses.map((w) => {
-                                    const totalStock = initialProducts.reduce((acc: number, p: any) => acc + p.stocks.filter((s: any) => s.warehouseId === w.id).reduce((sacc: number, s: any) => sacc + s.quantity, 0), 0);
-                                    const capacity = 5000; // Placeholder capacity
-                                    const percentage = Math.min(Math.round((totalStock / capacity) * 100), 100);
+                <div className="space-y-6">
+                    {/* Balanced Flex-Grid Top Row: Warehouse Capacity (Left) + Recent Activity Grid (Right) — Zero Empty Space */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        {/* Left: Warehouse Capacity Card(s) */}
+                        <div className={cn("grid gap-4", warehouses.length > 1 ? "lg:col-span-5 sm:grid-cols-2" : "lg:col-span-4 grid-cols-1")}>
+                            {warehouses.map((w) => {
+                                const totalStock = initialProducts.reduce((acc: number, p: any) => acc + p.stocks.filter((s: any) => s.warehouseId === w.id).reduce((sacc: number, s: any) => sacc + s.quantity, 0), 0);
+                                const activeSkuCount = initialProducts.filter((p: any) => p.stocks.some((s: any) => s.warehouseId === w.id && Number(s.quantity || 0) > 0)).length;
+                                const capacity = 15000;
+                                const percentage = Math.min(Math.round((totalStock / capacity) * 100), 100);
+                                const isSelectedWh = warehouseFilter === w.id;
 
-                                    return (
-                                        <div key={w.id} className="p-5 rounded-2xl border border-slate-200/70 bg-white hover:border-slate-300 shadow-sm hover:shadow-md transition-all duration-300 group flex flex-col justify-between">
-                                            <div>
-                                                <div className="flex justify-between items-center mb-3">
-                                                    <div className="p-2 bg-slate-100 text-slate-700 rounded-xl group-hover:bg-slate-900 group-hover:text-white transition-colors duration-300">
-                                                        <WarehouseIcon className="h-4 w-4" />
-                                                    </div>
-                                                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50 px-2 py-0.5 rounded border border-slate-100">Capacity</span>
+                                return (
+                                    <div
+                                        key={w.id}
+                                        onClick={() => setWarehouseFilter(isSelectedWh ? "ALL" : w.id)}
+                                        className={cn(
+                                            "p-5 rounded-2xl border bg-white shadow-xs hover:shadow-md transition-all duration-300 group flex flex-col justify-between cursor-pointer",
+                                            isSelectedWh ? "border-slate-900 ring-2 ring-slate-900/10" : "border-slate-200/80 hover:border-slate-300"
+                                        )}
+                                    >
+                                        <div className="flex items-start justify-between gap-3 mb-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className={cn("p-2.5 rounded-xl transition-colors", isSelectedWh ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 group-hover:bg-slate-900 group-hover:text-white")}>
+                                                    <WarehouseIcon className="h-4 w-4" />
                                                 </div>
-                                                <h4 className="font-extrabold text-slate-900 text-sm truncate mb-0.5">{w.name}</h4>
-                                                <p className="text-[10px] text-slate-400 font-semibold mb-4 uppercase tracking-tight truncate">{w.location || "Gudang Utama"}</p>
+                                                <div>
+                                                    <h4 className="font-black text-slate-900 text-sm uppercase tracking-tight">{w.name}</h4>
+                                                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{w.location || "Gudang Utama"}</p>
+                                                </div>
                                             </div>
+                                            <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/60">
+                                                {activeSkuCount} SKU Aktif
+                                            </span>
+                                        </div>
 
-                                            <div className="space-y-2 mt-auto">
-                                                <div className="flex justify-between items-baseline">
-                                                    <span className="text-xl font-mono font-black text-slate-900 leading-none">{isClient ? totalStock.toLocaleString() : "..."}</span>
-                                                    <span className="text-[10px] font-extrabold text-slate-400">{percentage}% Full</span>
+                                        <div className="space-y-2.5 mt-auto">
+                                            <div className="flex justify-between items-baseline">
+                                                <div>
+                                                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Tersimpan</span>
+                                                    <span className="text-2xl font-mono font-black text-slate-900 leading-none">
+                                                        {isClient ? totalStock.toLocaleString("id-ID") : "..."} <span className="text-xs font-bold text-slate-400">Unit</span>
+                                                    </span>
                                                 </div>
-                                                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                                    <div
-                                                        className={cn(
-                                                            "h-full transition-all duration-1000 rounded-full",
-                                                            percentage > 90 
-                                                                ? "bg-gradient-to-r from-rose-500 to-red-600" 
-                                                                : percentage > 70 
-                                                                    ? "bg-gradient-to-r from-amber-500 to-orange-500" 
-                                                                    : "bg-gradient-to-r from-emerald-500 to-teal-500"
-                                                        )}
-                                                        style={{ width: `${percentage}%` }}
-                                                    />
-                                                </div>
+                                                <span className="text-[10px] font-black text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-100">
+                                                    {percentage}% Kapasitas
+                                                </span>
+                                            </div>
+                                            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                                                <div
+                                                    className={cn(
+                                                        "h-full transition-all duration-1000 rounded-full",
+                                                        percentage > 90
+                                                            ? "bg-gradient-to-r from-rose-500 to-red-600"
+                                                            : percentage > 70
+                                                                ? "bg-gradient-to-r from-amber-500 to-orange-500"
+                                                                : "bg-gradient-to-r from-emerald-500 to-teal-500"
+                                                    )}
+                                                    style={{ width: `${percentage}%` }}
+                                                />
                                             </div>
                                         </div>
-                                    );
-                                })}
-                            </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
 
-                            {/* Master Stock Section */}
-                            <div className="bg-white border border-slate-200/90 rounded-2xl md:rounded-3xl shadow-xs overflow-hidden md:min-h-[600px]">
+                        {/* Right: Recent Activity Responsive Flex-Grid */}
+                        <div className={cn("rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col justify-between", warehouses.length > 1 ? "lg:col-span-7" : "lg:col-span-8")}>
+                            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                                <div className="flex items-center gap-2.5">
+                                    <Activity className="h-4 w-4 text-indigo-600" />
+                                    <h3 className="font-black text-xs uppercase tracking-wider text-slate-800">Recent Stock Activity</h3>
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                    {movements.length} Pergerakan Terakhir
+                                </span>
+                            </div>
+                            <div className="p-4 flex-1 flex items-center">
+                                {movements.length === 0 ? (
+                                    <p className="w-full text-center py-6 text-slate-400 italic text-xs">Belum ada pergerakan stok terbaru.</p>
+                                ) : (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 w-full">
+                                        {movements.slice(0, 6).map((m: any) => (
+                                            <div key={m.id} className="p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-slate-200 transition-all flex flex-col justify-between gap-2">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <p className="text-[11px] font-black text-slate-800 line-clamp-1 uppercase leading-tight" title={m.product?.name}>
+                                                        {m.product?.name || "Product"}
+                                                    </p>
+                                                    <span className={cn(
+                                                        "px-1.5 py-0.5 rounded text-[10px] font-mono font-black shrink-0",
+                                                        m.quantity > 0 ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60" : "bg-rose-50 text-rose-700 border border-rose-200/60"
+                                                    )}>
+                                                        {m.quantity > 0 ? `+${m.quantity}` : m.quantity}
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/50 text-[9px] font-bold text-slate-400">
+                                                    <span className={cn(
+                                                        "px-1.5 py-0.5 rounded uppercase tracking-wider font-black",
+                                                        m.type === "RECEIPT" || m.type?.includes("IN") || m.type?.includes("PURCHASE")
+                                                            ? "bg-emerald-100/70 text-emerald-800"
+                                                            : "bg-rose-100/70 text-rose-800"
+                                                    )}>
+                                                        {m.type}
+                                                    </span>
+                                                    <span className="truncate">{m.warehouse?.name || "CIBINONG"} • {m.createdAt ? format(new Date(m.createdAt), "HH:mm") : "-"}</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Full-Width Master Stock Section */}
+                    <div className="bg-white border border-slate-200/90 rounded-2xl md:rounded-3xl shadow-xs overflow-hidden md:min-h-[600px]">
                                 {/* Professional Filter & Control Bar */}
                                 <div className="p-4 md:p-5 border-b border-slate-200/70 bg-white space-y-3.5">
                                     {/* Top Row: Title & Quick Segmented Status Tabs */}
@@ -1391,80 +1683,6 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                         )}
                                     </div>
                                 )}
-                            </div>
-                        </div>
-
-                        {/* Recent Movements Section */}
-                        <div className="md:col-span-1 space-y-6">
-                            <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden h-fit">
-                                <div className="p-4.5 border-b border-slate-100 flex items-center gap-3 bg-slate-50/60">
-                                    <Activity className="h-4 w-4 text-slate-600" />
-                                    <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-800">Recent Activity</h3>
-                                </div>
-                                <div className="p-5 space-y-5">
-                                    {movements.length === 0 ? (
-                                        <p className="text-center py-10 text-slate-400 italic text-[11px]">Belum ada pergerakan stok.</p>
-                                    ) : (
-                                        movements.map((m: any) => (
-                                            <div key={m.id} className="relative pl-5 pb-5 border-l-2 border-slate-100 last:pb-0 last:border-l-0">
-                                                <div className={cn(
-                                                    "absolute -left-[5px] top-0 w-2.5 h-2.5 rounded-full border-2 border-white shadow-sm",
-                                                    m.quantity > 0 ? "bg-emerald-500 shadow-emerald-500/20" : "bg-rose-500 shadow-rose-500/20"
-                                                )} />
-                                                <div className="space-y-1">
-                                                    <div className="flex justify-between items-start gap-2">
-                                                        <p className="text-[10px] font-bold text-slate-800 line-clamp-1 uppercase leading-tight">{m.product?.name || "Product Deleted"}</p>
-                                                        <div className={cn(
-                                                            "flex items-center text-[10px] font-mono font-bold shrink-0",
-                                                            m.quantity > 0 ? "text-emerald-600" : "text-rose-600"
-                                                        )}>
-                                                            {m.quantity > 0 ? "+" : ""}
-                                                            {m.quantity || 0}
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex justify-between items-center text-[8px] font-bold text-slate-400">
-                                                        <span className="uppercase tracking-tighter truncate max-w-[80px]">{m.warehouse?.name || "Unknown"}</span>
-                                                        <span>{m.createdAt ? format(new Date(m.createdAt), "HH:mm") : "-"}</span>
-                                                    </div>
-                                                    <span className={cn(
-                                                        "text-[8px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wide",
-                                                        m.type === "RECEIPT" || m.type?.includes("IN")
-                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-100/50"
-                                                            : "bg-rose-50/50 text-rose-700 border-rose-100/50"
-                                                    )}>{m.type}</span>
-                                                </div>
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
-                                <div className="p-3 bg-slate-50/50 border-t border-slate-100 text-center">
-                                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">End of History</span>
-                                </div>
-                            </div>
-
-                            {/* Warehouse Insight Widget */}
-                            <div className="p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 text-white shadow-xl shadow-slate-900/10 overflow-hidden relative group border border-slate-800 animate-fade-in">
-                                <div className="absolute -right-4 -bottom-4 opacity-5 group-hover:opacity-10 group-hover:scale-110 transition-all duration-500">
-                                    <WarehouseIcon className="h-32 w-32" />
-                                </div>
-                                <div className="relative z-10 space-y-3">
-                                    <div>
-                                        <h4 className="font-extrabold text-sm uppercase tracking-wider text-slate-200">Warehouse Insight</h4>
-                                        <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-tight">Real-time stats</p>
-                                    </div>
-                                    <div className="space-y-0.5">
-                                        <p className="text-[10px] text-slate-400 font-medium">Total unit tersimpan saat ini:</p>
-                                        <div className="text-3xl font-mono font-black text-white leading-none">
-                                            {isClient ? initialProducts.reduce((acc: number, p: any) => acc + (p.stocks?.reduce((sacc: number, s: any) => sacc + s.quantity, 0) || 0), 0).toLocaleString() : "..."}
-                                        </div>
-                                    </div>
-                                    <div className="pt-2 border-t border-white/10 flex justify-between items-center">
-                                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Total Items Handled</span>
-                                        <span className="bg-white/10 px-2 py-0.5 rounded text-[9px] font-bold font-mono">{initialProducts.length} SKU</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
                     </div>
 
                     {showInputModal && <StockInputModal products={initialProducts} warehouses={warehouses} onClose={() => {
@@ -1493,7 +1711,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                             onSuccess={() => window.location.reload()}
                         />
                     )}
-                </>
+                </div>
             )}
 
             {showPreview && (
