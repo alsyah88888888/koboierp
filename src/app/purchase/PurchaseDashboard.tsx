@@ -263,7 +263,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                                 activeTab === "REQUEST" ? "bg-indigo-600 text-white shadow-md shadow-indigo-200" : "text-slate-500 hover:bg-slate-50"
                             )}
                         >
-                            Pengajuan
+                            Pengajuan Barang
                         </button>
                         <button
                             onClick={() => setActiveTab("RETUR")}
@@ -291,7 +291,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                             )}
                         >
                             <Plus className="h-4 w-4" />
-                            <span>{activeTab === "LPB" ? "Input LPB" : activeTab === "REQUEST" ? "Buat Pengajuan" : "Input Retur"}</span>
+                            <span>{activeTab === "LPB" ? "Input LPB" : activeTab === "REQUEST" ? "Pengajuan Barang" : "Input Retur"}</span>
                         </button>
                         <button
                             onClick={activeTab === "LPB" ? handleExport : handleExportReturn}
@@ -365,7 +365,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                             <FileText className="h-5 w-5" />
                         </div>
                         <h2 className="text-lg font-black text-slate-800 uppercase tracking-tight">
-                            {activeTab === "LPB" ? "Daftar Penerimaan Barang" : activeTab === "REQUEST" ? "Daftar Pengajuan (PR)" : "Daftar Retur Pembelian"}
+                            {activeTab === "LPB" ? "Daftar Penerimaan Barang" : activeTab === "REQUEST" ? "Daftar Pengajuan Pembelian Barang" : "Daftar Retur Pembelian"}
                         </h2>
                     </div>
                     <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">

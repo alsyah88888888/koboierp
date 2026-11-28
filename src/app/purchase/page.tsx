@@ -61,8 +61,11 @@ export default async function PurchasePage() {
             orderBy: { createdAt: 'desc' }
         }).catch(() => []),
         prisma.purchaseRequest.findMany({
-            where: isAdmin ? {} : { requestedById: session?.user?.id },
-            include: { requestedBy: true, items: true, approvedBy: true, verifiedBy: true },
+            where: {
+                category: 'PEMBELIAN',
+                ...(isAdmin ? {} : { requestedById: session?.user?.id })
+            },
+            include: { requestedBy: true, items: { include: { product: true } }, approvedBy: true, verifiedBy: true },
             orderBy: { createdAt: 'desc' }
         }).catch(() => []),
         prisma.financeAccount.findMany({
