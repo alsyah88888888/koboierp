@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import { Plus, Warehouse as WarehouseIcon, Layers, Trash2, FileText, Search, Activity, Box, ArrowUpRight, ArrowDownLeft, Download, Eye, Edit2, ArrowLeftRight, ChevronDown, ChevronRight, AlertTriangle, Truck, RotateCcw, X, Filter } from "lucide-react";
+import { Plus, Warehouse as WarehouseIcon, Layers, Trash2, FileText, Search, Activity, Box, ArrowUpRight, ArrowDownLeft, Download, Eye, Edit2, ArrowLeftRight, ChevronDown, ChevronRight, AlertTriangle, Truck, RotateCcw, X, Filter, MapPin } from "lucide-react";
 import { StockInputModal } from "./StockInputModal";
 import { StockAdjustmentModal } from "./StockAdjustmentModal";
 import { StockTransferModal } from "./StockTransferModal";
@@ -1229,172 +1229,234 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                     {/* Full-Width Master Stock Section */}
                     <div className="bg-white border border-slate-200/90 rounded-2xl md:rounded-3xl shadow-xs overflow-hidden md:min-h-[600px]">
                                 {/* Professional Filter & Control Bar */}
-                                <div className="p-4 md:p-5 border-b border-slate-200/70 bg-white space-y-3.5">
-                                    {/* Top Row: Title, Location Filter Pills & Quick Segmented Status Tabs */}
-                                    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                                        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                                            <div>
-                                                <div className="flex items-center gap-2">
-                                                    <h3 className="text-base font-extrabold text-slate-900 tracking-tight">Master Stock</h3>
-                                                    <span className="text-xs font-semibold text-slate-400">
-                                                        ({filteredProducts.length.toLocaleString("id-ID")} produk)
-                                                    </span>
-                                                </div>
-                                                <p className="text-xs text-slate-500 font-medium">
-                                                    Pemisahan lokasi stok fisik di Gudang Utama vs barang sudah dibeli yang masih di Gudang Supplier.
-                                                </p>
+                                <div className="p-4 sm:p-5 md:p-6 border-b border-slate-200/70 bg-white space-y-4">
+                                    {/* Row 1: Title & Availability Status Segmented Pills */}
+                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                                        {/* Title & SKU Metric Badge */}
+                                        <div>
+                                            <div className="flex items-center gap-2.5 flex-wrap">
+                                                <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">Master Stock</h3>
+                                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200/80">
+                                                    {filteredProducts.length.toLocaleString("id-ID")} dari {initialProducts.length.toLocaleString("id-ID")} SKU
+                                                </span>
+                                                {isFiltered && (
+                                                    <button
+                                                        onClick={resetFilters}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors"
+                                                        title="Klik untuk mereset seluruh filter"
+                                                    >
+                                                        <RotateCcw className="h-2.5 w-2.5" />
+                                                        Reset Filter
+                                                    </button>
+                                                )}
                                             </div>
-
-                                            {/* Location Filter Segmented Pills */}
-                                            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 rounded-xl border border-slate-200/70">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setLocationFilter("ALL")}
-                                                    className={cn(
-                                                        "px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap",
-                                                        locationFilter === "ALL"
-                                                            ? "bg-slate-900 text-white shadow-xs"
-                                                            : "text-slate-600 hover:text-slate-900"
-                                                    )}
-                                                >
-                                                    Semua Lokasi
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setLocationFilter(locationFilter === "IN_WAREHOUSE" ? "ALL" : "IN_WAREHOUSE")}
-                                                    className={cn(
-                                                        "px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap",
-                                                        locationFilter === "IN_WAREHOUSE"
-                                                            ? "bg-emerald-600 text-white shadow-xs"
-                                                            : "text-emerald-800 hover:bg-emerald-50"
-                                                    )}
-                                                >
-                                                    <WarehouseIcon className="h-3 w-3 shrink-0" />
-                                                    <span>Fisik di Cibinong</span>
-                                                    <span className={cn(
-                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
-                                                        locationFilter === "IN_WAREHOUSE" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800"
-                                                    )}>
-                                                        {isClient ? warehouseMetrics.readyInWarehouseQty.toLocaleString("id-ID") : "..."}
-                                                    </span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setLocationFilter(locationFilter === "AT_SUPPLIER" ? "ALL" : "AT_SUPPLIER")}
-                                                    className={cn(
-                                                        "px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap",
-                                                        locationFilter === "AT_SUPPLIER"
-                                                            ? "bg-amber-500 text-white shadow-xs"
-                                                            : "text-amber-800 hover:bg-amber-50"
-                                                    )}
-                                                >
-                                                    <Truck className="h-3 w-3 shrink-0" />
-                                                    <span>Di Gudang Supplier</span>
-                                                    <span className={cn(
-                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
-                                                        locationFilter === "AT_SUPPLIER" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800"
-                                                    )}>
-                                                        {isClient ? warehouseMetrics.atSupplierQty.toLocaleString("id-ID") : "..."}
-                                                    </span>
-                                                </button>
-                                            </div>
+                                            <p className="text-xs text-slate-500 font-medium mt-0.5">
+                                                Monitoring posisi stok fisik real-time, status barang di gudang, dan pemisahan stok supplier.
+                                            </p>
                                         </div>
 
-                                        {/* Quick Status Tabs (Linear/Shopify style) */}
-                                        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100/80 rounded-xl border border-slate-200/60 self-start xl:self-auto">
+                                        {/* Quick Status Tabs (Single-line, smooth scroll on small devices, uniform height & paddings) */}
+                                        <div className="flex items-center gap-1.5 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/70 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden shrink-0 self-start lg:self-auto">
+                                            {/* Tab 1: Semua */}
                                             <button
+                                                type="button"
                                                 onClick={() => setStatusFilter("ALL")}
                                                 className={cn(
-                                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                                                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5",
                                                     statusFilter === "ALL"
-                                                        ? "bg-white text-slate-900 shadow-xs"
-                                                        : "text-slate-600 hover:text-slate-900"
+                                                        ? "bg-white text-slate-900 shadow-xs font-black ring-1 ring-slate-200/70"
+                                                        : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
                                                 )}
                                             >
-                                                Semua ({initialProducts.length})
+                                                <span>Semua</span>
+                                                <span className={cn(
+                                                    "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                                    statusFilter === "ALL" ? "bg-slate-100 text-slate-800" : "bg-slate-200/70 text-slate-600"
+                                                )}>
+                                                    {initialProducts.length}
+                                                </span>
                                             </button>
 
+                                            {/* Tab 2: Ada Stok */}
                                             <button
+                                                type="button"
                                                 onClick={() => setStatusFilter("IN_STOCK")}
                                                 className={cn(
-                                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5",
+                                                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5",
                                                     statusFilter === "IN_STOCK"
-                                                        ? "bg-emerald-600 text-white shadow-xs"
-                                                        : "text-slate-600 hover:text-emerald-700 hover:bg-white/50"
+                                                        ? "bg-emerald-600 text-white shadow-xs font-black"
+                                                        : "text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/70"
                                                 )}
                                             >
+                                                <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", statusFilter === "IN_STOCK" ? "bg-white" : "bg-emerald-500")} />
                                                 <span>Ada Stok</span>
                                                 <span className={cn(
-                                                    "px-1.5 py-0.2 rounded-full text-[10px] font-extrabold",
-                                                    statusFilter === "IN_STOCK" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800"
+                                                    "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                                    statusFilter === "IN_STOCK" ? "bg-emerald-700/70 text-white" : "bg-emerald-100 text-emerald-800"
                                                 )}>
                                                     {stockStats.inStock}
                                                 </span>
                                             </button>
 
+                                            {/* Tab 3: Menipis */}
                                             <button
-                                                onClick={() => setStatusFilter("MINUS")}
-                                                className={cn(
-                                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5",
-                                                    statusFilter === "MINUS"
-                                                        ? "bg-rose-600 text-white shadow-xs"
-                                                        : minusCount > 0
-                                                            ? "text-rose-700 bg-rose-50/80 hover:bg-rose-100"
-                                                            : "text-slate-600 hover:text-slate-900"
-                                                )}
-                                            >
-                                                <span>Stok Minus</span>
-                                                {minusCount > 0 && (
-                                                    <span className={cn(
-                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-extrabold",
-                                                        statusFilter === "MINUS" ? "bg-white/20 text-white" : "bg-rose-200 text-rose-800"
-                                                    )}>
-                                                        {minusCount}
-                                                    </span>
-                                                )}
-                                            </button>
-
-                                            <button
+                                                type="button"
                                                 onClick={() => setStatusFilter("LOW_STOCK")}
                                                 className={cn(
-                                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5",
+                                                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5",
                                                     statusFilter === "LOW_STOCK"
-                                                        ? "bg-amber-500 text-white shadow-xs"
-                                                        : "text-slate-600 hover:text-amber-700 hover:bg-white/50"
+                                                        ? "bg-amber-500 text-white shadow-xs font-black"
+                                                        : "text-slate-600 hover:text-amber-700 hover:bg-amber-50/70"
                                                 )}
                                             >
+                                                <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", statusFilter === "LOW_STOCK" ? "bg-white" : "bg-amber-500")} />
                                                 <span>Menipis</span>
                                                 {lowStockCount > 0 && (
                                                     <span className={cn(
-                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-extrabold",
-                                                        statusFilter === "LOW_STOCK" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800"
+                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                                        statusFilter === "LOW_STOCK" ? "bg-amber-600/70 text-white" : "bg-amber-100 text-amber-800"
                                                     )}>
                                                         {lowStockCount}
                                                     </span>
                                                 )}
                                             </button>
 
+                                            {/* Tab 4: Kosong */}
                                             <button
+                                                type="button"
                                                 onClick={() => setStatusFilter("OUT_OF_STOCK")}
                                                 className={cn(
-                                                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5",
+                                                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5",
                                                     statusFilter === "OUT_OF_STOCK"
-                                                        ? "bg-slate-800 text-white shadow-xs"
-                                                        : "text-slate-600 hover:text-slate-900"
+                                                        ? "bg-slate-800 text-white shadow-xs font-black"
+                                                        : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
                                                 )}
                                             >
+                                                <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", statusFilter === "OUT_OF_STOCK" ? "bg-white" : "bg-slate-400")} />
                                                 <span>Kosong</span>
                                                 <span className={cn(
-                                                    "px-1.5 py-0.2 rounded-full text-[10px] font-extrabold",
-                                                    statusFilter === "OUT_OF_STOCK" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                                                    "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                                    statusFilter === "OUT_OF_STOCK" ? "bg-slate-900/70 text-white" : "bg-slate-200 text-slate-700"
                                                 )}>
                                                     {stockStats.empty}
+                                                </span>
+                                            </button>
+
+                                            {/* Tab 5: Stok Minus */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setStatusFilter("MINUS")}
+                                                className={cn(
+                                                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5",
+                                                    statusFilter === "MINUS"
+                                                        ? "bg-rose-600 text-white shadow-xs font-black"
+                                                        : minusCount > 0
+                                                            ? "text-rose-700 bg-rose-50 hover:bg-rose-100"
+                                                            : "text-slate-500 hover:text-slate-800 hover:bg-white/50"
+                                                )}
+                                            >
+                                                <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", statusFilter === "MINUS" ? "bg-white" : "bg-rose-500")} />
+                                                <span>Stok Minus</span>
+                                                {minusCount > 0 && (
+                                                    <span className={cn(
+                                                        "px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black",
+                                                        statusFilter === "MINUS" ? "bg-rose-700/70 text-white" : "bg-rose-200 text-rose-800"
+                                                    )}>
+                                                        {minusCount}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Row 2: Dedicated Physical Stock Location Filter Bar */}
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-slate-50/90 rounded-2xl border border-slate-200/70">
+                                        <div className="flex items-center gap-2 px-1">
+                                            <MapPin className="h-4 w-4 text-slate-500 shrink-0" />
+                                            <div>
+                                                <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 block leading-tight">
+                                                    Lokasi Fisik Barang
+                                                </span>
+                                                <span className="text-[10px] text-slate-400 font-semibold">
+                                                    Filter barang siap kirim di gudang cibinong vs barang yang masih di supplier
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {/* 3-Pill Balanced Location Grid */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full sm:w-auto sm:min-w-[560px]">
+                                            {/* Button 1: Semua Lokasi */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setLocationFilter("ALL")}
+                                                className={cn(
+                                                    "flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border",
+                                                    locationFilter === "ALL"
+                                                        ? "bg-slate-900 text-white border-slate-900 shadow-xs font-black"
+                                                        : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-100/60"
+                                                )}
+                                            >
+                                                <div className="flex items-center gap-2 truncate">
+                                                    <div className={cn("w-2 h-2 rounded-full shrink-0", locationFilter === "ALL" ? "bg-white" : "bg-slate-400")} />
+                                                    <span className="truncate">Semua Lokasi</span>
+                                                </div>
+                                                <span className={cn(
+                                                    "px-2 py-0.5 rounded-lg text-[10px] font-mono font-black shrink-0",
+                                                    locationFilter === "ALL" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-800"
+                                                )}>
+                                                    {isClient ? (warehouseMetrics.readyInWarehouseQty + warehouseMetrics.atSupplierQty).toLocaleString("id-ID") : "..."} Unit
+                                                </span>
+                                            </button>
+
+                                            {/* Button 2: Fisik Ready di Gudang Cibinong */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setLocationFilter(locationFilter === "IN_WAREHOUSE" ? "ALL" : "IN_WAREHOUSE")}
+                                                className={cn(
+                                                    "flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border",
+                                                    locationFilter === "IN_WAREHOUSE"
+                                                        ? "bg-emerald-600 text-white border-emerald-600 shadow-xs font-black ring-2 ring-emerald-500/20"
+                                                        : "bg-white text-emerald-900 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50"
+                                                )}
+                                            >
+                                                <div className="flex items-center gap-2 truncate">
+                                                    <WarehouseIcon className={cn("h-3.5 w-3.5 shrink-0", locationFilter === "IN_WAREHOUSE" ? "text-white" : "text-emerald-600")} />
+                                                    <span className="truncate">Fisik di Cibinong</span>
+                                                </div>
+                                                <span className={cn(
+                                                    "px-2 py-0.5 rounded-lg text-[10px] font-mono font-black shrink-0",
+                                                    locationFilter === "IN_WAREHOUSE" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800"
+                                                )}>
+                                                    {isClient ? warehouseMetrics.readyInWarehouseQty.toLocaleString("id-ID") : "..."} Unit
+                                                </span>
+                                            </button>
+
+                                            {/* Button 3: Masih di Gudang Supplier */}
+                                            <button
+                                                type="button"
+                                                onClick={() => setLocationFilter(locationFilter === "AT_SUPPLIER" ? "ALL" : "AT_SUPPLIER")}
+                                                className={cn(
+                                                    "flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border",
+                                                    locationFilter === "AT_SUPPLIER"
+                                                        ? "bg-amber-500 text-white border-amber-500 shadow-xs font-black ring-2 ring-amber-500/20"
+                                                        : "bg-white text-amber-900 border-slate-200 hover:border-amber-300 hover:bg-amber-50/50"
+                                                )}
+                                            >
+                                                <div className="flex items-center gap-2 truncate">
+                                                    <Truck className={cn("h-3.5 w-3.5 shrink-0", locationFilter === "AT_SUPPLIER" ? "text-white" : "text-amber-600")} />
+                                                    <span className="truncate">Gudang Supplier</span>
+                                                </div>
+                                                <span className={cn(
+                                                    "px-2 py-0.5 rounded-lg text-[10px] font-mono font-black shrink-0",
+                                                    locationFilter === "AT_SUPPLIER" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-900"
+                                                )}>
+                                                    {isClient ? warehouseMetrics.atSupplierQty.toLocaleString("id-ID") : "..."} Unit
                                                 </span>
                                             </button>
                                         </div>
                                     </div>
 
-                                    {/* Second Row: Search & Structured Controls (Strict 1-Line Row) */}
+                                    {/* Row 3: Search & Extended Filter Toolbar (Strict 1-Line Row) */}
                                     <div className="flex items-center gap-1.5 xl:gap-2 pt-1 border-t border-slate-100 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                                         {/* Search Input */}
                                         <div className="relative flex-1 min-w-[130px] md:min-w-[160px] shrink">
