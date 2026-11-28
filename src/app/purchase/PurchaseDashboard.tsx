@@ -21,7 +21,7 @@ import { BuyerModal } from "@/components/modals/BuyerModal";
 import { ProductModal } from "@/components/modals/ProductModal";
 
 import { PurchaseRequestTab } from "./PurchaseRequestTab";
-import { PurchaseRequestModal } from "./PurchaseRequestModal";
+import PurchaseOrderModal from "./PurchaseOrderModal";
 import { formatCurrency } from "@/lib/utils";
 
 export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequests, products, warehouses, vendors, coa }: {
@@ -639,15 +639,15 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
             )}
 
             {showRequestModal && (
-                <PurchaseRequestModal
+                <PurchaseOrderModal
+                    products={products}
+                    vendors={vendors}
+                    warehouses={warehouses}
+                    initialData={editData}
                     onClose={() => {
                         setShowRequestModal(false);
                         setEditData(null);
                     }}
-                    initialPr={editData}
-                    products={products}
-                    warehouses={warehouses}
-                    vendors={vendors}
                 />
             )}
 

@@ -44,13 +44,12 @@ export async function createPurchaseRequestService(data: any, userId: string) {
                 salesPerson: data.salesPerson,
                 invoiceNumber: data.invoiceNumber,
                 receiptNumber: data.receiptNumber,
-                items: {
-                    vendorName: data.vendorName || null,
+                vendorName: data.vendorName || null,
                 warehouseId: data.warehouseId || null,
                 taxRate: Number(data.taxRate || 0),
                 totalDiscount: Number(data.totalDiscount || 0),
                 items: {
-                    create: data.items.map((i: any) => ({
+                    create: (data.items || []).map((i: any) => ({
                         productId: i.productId || null,
                         itemName: i.itemName,
                         quantity: Number(i.quantity),
@@ -58,7 +57,6 @@ export async function createPurchaseRequestService(data: any, userId: string) {
                         discount: Number(i.discount || 0),
                         uom: i.uom || null
                     }))
-                }
                 }
             }
         });

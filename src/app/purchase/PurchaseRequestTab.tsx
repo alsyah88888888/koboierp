@@ -84,15 +84,15 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
     const getStatusBadge = (status: string) => {
         switch (status) {
             case "PENDING":
-                return <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><Clock className="h-3 w-3" /> Menunggu Admin</span>;
+                return <span className="bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><Clock className="h-3 w-3" /> Menunggu Admin</span>;
             case "APPROVED_BY_ADMIN":
-                return <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><Clock className="h-3 w-3" /> Menunggu Finance</span>;
+                return <span className="bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><Clock className="h-3 w-3" /> Menunggu Finance</span>;
             case "VERIFIED_BY_FINANCE":
-                return <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><CheckCircle2 className="h-3 w-3" /> Terverifikasi</span>;
+                return <span className="bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><CheckCircle2 className="h-3 w-3" /> Disetujui (PO Aktif)</span>;
             case "REJECTED":
-                return <span className="bg-red-100 text-red-700 px-2 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><XCircle className="h-3 w-3" /> Ditolak</span>;
+                return <span className="bg-red-100 text-red-700 px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><XCircle className="h-3 w-3" /> Ditolak</span>;
             case "EXECUTED":
-                return <span className="bg-slate-100 text-slate-700 px-2 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><CheckCircle2 className="h-3 w-3" /> Terbayar</span>;
+                return <span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit"><CheckCircle2 className="h-3 w-3" /> Terbayar</span>;
             default:
                 return status;
         }
@@ -105,15 +105,15 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                     <tr>
                         <th className="px-6 py-4 w-10"></th>
                         <th className="px-6 py-4">No. Pengajuan / Tgl</th>
-                        <th className="px-6 py-4">Pemohon</th>
+                        <th className="px-6 py-4">Supplier & Pemohon</th>
                         <th className="px-6 py-4">Ringkasan Barang</th>
-                        <th className="px-6 py-4">Status</th>
+                        <th className="px-6 py-4">Status & No. PO/LPB</th>
                         <th className="px-6 py-4 text-right">Est. Total</th>
                         <th className="px-6 py-4 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y">
-                    {Array.isArray(requests) && requests.filter((r: any) => r.category === "PEMBELIAN" && r.vendorName).map((pr: any) => {
+                    {Array.isArray(requests) && requests.filter((r: any) => r.category === "PEMBELIAN" && (r.vendorName || r.number?.includes("KB-PR-LPB"))).map((pr: any) => {
                         const isExpanded = expandedPr === pr.id;
                         const totalEst = pr.items.reduce((acc: number, item: any) => acc + (item.quantity * Number(item.estimatedPrice)), 0);
 
@@ -134,7 +134,8 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                         <div className="text-[10px] text-slate-500 font-bold">{format(new Date(pr.date), "dd/MM/yyyy HH:mm")}</div>
                                     </td>
                                     <td className="px-6 py-4 font-medium">
-                                        {pr.requestedBy?.name || "Unknown"}
+                                        <div className="font-black text-slate-900">{pr.vendorName || "-"}</div>
+                                        <div className="text-[10px] text-slate-400 font-bold uppercase">Pemohon: {pr.requestedBy?.name || "Unknown"}</div>
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="flex flex-wrap gap-1 max-w-[200px]">
@@ -150,8 +151,8 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                     <td className="px-6 py-4">
                                         {getStatusBadge(pr.status)}
                                         {pr.receiptNumber && (
-                                            <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit mt-1">
-                                                LPB: {pr.receiptNumber}
+                                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit mt-1">
+                                                PO/LPB: {pr.receiptNumber}
                                             </span>
                                         )}
                                         {pr.status === "EXECUTED" && (
@@ -165,18 +166,29 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center justify-center gap-2">
-                                            {/* Admin Approval */}
+                                            {/* Admin Approval: PENDING -> APPROVED_BY_ADMIN */}
                                             {userRole === "ADMIN" && pr.status === "PENDING" && (
                                                 <button
                                                     disabled={loading === pr.id}
                                                     onClick={() => handleStatusUpdate(pr.id, "APPROVED_BY_ADMIN")}
-                                                    className="bg-primary text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-primary/90 transition-all shrink-0"
+                                                    className="bg-primary text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-primary/90 transition-all shrink-0 shadow-sm"
                                                 >
-                                                    {loading === pr.id ? "..." : "Setuju (Admin)"}
+                                                    {loading === pr.id ? "..." : "ACC Admin"}
                                                 </button>
                                             )}
 
-                                            {/* Finance Execution Button */}
+                                            {/* Finance / Admin Approval: APPROVED_BY_ADMIN -> VERIFIED_BY_FINANCE (generates PO/LPB) */}
+                                            {(userRole === "FINANCE" || userRole === "ADMIN") && pr.status === "APPROVED_BY_ADMIN" && (
+                                                <button
+                                                    disabled={loading === pr.id}
+                                                    onClick={() => handleStatusUpdate(pr.id, "VERIFIED_BY_FINANCE")}
+                                                    className="bg-emerald-600 text-white px-3 py-1.5 rounded text-[10px] font-bold hover:bg-emerald-700 transition-all shrink-0 shadow-md shadow-emerald-200"
+                                                >
+                                                    {loading === pr.id ? "..." : "ACC Jadi PO"}
+                                                </button>
+                                            )}
+
+                                            {/* Finance Execution Button for non-PEMBELIAN */}
                                             {(userRole === "FINANCE" || userRole === "ADMIN") && pr.status === "VERIFIED_BY_FINANCE" && pr.category !== "PEMBELIAN" && (
                                                 <button
                                                     disabled={loading === pr.id}
