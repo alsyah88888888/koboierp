@@ -107,14 +107,13 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                         <th className="px-6 py-4">No. Pengajuan / Tgl</th>
                         <th className="px-6 py-4">Pemohon</th>
                         <th className="px-6 py-4">Ringkasan Barang</th>
-                        <th className="px-6 py-4">Tipe</th>
                         <th className="px-6 py-4">Status</th>
                         <th className="px-6 py-4 text-right">Est. Total</th>
                         <th className="px-6 py-4 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y">
-                    {Array.isArray(requests) && requests.map((pr: any) => {
+                    {Array.isArray(requests) && requests.filter((r: any) => r.category === "PEMBELIAN" && r.vendorName).map((pr: any) => {
                         const isExpanded = expandedPr === pr.id;
                         const totalEst = pr.items.reduce((acc: number, item: any) => acc + (item.quantity * Number(item.estimatedPrice)), 0);
 
@@ -147,16 +146,7 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                             {pr.items.length > 2 && <span className="text-[10px] text-slate-500 font-black">+{pr.items.length - 2} lagi</span>}
                                         </div>
                                     </td>
-                                    <td className="px-6 py-4">
-                                        <span className={cn(
-                                            "text-[9px] font-black uppercase px-2 py-0.5 rounded border",
-                                            pr.category === "OPERASIONAL" 
-                                                ? "bg-indigo-50 text-indigo-600 border-indigo-100" 
-                                                : "bg-emerald-50 text-emerald-600 border-emerald-100"
-                                        )}>
-                                            {pr.category || "PEMBELIAN"}
-                                        </span>
-                                    </td>
+
                                     <td className="px-6 py-4">
                                         {getStatusBadge(pr.status)}
                                         {pr.receiptNumber && (

@@ -337,7 +337,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                             <button onClick={() => setShowRequestModal(true)} className="w-full flex items-center justify-between p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all border border-white/5 group/btn">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-indigo-500/20 rounded-lg text-indigo-400 group-hover/btn:scale-110 transition-transform"><Plus className="h-3 w-3" /></div>
-                                    <span className="text-xs font-bold">Buat Pengajuan (PR)</span>
+                                    <span className="text-xs font-bold">Pengajuan Barang (PO)</span>
                                 </div>
                                 <ChevronRight className="h-3 w-3 text-slate-600" />
                             </button>
