@@ -115,7 +115,13 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                 <tbody className="divide-y">
                     {Array.isArray(requests) && requests.filter((r: any) => r.category === "PEMBELIAN" && (r.vendorName || r.number?.includes("KB-PR-LPB"))).map((pr: any) => {
                         const isExpanded = expandedPr === pr.id;
-                        const totalEst = pr.items.reduce((acc: number, item: any) => acc + (item.quantity * Number(item.estimatedPrice)), 0);
+                        const taxRate = Number(pr.taxRate || 0);
+                        const totalDpp = pr.items.reduce((acc: number, item: any) => acc + ((Number(item.quantity) * Math.round(Number(item.estimatedPrice))) - Number(item.discount || 0)), 0) - Number(pr.totalDiscount || 0);
+                        const totalEst = pr.items.reduce((acc: number, item: any) => {
+                            const lineDpp = (Number(item.quantity) * Math.round(Number(item.estimatedPrice))) - Number(item.discount || 0);
+                            return acc + Math.round(lineDpp * (1 + (taxRate / 100)));
+                        }, 0) - Math.round(Number(pr.totalDiscount || 0) * (1 + (taxRate / 100)));
+                        const totalItemQty = pr.items.reduce((acc: number, item: any) => acc + Number(item.quantity || 0), 0);
 
                         return (
                             <React.Fragment key={pr.id}>
@@ -161,8 +167,11 @@ export function PurchaseRequestTab({ requests, userRole, userId, coa = [], onEdi
                                             </span>
                                         )}
                                     </td>
-                                    <td className="px-6 py-4 text-right font-black text-slate-700">
-                                        {formatCurrency(totalEst)}
+                                    <td className="px-6 py-4 text-right">
+                                        <div className="font-black text-slate-800">{formatCurrency(totalEst)}</div>
+                                        <div className="text-[10px] font-bold text-slate-400">
+                                            {totalItemQty.toLocaleString('id-ID')} Item {taxRate > 0 ? `(Inc. PPN ${taxRate}%)` : "(Non-PKP)"}
+                                        </div>
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center justify-center gap-2">

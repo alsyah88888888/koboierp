@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Plus, Search, Trash2, Edit2, Eye, Download, FileText, ChevronRight, PackagePlus, History } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { Plus, Search, Trash2, Edit2, Eye, Download, FileText, ChevronRight, PackagePlus, History, ShoppingCart, ClipboardList, Box, CheckCircle2, Clock, RotateCcw } from "lucide-react";
 import { ReportPreviewModal } from "@/components/ReportPreviewModal";
 import { format } from "date-fns";
 import { ReceiptModal } from "./ReceiptModal";
@@ -128,6 +128,143 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                              r.formNumber?.toLowerCase().includes(searchTerm.toLowerCase());
         return matchesMonth && matchesYear && matchesDate && matchesSearch;
     });
+
+    const MONTH_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    const periodLabel = selectedDate
+        ? format(new Date(selectedDate), "dd MMM yyyy")
+        : `${MONTH_NAMES[selectedMonth - 1] || ""} ${selectedYear}`;
+
+    // Header Summary Metrics (Following Month & Year / Date Filter for LPB, Active for Pengajuan PO & Stock)
+    const headerMetrics = useMemo(() => {
+        // 1. Pembelian (LPB) for selected period (excluding VOID)
+        const periodReceipts = (initialReceipts || []).filter((r: any) => {
+            if (r.isVoid) return false;
+            const rDate = new Date(r.date || r.createdAt);
+            const matchesMonth = selectedDate ? true : (rDate.getMonth() + 1) === selectedMonth;
+            const matchesYear = selectedDate ? true : rDate.getFullYear() === selectedYear;
+            const matchesDate = selectedDate ? format(rDate, 'yyyy-MM-dd') === selectedDate : true;
+            return matchesMonth && matchesYear && matchesDate;
+        });
+
+        let lpbTotalNetto = 0;
+        let lpbTotalQty = 0;
+        let lpbVerifiedCount = 0;
+        let lpbPendingCount = 0;
+
+        periodReceipts.forEach((r: any) => {
+            const dpp = Number(r.subtotal || 0) - Number(r.totalDiscount || 0);
+            const cashbacks = Array.isArray(r.cashbacks) ? r.cashbacks : [];
+            const totalCb = cashbacks.reduce((acc: number, cb: any) => {
+                const rate = Number(cb.rate || 0);
+                return acc + Math.floor(dpp * (rate / 100));
+            }, 0);
+            const netTransfer = Number(r.grandTotal || 0) - totalCb;
+            lpbTotalNetto += netTransfer;
+
+            const qty = (r.items || []).reduce((acc: number, i: any) => acc + (Number(i.quantity) || 0), 0);
+            lpbTotalQty += qty;
+
+            if (r.isVerified) lpbVerifiedCount++;
+            else lpbPendingCount++;
+        });
+
+        // Returns in selected period
+        const periodReturns = (initialReturns || []).filter((ret: any) => {
+            const rDate = new Date(ret.date || ret.createdAt);
+            const matchesMonth = selectedDate ? true : (rDate.getMonth() + 1) === selectedMonth;
+            const matchesYear = selectedDate ? true : rDate.getFullYear() === selectedYear;
+            const matchesDate = selectedDate ? format(rDate, 'yyyy-MM-dd') === selectedDate : true;
+            return matchesMonth && matchesYear && matchesDate;
+        });
+        const returnTotalQty = periodReturns.reduce(
+            (acc: number, ret: any) => acc + (ret.items || []).reduce((s: number, i: any) => s + (Number(i.quantity) || 0), 0),
+            0
+        );
+
+        // 2. Pengajuan Barang (PO) Active (Category PEMBELIAN, belum masuk stok fisik)
+        const verifiedReceiptNumbers = new Set(
+            (initialReceipts || []).filter((r: any) => r.isVerified && !r.isVoid).map((r: any) => r.receiptNumber)
+        );
+        const activeRequests = (initialRequests || []).filter((pr: any) => {
+            if (pr.category !== "PEMBELIAN" || (!pr.vendorName && !pr.number?.includes("KB-PR-LPB"))) return false;
+            if (pr.status === "REJECTED" || pr.status === "EXECUTED") return false;
+            if (pr.receiptNumber && verifiedReceiptNumbers.has(pr.receiptNumber)) return false;
+            return true;
+        });
+
+        let poTotalValue = 0;
+        let poTotalQty = 0;
+        let poWaitingAdmin = 0;
+        let poWaitingFinance = 0;
+        let poApprovedActive = 0;
+
+        activeRequests.forEach((pr: any) => {
+            const taxRate = Number(pr.taxRate || 0);
+            const discGlobal = Number(pr.totalDiscount || 0);
+            let prTotalIncTax = 0;
+            let prQty = 0;
+            (pr.items || []).forEach((it: any) => {
+                const q = Number(it.quantity || 0);
+                const hpp = Math.round(Number(it.estimatedPrice || 0));
+                const disc = Number(it.discount || 0);
+                const lineDpp = (q * hpp) - disc;
+                prTotalIncTax += Math.round(lineDpp * (1 + (taxRate / 100)));
+                prQty += q;
+            });
+            if (discGlobal > 0) {
+                prTotalIncTax = Math.max(0, prTotalIncTax - Math.round(discGlobal * (1 + (taxRate / 100))));
+            }
+            poTotalValue += prTotalIncTax;
+            poTotalQty += prQty;
+
+            if (pr.status === "PENDING") poWaitingAdmin++;
+            else if (pr.status === "APPROVED_BY_ADMIN") poWaitingFinance++;
+            else if (pr.status === "VERIFIED_BY_FINANCE") poApprovedActive++;
+        });
+
+        // 3. Stok Fisik Gudang Saat Ini (Inventory Ready)
+        const latestPriceByProduct = new Map<string, number>();
+        const sortedReceiptsByDate = [...(initialReceipts || [])]
+            .filter((r: any) => !r.isVoid)
+            .sort((a: any, b: any) => new Date(b.date || b.createdAt).getTime() - new Date(a.date || a.createdAt).getTime());
+
+        sortedReceiptsByDate.forEach((r: any) => {
+            (r.items || []).forEach((it: any) => {
+                if (it.productId && !latestPriceByProduct.has(it.productId)) {
+                    latestPriceByProduct.set(it.productId, Number(it.purchasePrice || 0));
+                }
+            });
+        });
+
+        let stockTotalQty = 0;
+        let stockAssetValue = 0;
+        (products || []).forEach((p: any) => {
+            const latestPrice = latestPriceByProduct.get(p.id) || Number(p.purchasePrice || 0);
+            (p.stocks || []).forEach((s: any) => {
+                const q = Number(s.quantity || 0);
+                stockTotalQty += q;
+                stockAssetValue += q * latestPrice;
+            });
+        });
+
+        return {
+            lpbTotalNetto: Math.round(lpbTotalNetto),
+            lpbTotalQty,
+            lpbCount: periodReceipts.length,
+            lpbVerifiedCount,
+            lpbPendingCount,
+            returnCount: periodReturns.length,
+            returnTotalQty,
+            poTotalValue: Math.round(poTotalValue),
+            poTotalQty,
+            poCount: activeRequests.length,
+            poWaitingAdmin,
+            poWaitingFinance,
+            poApprovedActive,
+            stockTotalQty,
+            stockAssetValue: Math.round(stockAssetValue)
+        };
+    }, [initialReceipts, initialReturns, initialRequests, products, selectedDate, selectedMonth, selectedYear]);
 
     const handleExport = () => {
         const exportData: any[] = [];
@@ -307,7 +444,137 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
             {/* Quick Actions & Stats Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                 <div className="lg:col-span-3">
-                    <DashboardStats />
+                    <div className="grid gap-6 md:grid-cols-3">
+                        {/* Card 1: Jumlah Revenue / Nilai Pembelian (LPB) */}
+                        <div
+                            onClick={() => setActiveTab("LPB")}
+                            className={cn(
+                                "bg-white border rounded-[2rem] p-6 md:p-7 relative group transition-all duration-300 hover:shadow-xl hover:shadow-emerald-500/5 hover:-translate-y-1 overflow-hidden cursor-pointer",
+                                activeTab === "LPB" ? "border-emerald-300 ring-2 ring-emerald-500/10" : "border-slate-200"
+                            )}
+                        >
+                            <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-[0.06] group-hover:opacity-[0.12] blur-3xl transition-all duration-500 bg-emerald-500" />
+                            <div className="relative flex flex-col justify-between h-full space-y-5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="bg-emerald-50 p-3.5 rounded-[1.25rem] shadow-sm border border-emerald-100 transition-transform duration-300 group-hover:scale-110">
+                                        <ShoppingCart className="h-6 w-6 text-emerald-600" />
+                                    </div>
+                                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 text-[9px] font-black uppercase tracking-widest">
+                                        {periodLabel}
+                                    </span>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <p className="text-[11px] font-black uppercase tracking-widest text-slate-400 truncate">
+                                        Revenue Pembelian (LPB)
+                                    </p>
+                                    <h3 className="text-2xl md:text-3xl font-black tracking-tighter leading-none text-emerald-600">
+                                        {isClient ? formatCurrency(headerMetrics.lpbTotalNetto) : "Rp ---"}
+                                    </h3>
+                                    <p className="text-[10px] font-bold text-slate-500 mt-1.5">
+                                        Total <span className="font-black text-slate-800">{isClient ? headerMetrics.lpbTotalQty.toLocaleString('id-ID') : "..."} Item</span> dari <span className="font-black text-slate-800">{headerMetrics.lpbCount} Nota LPB</span>
+                                    </p>
+                                </div>
+
+                                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[9px] font-black uppercase">
+                                        <CheckCircle2 className="h-3 w-3" /> {headerMetrics.lpbVerifiedCount} Verified
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[9px] font-black uppercase">
+                                        <Clock className="h-3 w-3" /> {headerMetrics.lpbPendingCount} Pending Gudang
+                                    </span>
+                                    {headerMetrics.returnCount > 0 && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 text-[9px] font-black uppercase">
+                                            <RotateCcw className="h-3 w-3" /> Retur: {headerMetrics.returnTotalQty.toLocaleString('id-ID')} Item
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Card 2: Jumlah Revenue / Nilai Pengajuan Barang (PO) */}
+                        <div
+                            onClick={() => setActiveTab("REQUEST")}
+                            className={cn(
+                                "bg-white border rounded-[2rem] p-6 md:p-7 relative group transition-all duration-300 hover:shadow-xl hover:shadow-indigo-500/5 hover:-translate-y-1 overflow-hidden cursor-pointer",
+                                activeTab === "REQUEST" ? "border-indigo-300 ring-2 ring-indigo-500/10" : "border-slate-200"
+                            )}
+                        >
+                            <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-[0.06] group-hover:opacity-[0.12] blur-3xl transition-all duration-500 bg-indigo-500" />
+                            <div className="relative flex flex-col justify-between h-full space-y-5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="bg-indigo-50 p-3.5 rounded-[1.25rem] shadow-sm border border-indigo-100 transition-transform duration-300 group-hover:scale-110">
+                                        <ClipboardList className="h-6 w-6 text-indigo-600" />
+                                    </div>
+                                    <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-[9px] font-black uppercase tracking-widest">
+                                        {headerMetrics.poCount} Pengajuan Aktif
+                                    </span>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <p className="text-[11px] font-black uppercase tracking-widest text-slate-400 truncate">
+                                        Revenue Pengajuan Barang (PO)
+                                    </p>
+                                    <h3 className="text-2xl md:text-3xl font-black tracking-tighter leading-none text-indigo-600">
+                                        {isClient ? formatCurrency(headerMetrics.poTotalValue) : "Rp ---"}
+                                    </h3>
+                                    <p className="text-[10px] font-bold text-slate-500 mt-1.5">
+                                        Total <span className="font-black text-slate-800">{isClient ? headerMetrics.poTotalQty.toLocaleString('id-ID') : "..."} Item</span> sedang diajukan (PO)
+                                    </p>
+                                </div>
+
+                                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[9px] font-black uppercase">
+                                        <Clock className="h-3 w-3" /> {headerMetrics.poWaitingAdmin} Menunggu Admin
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[9px] font-black uppercase">
+                                        <Clock className="h-3 w-3" /> {headerMetrics.poWaitingFinance} Menunggu Finance
+                                    </span>
+                                    {headerMetrics.poApprovedActive > 0 && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[9px] font-black uppercase">
+                                            <CheckCircle2 className="h-3 w-3" /> {headerMetrics.poApprovedActive} PO Aktif
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Card 3: Stok Item Barang (Fisik vs Incoming PO) */}
+                        <div className="bg-white border border-slate-200 rounded-[2rem] p-6 md:p-7 relative group transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/5 hover:-translate-y-1 overflow-hidden">
+                            <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-[0.06] group-hover:opacity-[0.12] blur-3xl transition-all duration-500 bg-blue-500" />
+                            <div className="relative flex flex-col justify-between h-full space-y-5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="bg-blue-50 p-3.5 rounded-[1.25rem] shadow-sm border border-blue-100 transition-transform duration-300 group-hover:scale-110">
+                                        <Box className="h-6 w-6 text-blue-600" />
+                                    </div>
+                                    <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-[9px] font-black uppercase tracking-widest">
+                                        Inventory Gudang
+                                    </span>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <p className="text-[11px] font-black uppercase tracking-widest text-slate-400 truncate">
+                                        Stok Item Barang (Ready)
+                                    </p>
+                                    <h3 className="text-2xl md:text-3xl font-black tracking-tighter leading-none text-blue-600">
+                                        {isClient ? `${headerMetrics.stockTotalQty.toLocaleString('id-ID')} Items` : "--- Items"}
+                                    </h3>
+                                    <p className="text-[10px] font-bold text-slate-500 mt-1.5">
+                                        Nilai Aset Stok: <span className="font-black text-slate-800">{isClient ? formatCurrency(headerMetrics.stockAssetValue) : "Rp ---"}</span>
+                                    </p>
+                                </div>
+
+                                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[9px] font-black uppercase">
+                                        + {isClient ? headerMetrics.poTotalQty.toLocaleString('id-ID') : "..."} Item Pengajuan PO
+                                    </span>
+                                    <span className="text-[9px] font-black text-slate-400 uppercase">
+                                        Est. Total: {isClient ? (headerMetrics.stockTotalQty + headerMetrics.poTotalQty).toLocaleString('id-ID') : "..."}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div className="erp-card bg-slate-900 border-none p-7 text-white flex flex-col justify-between overflow-hidden relative group">
                     {/* Background Decoration */}
