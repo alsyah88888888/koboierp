@@ -119,6 +119,9 @@ export async function callAction(actionName: string, ...args: any[]) {
 
 
         // PURCHASE
+        case "getNextPoTrackingNumber":
+            const { getNextPoTrackingNumberAction } = await import("@/actions/purchase");
+            return await getNextPoTrackingNumberAction(...args as [string?]);
         case "createGoodsReceipt":
             const { createGoodsReceiptAction } = await import("@/actions/purchase");
             return await createGoodsReceiptAction(...args as [any]);

@@ -409,3 +409,13 @@ export async function verifyPurchaseReturnAction(id: string) {
         return { success: true };
     });
 }
+
+export async function getNextPoTrackingNumberAction(targetDate?: string) {
+    try {
+        const { getNextPoTrackingNumberService } = require("@/lib/services/purchase-service");
+        return await getNextPoTrackingNumberService(targetDate);
+    } catch (err: any) {
+        console.error("[getNextPoTrackingNumberAction] ERROR:", err);
+        return { error: err.message || "Failed to generate PO tracking number" };
+    }
+}

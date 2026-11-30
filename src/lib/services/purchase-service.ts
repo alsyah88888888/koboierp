@@ -181,10 +181,31 @@ export async function createGoodsReceiptService(data: any, userId: string) {
             updatedNotes = updatedNotes ? `${updatedNotes} | CB: ${cbSummary}` : `CB: ${cbSummary}`;
         }
 
+        let finalFormNumber = data.formNumber?.trim() || null;
+        if (!finalFormNumber) {
+            const day = String(txDate.getDate()).padStart(2, "0");
+            const month = String(txDate.getMonth() + 1).padStart(2, "0");
+            const year = txDate.getFullYear();
+            const poPrefix = `PO-${year}${month}${day}-`;
+
+            const latestPo = await tx.goodsReceipt.findFirst({
+                where: { formNumber: { startsWith: poPrefix } },
+                orderBy: { formNumber: "desc" }
+            });
+
+            let nextPoNum = 1;
+            if (latestPo && latestPo.formNumber) {
+                const parts = latestPo.formNumber.split("-");
+                const lastSeq = parseInt(parts[parts.length - 1]);
+                if (!isNaN(lastSeq)) nextPoNum = lastSeq + 1;
+            }
+            finalFormNumber = `${poPrefix}${String(nextPoNum).padStart(3, "0")}`;
+        }
+
         const receipt = await tx.goodsReceipt.create({
             data: {
                 receiptNumber,
-                formNumber: data.formNumber?.trim() || null,
+                formNumber: finalFormNumber,
                 receivedFrom: data.receivedFrom || "CIBINONG",
                 warehouse: { connect: { id: data.warehouseId } },
                 salesPerson: data.salesPerson,
@@ -1047,5 +1068,29 @@ export async function getPurchaseRequestSummaryService() {
         verified,
         totalEstimation
     };
+}
+
+export async function getNextPoTrackingNumberService(targetDate?: string | Date) {
+    const { getPrisma } = require("@/lib/prisma");
+    const prisma = getPrisma();
+
+    const d = targetDate ? new Date(targetDate) : new Date();
+    const day = String(d.getDate()).padStart(2, "0");
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const year = d.getFullYear();
+    const poPrefix = `PO-${year}${month}${day}-`;
+
+    const latest = await prisma.goodsReceipt.findFirst({
+        where: { formNumber: { startsWith: poPrefix } },
+        orderBy: { formNumber: "desc" }
+    });
+
+    let nextPoNum = 1;
+    if (latest && latest.formNumber) {
+        const parts = latest.formNumber.split("-");
+        const lastSeq = parseInt(parts[parts.length - 1]);
+        if (!isNaN(lastSeq)) nextPoNum = lastSeq + 1;
+    }
+    return { poNumber: `${poPrefix}${String(nextPoNum).padStart(3, "0")}` };
 }
 

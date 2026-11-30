@@ -143,8 +143,17 @@ export function ReceiptModal({ isOpen, onClose, initialData, warehouses, vendors
         }
     };
 
-    const generatePoNumber = () => {
-        const now = new Date();
+    const generatePoNumber = async () => {
+        try {
+            const res = await callAction("getNextPoTrackingNumber", date);
+            if (res && res.poNumber) {
+                setFormNumber(res.poNumber);
+                return;
+            }
+        } catch (e) {
+            console.error("Failed to fetch next PO number:", e);
+        }
+        const now = date ? new Date(date) : new Date();
         const dateStr = `${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}`;
         const randomStr = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
         setFormNumber(`PO-${dateStr}-${randomStr}`);
