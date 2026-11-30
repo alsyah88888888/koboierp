@@ -799,11 +799,11 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                                                             setShowReceiptModal(true);
                                                         }}
                                                         className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl"
-                                                        disabled={r.isVerified && !isAdmin && userRole !== "PURCHASE"}
+                                                        disabled={r.isVerified && !isAdmin && !["PURCHASE", "WAREHOUSE", "FINANCE"].includes(userRole.toUpperCase())}
                                                     >
                                                         <Edit2 className="h-4 w-4" />
                                                     </button>
-                                                    {(isAdmin || userRole === "PURCHASE") && !r.isVoid && (
+                                                    {(isAdmin || ["PURCHASE", "WAREHOUSE", "FINANCE"].includes(userRole.toUpperCase())) && !r.isVoid && (
                                                         <button
                                                             onClick={() => handleVoid(r.id)}
                                                             className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl"

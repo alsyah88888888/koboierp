@@ -50,7 +50,7 @@ export async function updateSalesDeliveryAction(id: string, data: any) {
 
         const session = (await getServerSession(getAuthOptions())) as any;
         const role = session?.user?.role?.toUpperCase();
-        if (role !== "ADMIN" && role !== "SALES") throw new Error("Unauthorized: Only Admin or Sales can update deliveries");
+        if (!["ADMIN", "SALES", "WAREHOUSE", "PURCHASE"].includes(role)) throw new Error("Unauthorized: Only Admin, Sales, Warehouse, or Purchase can update deliveries");
 
         const result = await updateSalesDeliveryService(id, data, session.user.id);
 
@@ -81,7 +81,7 @@ export async function deleteSalesDeliveryAction(id: string) {
 
     const session = (await getServerSession(getAuthOptions())) as any;
     const role = session?.user?.role?.toUpperCase();
-    if (role !== "ADMIN" && role !== "SALES") throw new Error("Unauthorized: Only Admin or Sales can delete deliveries");
+    if (!["ADMIN", "SALES", "WAREHOUSE", "PURCHASE"].includes(role)) throw new Error("Unauthorized: Only Admin, Sales, Warehouse, or Purchase can delete deliveries");
 
     if (id.startsWith("GROUP_")) {
         const invoiceNumber = id.replace("GROUP_", "");
@@ -355,7 +355,7 @@ export async function deleteSalesReturnAction(id: string) {
 
     const session = (await getServerSession(getAuthOptions())) as any;
     const role = session?.user?.role?.toUpperCase();
-    if (role !== "ADMIN" && role !== "SALES") throw new Error("Unauthorized: Only Admin or Sales can delete returns");
+    if (!["ADMIN", "SALES", "WAREHOUSE", "FINANCE", "PURCHASE"].includes(role)) throw new Error("Unauthorized: Only Admin, Sales, Finance, Warehouse, or Purchase can delete returns");
 
     return await prisma.$transaction(async (tx: any) => {
         const ret = await tx.salesReturn.findUnique({
@@ -583,7 +583,7 @@ export async function voidSalesDeliveryAction(id: string, reason: string) {
 
         const session = (await getServerSession(getAuthOptions())) as any;
         const role = session?.user?.role?.toUpperCase();
-        if (role !== "ADMIN" && role !== "SALES") throw new Error("Unauthorized: Only Admin or Sales can void deliveries");
+        if (!["ADMIN", "SALES", "WAREHOUSE", "PURCHASE"].includes(role)) throw new Error("Unauthorized: Only Admin, Sales, Warehouse, or Purchase can void deliveries");
 
         if (id.startsWith("GROUP_")) {
             const invoiceNumber = id.replace("GROUP_", "");

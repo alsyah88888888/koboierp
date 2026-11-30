@@ -378,7 +378,7 @@ export default function DeliveryDashboard({
                                                 <button onClick={() => { setEditData(d); setShowSalesModal(true); }} className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-all" title="Edit">
                                                     <Edit2 className="h-4 w-4" />
                                                 </button>
-                                                {(isAdmin || userRole === "SALES") && !d.isVoid && (
+                                                {(isAdmin || ["SALES", "WAREHOUSE", "PURCHASE"].includes(userRole)) && !d.isVoid && (
                                                     <button onClick={() => handleVoid(d.id)} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all" title="Batalkan (Void)">
                                                         <XCircle className="h-4 w-4" />
                                                     </button>

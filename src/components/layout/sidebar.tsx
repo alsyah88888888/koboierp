@@ -136,6 +136,7 @@ export function Sidebar() {
                         const isMainAdmin = userRole.toUpperCase() === "ADMIN";
                         const hasAccess = isMainAdmin || 
                                           userPermissions.includes(item.permissionKey) ||
+                                          item.permissionKey === "DASHBOARD" ||
                                           item.permissionKey === "CMS" ||
                                           (item.permissionKey === "DELIVERY" && (
                                               userPermissions.includes("SALES") || 

@@ -577,7 +577,7 @@ export function CheckerBoard({ unverifiedReceipts }: { unverifiedReceipts: any[]
                 </div>
                 
                 <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-                    {session?.user?.role?.toUpperCase() === "ADMIN" && displayReceipts.length > 0 && (
+                    {["ADMIN", "WAREHOUSE"].includes(session?.user?.role?.toUpperCase()) && displayReceipts.length > 0 && (
                         <button
                             onClick={async () => {
                                 if (confirm(`Apakah Anda yakin ingin memverifikasi SEMUA (${displayReceipts.length}) antrian LPB ini sekaligus?\n\nSistem akan menganggap semua fisik barang SESUAI 100% dan tidak akan menambah stok ganda.`)) {

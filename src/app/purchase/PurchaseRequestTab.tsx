@@ -351,7 +351,7 @@ export function PurchaseRequestTab({
                                             )}
 
                                             {/* Edit Button */}
-                                            {(userRole === "ADMIN" || pr.requestedById === userId) && pr.status !== "EXECUTED" && (
+                                            {(["ADMIN", "PURCHASE", "FINANCE", "WAREHOUSE"].includes(userRole.toUpperCase()) || pr.requestedById === userId) && pr.status !== "EXECUTED" && (
                                                 <button
                                                     onClick={() => onEdit?.(pr)}
                                                     className="p-1.5 border border-slate-200 bg-white text-slate-500 hover:text-indigo-600 hover:border-indigo-200 hover:bg-indigo-50/50 rounded-lg transition-colors"
@@ -362,7 +362,7 @@ export function PurchaseRequestTab({
                                             )}
 
                                             {/* Delete Button */}
-                                            {(userRole === "ADMIN" || pr.requestedById === userId) && (
+                                            {(["ADMIN", "PURCHASE", "FINANCE", "WAREHOUSE"].includes(userRole.toUpperCase()) || pr.requestedById === userId) && (
                                                 <button
                                                     onClick={() => handleDelete(pr)}
                                                     className="p-1.5 border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/50 rounded-lg transition-colors"

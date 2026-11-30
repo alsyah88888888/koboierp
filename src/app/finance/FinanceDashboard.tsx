@@ -1539,14 +1539,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     {p.paymentStatus === 'PENDING' && (
                                                         <>
                                                             <button
-                                                                disabled={loading === p.id || (!p.isVerified && !isAdmin)}
+                                                                disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                                 onClick={() => handleVerifyPayment("PURCHASE", p.id, "CREDIT")}
                                                                 className="px-2.5 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
                                                             >
                                                                 {loading === p.id ? "..." : "Jadikan Hutang"}
                                                             </button>
                                                             <button
-                                                                disabled={loading === p.id || (!p.isVerified && !isAdmin)}
+                                                                disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                                 onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), 0, p.receivedFrom)}
                                                                 className="px-2.5 py-1.5 border border-blue-200 bg-blue-50/50 hover:bg-blue-50 text-blue-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
                                                             >
@@ -1564,7 +1564,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                         </button>
                                                     )}
                                                     <button
-                                                        disabled={loading === p.id || (!p.isVerified && !isAdmin)}
+                                                        disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                         onClick={() => handleVerifyPayment("PURCHASE", p.id, "PAID")}
                                                         className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black rounded-xl uppercase tracking-wider transition-all shadow-md shadow-slate-900/10 disabled:opacity-50"
                                                     >
@@ -1622,7 +1622,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         <div className="grid grid-cols-2 gap-2">
                                             {p.paymentStatus === 'PENDING' && (
                                                 <button
-                                                    disabled={loading === p.id || (!p.isVerified && !isAdmin)}
+                                                    disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                     onClick={() => handleVerifyPayment("PURCHASE", p.id, "CREDIT")}
                                                     className="erp-btn-secondary !py-2 !text-[9px] !rounded-lg"
                                                 >
@@ -1630,7 +1630,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                 </button>
                                             )}
                                             <button
-                                                disabled={loading === p.id || (!p.isVerified && !isAdmin)}
+                                                disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                 onClick={() => handleVerifyPayment("PURCHASE", p.id, "PAID")}
                                                 className="erp-btn-primary !py-2 !text-[9px] !rounded-lg col-span-1"
                                             >

@@ -26,7 +26,9 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
     pendingPurchaseRequests?: any[]
 }) {
     const { data: session } = useSession() as any;
-    const isAdmin = session?.user?.role === "ADMIN";
+    const userRole = (session?.user?.role || "").toUpperCase();
+    const userPermissions: string[] = session?.user?.permissions || [];
+    const isAdmin = ["ADMIN", "WAREHOUSE"].includes(userRole) || userPermissions.includes("WAREHOUSE");
     const [showInputModal, setShowInputModal] = useState(false);
     const [activeTab, setActiveTab] = useState<"inventory" | "pengajuan" | "checker">("inventory");
     const [searchTerm, setSearchTerm] = useState("");
@@ -1808,11 +1810,11 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                                     </td>
                                                                     {isAdmin && (
                                                                         <td className="px-6 py-2.5 text-center">
-                                                                            <div className="flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                                                <button onClick={() => setSelectedStockForAdjustment({ product: p, stock: s })} className="p-1 text-slate-400 hover:text-slate-900 hover:bg-slate-200 rounded" title="Penyesuaian Stok"><Edit2 className="h-3.5 w-3.5" /></button>
-                                                                                <button onClick={() => setSelectedStockForTransfer({ product: p, stock: s })} className="p-1 text-slate-400 hover:text-violet-600 hover:bg-violet-50 rounded" title="Mutasi"><ArrowLeftRight className="h-3.5 w-3.5" /></button>
-                                                                                <button onClick={() => { setSelectedProductIdForCard(p.id); setShowStockCard(true); }} className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Kartu Stok"><FileText className="h-3.5 w-3.5" /></button>
-                                                                                <button onClick={() => handleDeleteProduct(p.id)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus Produk"><Trash2 className="h-3.5 w-3.5" /></button>
+                                                                            <div className="flex items-center justify-center gap-1 opacity-85 group-hover:opacity-100 transition-opacity">
+                                                                                <button onClick={() => setSelectedStockForAdjustment({ product: p, stock: s })} className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded" title="Penyesuaian Stok"><Edit2 className="h-3.5 w-3.5" /></button>
+                                                                                <button onClick={() => setSelectedStockForTransfer({ product: p, stock: s })} className="p-1 text-slate-500 hover:text-violet-600 hover:bg-violet-50 rounded" title="Mutasi"><ArrowLeftRight className="h-3.5 w-3.5" /></button>
+                                                                                <button onClick={() => { setSelectedProductIdForCard(p.id); setShowStockCard(true); }} className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Kartu Stok"><FileText className="h-3.5 w-3.5" /></button>
+                                                                                <button onClick={() => handleDeleteProduct(p.id)} className="p-1 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus Produk"><Trash2 className="h-3.5 w-3.5" /></button>
                                                                             </div>
                                                                         </td>
                                                                     )}

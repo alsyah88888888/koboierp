@@ -1091,7 +1091,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                                     <th className="text-right w-36">Total Jual</th>
                                     <th className="text-right w-40">Tanggal</th>
                                     <th className="text-center w-32">Status</th>
-                                    {(isAdmin || userRole === "SALES") && <th className="text-center w-32">Aksi</th>}
+                                    <th className="text-center w-32">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1361,7 +1361,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                                                 <button onClick={() => { setEditData(o); setShowManualModal(true); }} className="p-2.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-all" title="Edit Order">
                                                     <Edit2 className="h-4 w-4" />
                                                 </button>
-                                                {(isAdmin || userRole === "SALES") && (
+                                                {(isAdmin || ["SALES", "WAREHOUSE", "PURCHASE"].includes(userRole)) && (
                                                     <button onClick={() => handleDeleteOrder(o.id)} className="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all" title="Hapus Order">
                                                         <Trash2 className="h-4 w-4" />
                                                     </button>

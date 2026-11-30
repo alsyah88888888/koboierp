@@ -28,7 +28,9 @@ type MDType = "product" | "vendor" | "customer" | "warehouse";
 
 export function MasterDataDashboard() {
     const { data: session } = useSession();
-    const isAdmin = (session?.user as any)?.role === "ADMIN";
+    const userRole = ((session?.user as any)?.role || "").toUpperCase();
+    const userPermissions: string[] = (session?.user as any)?.permissions || [];
+    const isAdmin = ["ADMIN", "PURCHASE", "WAREHOUSE"].includes(userRole) || userPermissions.includes("MASTER");
 
     const [activeTab, setActiveTab] = useState<MDType>("product");
     const [searchQuery, setSearchQuery] = useState("");

@@ -63,8 +63,7 @@ export default async function PurchasePage() {
         (prisma as any).purchaseRequest.findMany({
             where: {
                 category: 'PEMBELIAN',
-                vendorName: { not: null },
-                ...(isAdmin ? {} : { requestedById: session?.user?.id })
+                vendorName: { not: null }
             },
             include: { requestedBy: true, items: { include: { product: true } }, approvedBy: true, verifiedBy: true },
             orderBy: { createdAt: 'desc' }

@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
         }
 
         const userRole = (session.user as any)?.role?.toUpperCase() ?? "";
-        const allowedRoles = ["ADMIN", "PURCHASE", "FINANCE"];
+        const allowedRoles = ["ADMIN", "PURCHASE", "FINANCE", "WAREHOUSE", "SALES"];
 
         if (!allowedRoles.includes(userRole)) {
             return NextResponse.json(

@@ -10,7 +10,8 @@ export async function createProductService(data: any, userId: string, role: stri
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
 
-    if (!["ADMIN", "PURCHASE", "SALES"].includes(role)) throw new Error("Hanya Admin/Purchase/Sales yang bisa menambah produk.");
+    const normalizedRole = (role || "").toUpperCase();
+    if (!["ADMIN", "PURCHASE", "SALES", "WAREHOUSE"].includes(normalizedRole)) throw new Error("Hanya Admin/Purchase/Sales/Warehouse yang bisa menambah produk.");
 
     try {
         await prisma.product.create({
@@ -39,7 +40,8 @@ export async function updateProductService(id: string, data: any, role: string) 
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
 
-    if (!["ADMIN", "PURCHASE", "SALES"].includes(role)) throw new Error("Hanya Admin/Purchase/Sales yang bisa mengubah produk.");
+    const normalizedRole = (role || "").toUpperCase();
+    if (!["ADMIN", "PURCHASE", "SALES", "WAREHOUSE"].includes(normalizedRole)) throw new Error("Hanya Admin/Purchase/Sales/Warehouse yang bisa mengubah produk.");
 
     try {
         await prisma.product.update({

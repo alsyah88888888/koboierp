@@ -295,7 +295,8 @@ export async function deletePurchaseReturnAction(id: string) {
     const { deletePurchaseReturnService } = require("@/lib/services/purchase-service");
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (session?.user?.role !== "ADMIN" && session?.user?.role !== "PURCHASE") throw new Error("Unauthorized: Only Admin or Purchase can delete returns");
+    const role = session?.user?.role?.toUpperCase();
+    if (!["ADMIN", "PURCHASE", "WAREHOUSE", "FINANCE"].includes(role)) throw new Error("Unauthorized: Only Admin, Purchase, Warehouse, or Finance can delete returns");
 
     return await deletePurchaseReturnService(id);
 }

@@ -50,14 +50,7 @@ export default async function SalesPage() {
             orderBy: { name: 'asc' }
         }).catch(() => []),
         prisma.salesReturn.findMany({
-            where: isAdmin ? {} : {
-                OR: [
-                    { delivery: { salesPerson: "BC" } },
-                    { delivery: { salesPerson: "OWEN" } },
-                    { createdById: session?.user?.id }
-                ],
-                NOT: { delivery: { salesPerson: "PF" } }
-            },
+            where: {},
             include: {
                 delivery: { include: { items: { include: { product: true } } } },
                 items: { include: { product: true } }
@@ -66,14 +59,7 @@ export default async function SalesPage() {
             
         }).catch(() => []),
         (prisma as any).salesOrder.findMany({
-            where: isAdmin ? {} : {
-                OR: [
-                    { salesPerson: "BC" },
-                    { salesPerson: "OWEN" },
-                    { createdById: session?.user?.id }
-                ],
-                NOT: { salesPerson: "PF" }
-            },
+            where: {},
             include: { items: { include: { product: true } }, deliveries: true },
             orderBy: { date: 'desc' },
             

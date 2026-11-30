@@ -14,9 +14,11 @@ export default async function ReportsPage() {
 
     const userRole = session?.user?.role || "USER";
     const userEmail = session?.user?.email || "";
+    const userPermissions: string[] = session?.user?.permissions || [];
     
-    // Only ADMIN, FINANCE, or specific users can access reports
-    const isAllowedRole = ["ADMIN", "FINANCE"].includes(userRole);
+    // Only ADMIN, FINANCE, users with REPORTS permission, or specific users can access reports
+    const isAllowedRole = ["ADMIN", "FINANCE", "WAREHOUSE"].includes(userRole.toUpperCase());
+    const hasReportsPerm = userPermissions.includes("REPORTS");
     const allowedEmails = [
         "fatiatunisia@kolaborasi.id", // Fatia
         "andi@kolaborasi.id", // Andi
@@ -26,7 +28,7 @@ export default async function ReportsPage() {
     ];
     const isAllowedEmail = allowedEmails.includes(userEmail);
 
-    if (!isAllowedRole && !isAllowedEmail) {
+    if (!isAllowedRole && !hasReportsPerm && !isAllowedEmail) {
         redirect("/");
     }
 

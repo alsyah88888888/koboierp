@@ -71,8 +71,8 @@ export function TrackingDashboard({ initialProducts, userEmail, userRole }: Trac
     const [expandedLots, setExpandedLots] = useState<Set<string>>(new Set());
 
     // Permission Logic
-    const canExport     = userRole === "ADMIN" || userEmail === "ferza@kolaborasi.id";
-    const canBatchReport = ["ADMIN", "PURCHASE", "FINANCE"].includes(userRole?.toUpperCase());
+    const canExport      = ["ADMIN", "PURCHASE", "FINANCE", "WAREHOUSE", "SALES"].includes(userRole?.toUpperCase()) || userEmail === "ferza@kolaborasi.id";
+    const canBatchReport = ["ADMIN", "PURCHASE", "FINANCE", "WAREHOUSE", "SALES"].includes(userRole?.toUpperCase());
 
     // Data Processing: Aggregate stock levels
     const processedProducts = useMemo(() => {
@@ -740,7 +740,7 @@ export function TrackingDashboard({ initialProducts, userEmail, userRole }: Trac
                                                             <span className="text-[11px] font-bold truncate uppercase">{record.partner}</span>
                                                         </div>
                                                     </div>
-                                                    {userRole === "ADMIN" && record.parentId && (
+                                                    {["ADMIN", "PURCHASE", "FINANCE", "WAREHOUSE", "SALES"].includes(userRole?.toUpperCase()) && record.parentId && (
                                                         <a 
                                                             href={getDocUrl(record)}
                                                             target="_blank"

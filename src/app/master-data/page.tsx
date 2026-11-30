@@ -16,7 +16,10 @@ export default async function MasterDataPage() {
         redirect("/login");
     }
 
-    if (!["ADMIN", "PURCHASE"].includes(session.user.role?.toUpperCase())) {
+    const userRole = session.user.role?.toUpperCase() || "";
+    const userPermissions: string[] = session.user.permissions || [];
+
+    if (!["ADMIN", "PURCHASE", "WAREHOUSE"].includes(userRole) && !userPermissions.includes("MASTER")) {
         redirect("/");
     }
 
