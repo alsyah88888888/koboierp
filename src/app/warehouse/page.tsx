@@ -125,7 +125,6 @@ export default async function WarehousePage() {
         }))
     }));
 
-    const verifiedGRs = await prisma.goodsReceipt.findMany({
     const verifiedGRs = await (prisma as any).goodsReceipt.findMany({
         where: { isVerified: true },
         select: { receiptNumber: true, purchaseRequestId: true }
