@@ -31,10 +31,10 @@ export function getJakartaMonthRange(month: number, year: number): { start: Date
 }
 
 export function formatCurrency(amount: number) {
-    // Tampilkan desimal sesuai dengan aslinya (dinamis)
+    // Tampilkan desimal sesuai dengan aslinya (maksimal 2 desimal sen)
     const formatted = new Intl.NumberFormat("id-ID", {
         minimumFractionDigits: 0,
-        maximumFractionDigits: 10,
+        maximumFractionDigits: 2,
     }).format(Math.abs(amount));
     const sign = amount < 0 ? "-" : "";
     return `${sign}Rp ${formatted}`;

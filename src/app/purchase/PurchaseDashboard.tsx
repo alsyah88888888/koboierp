@@ -181,14 +181,12 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
             0
         );
 
-        // 2. Pengajuan Barang (PO) Active (Category PEMBELIAN, belum masuk stok fisik)
-        const verifiedReceiptNumbers = new Set(
-            (initialReceipts || []).filter((r: any) => r.isVerified && !r.isVoid).map((r: any) => r.receiptNumber)
-        );
+        // 2. Pengajuan Barang (PO) Active (Category PEMBELIAN, yang belum ACC jadi PO/LPB dan belum ditolak/dieksekusi)
         const activeRequests = (initialRequests || []).filter((pr: any) => {
             if (pr.category !== "PEMBELIAN" || (!pr.vendorName && !pr.number?.includes("KB-PR-LPB"))) return false;
             if (pr.status === "REJECTED" || pr.status === "EXECUTED") return false;
-            if (pr.receiptNumber && verifiedReceiptNumbers.has(pr.receiptNumber)) return false;
+            // Jika sudah ada nomor terima LPB, goodsReceiptId, atau status VERIFIED_BY_FINANCE (sudah ACC Jadi PO), otomatis pindah ke Pembelian (LPB)
+            if (pr.receiptNumber || pr.goodsReceiptId || pr.status === "VERIFIED_BY_FINANCE") return false;
             return true;
         });
 

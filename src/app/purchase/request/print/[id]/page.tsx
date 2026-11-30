@@ -144,7 +144,7 @@ export default async function PurchaseRequestPrintPage({ params }: { params: Pro
                                     {formatCurrency(price)}
                                 </td>
                                 <td className="border-2 border-slate-900 p-2.5 text-right font-mono font-black">
-                                    {formatCurrency(lineTotal)}
+                                    {formatCurrency(Math.round(lineTotal))}
                                 </td>
                             </tr>
                         );

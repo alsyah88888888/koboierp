@@ -112,7 +112,9 @@ export function PurchaseRequestTab({
         }
     };
 
-    const displayRequests = Array.isArray(requests) ? requests.filter((r: any) => {
+    const [subFilter, setSubFilter] = useState<"ACTIVE" | "CONVERTED" | "ALL">("ACTIVE");
+
+    const baseRequests = Array.isArray(requests) ? requests.filter((r: any) => {
         if (filterCategory === "PEMBELIAN") {
             return r.category === "PEMBELIAN" || Boolean(r.vendorName) || String(r.number || "").includes("KB-PR-LPB");
         }
@@ -122,21 +124,82 @@ export function PurchaseRequestTab({
         return true;
     }) : [];
 
+    const isConverted = (r: any) => Boolean(r.goodsReceiptId || r.receiptNumber || r.status === "VERIFIED_BY_FINANCE" || r.status === "EXECUTED");
+
+    const pendingRequests = baseRequests.filter((r: any) => !isConverted(r) && r.status !== "REJECTED");
+    const convertedRequests = baseRequests.filter((r: any) => isConverted(r));
+    const allRequests = baseRequests;
+
+    const displayRequests = subFilter === "ACTIVE" ? pendingRequests : subFilter === "CONVERTED" ? convertedRequests : allRequests;
+
     return (
-        <div className="table-responsive w-full overflow-x-auto">
-            <table className="w-auto min-w-full mx-auto text-sm text-left">
-                <thead className="bg-slate-50 text-slate-500 border-b-2 border-slate-50 text-[10px] uppercase font-black tracking-widest sticky top-0 z-10">
-                    <tr>
-                        <th className="px-6 py-4 w-10"></th>
-                        <th className="px-6 py-4">No. Pengajuan / Tgl</th>
-                        <th className="px-6 py-4">Supplier & Pemohon</th>
-                        <th className="px-6 py-4">Ringkasan Barang</th>
-                        <th className="px-6 py-4">Status & No. PO/LPB</th>
-                        <th className="px-6 py-4 text-right">Est. Total</th>
-                        <th className="px-6 py-4 text-center">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y">
+        <div className="w-full">
+            {/* Sub-filter bar: Pemisahan Otomatis Pengajuan Aktif vs Sudah Jadi LPB */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5 bg-slate-50/80 border-b border-slate-200/80">
+                <div className="flex items-center gap-1.5 p-1 bg-white rounded-xl border border-slate-200 shadow-xs">
+                    <button
+                        type="button"
+                        onClick={() => setSubFilter("ACTIVE")}
+                        className={cn(
+                            "px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5",
+                            subFilter === "ACTIVE" ? "bg-amber-500 text-white shadow-xs" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                        )}
+                    >
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>Menunggu Proses</span>
+                        <span className={cn("px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold", subFilter === "ACTIVE" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700")}>
+                            {pendingRequests.length}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setSubFilter("CONVERTED")}
+                        className={cn(
+                            "px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5",
+                            subFilter === "CONVERTED" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                        )}
+                    >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Sudah Jadi PO / LPB</span>
+                        <span className={cn("px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold", subFilter === "CONVERTED" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700")}>
+                            {convertedRequests.length}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setSubFilter("ALL")}
+                        className={cn(
+                            "px-3.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5",
+                            subFilter === "ALL" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                        )}
+                    >
+                        <span>Semua</span>
+                        <span className={cn("px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold", subFilter === "ALL" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700")}>
+                            {allRequests.length}
+                        </span>
+                    </button>
+                </div>
+                <div className="text-[11px] font-bold text-slate-400 hidden md:block">
+                    {subFilter === "ACTIVE" && "Menampilkan pengajuan aktif yang menunggu persetujuan Admin/Finance."}
+                    {subFilter === "CONVERTED" && "Pengajuan yang telah di-ACC & otomatis pindah menjadi Dokumen Penerimaan Barang (LPB)."}
+                    {subFilter === "ALL" && "Menampilkan seluruh riwayat pengajuan dokumen."}
+                </div>
+            </div>
+
+            <div className="table-responsive w-full overflow-x-auto">
+                <table className="w-auto min-w-full mx-auto text-sm text-left">
+                    <thead className="bg-slate-50 text-slate-500 border-b-2 border-slate-50 text-[10px] uppercase font-black tracking-widest sticky top-0 z-10">
+                        <tr>
+                            <th className="px-6 py-4 w-10"></th>
+                            <th className="px-6 py-4">No. Pengajuan / Tgl</th>
+                            <th className="px-6 py-4">Supplier & Pemohon</th>
+                            <th className="px-6 py-4">Ringkasan Barang</th>
+                            <th className="px-6 py-4">Status & No. PO/LPB</th>
+                            <th className="px-6 py-4 text-right">Est. Total</th>
+                            <th className="px-6 py-4 text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
                     {displayRequests.length === 0 ? (
                         <tr>
                             <td colSpan={7} className="px-6 py-12 text-center text-slate-400 font-bold text-xs italic">
@@ -197,11 +260,17 @@ export function PurchaseRequestTab({
 
                                         <td className="px-4 py-4 whitespace-nowrap">
                                             <div className="flex flex-col gap-1">
-                                                {getStatusBadge(pr.status)}
-                                                {pr.receiptNumber && (
-                                                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[9px] font-mono font-bold block w-fit">
-                                                        PO/LPB: {pr.receiptNumber}
-                                                    </span>
+                                                {pr.goodsReceiptId || pr.receiptNumber ? (
+                                                    <div className="flex flex-col gap-0.5">
+                                                        <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded text-[10px] font-mono font-black flex items-center gap-1 w-fit">
+                                                            <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Sudah Jadi LPB
+                                                        </span>
+                                                        <span className="text-[9px] font-mono text-slate-500 font-bold">
+                                                            No: {pr.receiptNumber}
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    getStatusBadge(pr.status)
                                                 )}
                                             </div>
                                         </td>
@@ -267,6 +336,19 @@ export function PurchaseRequestTab({
                                             >
                                                 <Printer className="h-4 w-4" />
                                             </a>
+
+                                            {/* Link to LPB if converted */}
+                                            {(pr.goodsReceiptId || pr.receiptNumber) && (
+                                                <a
+                                                    href={pr.goodsReceiptId ? `/purchase/print/${pr.goodsReceiptId}` : `/purchase`}
+                                                    target="_blank"
+                                                    className="px-2.5 py-1.5 border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors flex items-center gap-1 shadow-xs"
+                                                    title="Buka Dokumen Penerimaan Barang (LPB)"
+                                                >
+                                                    <Eye className="h-3.5 w-3.5" />
+                                                    <span>Buka LPB</span>
+                                                </a>
+                                            )}
 
                                             {/* Edit Button */}
                                             {(userRole === "ADMIN" || pr.requestedById === userId) && pr.status !== "EXECUTED" && (
@@ -401,6 +483,7 @@ export function PurchaseRequestTab({
                     }))}
                 </tbody>
             </table>
+        </div>
         </div>
     );
 }

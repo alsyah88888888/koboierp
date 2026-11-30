@@ -92,14 +92,26 @@ export function PurchaseRequestModal({
     const addItem = () => setItems([...items, { productId: "", itemName: "", quantity: 1, estimatedPrice: 0, discount: 0, uom: "KARTON" }]);
     const removeItem = (index: number) => setItems(items.filter((_, i) => i !== index));
 
+    const parseNumber = (val: string | number): number | "" => {
+        if (typeof val === 'number') return isNaN(val) ? "" : val;
+        if (!val) return "";
+        let s = String(val).trim();
+        if (s.includes(",")) {
+            s = s.replace(/\./g, "").replace(",", ".");
+        } else if ((s.match(/\./g) || []).length > 1) {
+            s = s.replace(/\./g, "");
+        }
+        const n = parseFloat(s);
+        return isNaN(n) ? "" : n;
+    };
+
     const updateItem = (index: number, field: string, value: any) => {
         const newItems = [...items];
         if (field === 'quantity') {
             const raw = String(value).replace(/\D/g, "");
             (newItems[index] as any)[field] = raw ? parseInt(raw, 10) : "";
         } else if (field === 'estimatedPrice') {
-            const raw = String(value).replace(/\D/g, "");
-            (newItems[index] as any)[field] = raw ? parseInt(raw, 10) : "";
+            (newItems[index] as any)[field] = parseNumber(value);
         } else {
             (newItems[index] as any)[field] = value;
         }
@@ -567,7 +579,11 @@ export function PurchaseRequestModal({
                                             <td className="px-4 py-2">
                                                 <input
                                                     type="text"
-                                                    value={item.estimatedPrice ? item.estimatedPrice.toLocaleString('id-ID') : ""}
+                                                    value={item.estimatedPrice !== "" && item.estimatedPrice !== undefined ? (
+                                                        typeof item.estimatedPrice === "number"
+                                                            ? (item.estimatedPrice % 1 === 0 ? item.estimatedPrice.toLocaleString('id-ID') : item.estimatedPrice.toLocaleString('id-ID', { maximumFractionDigits: 4 }))
+                                                            : item.estimatedPrice
+                                                    ) : ""}
                                                     onChange={e => updateItem(index, 'estimatedPrice', e.target.value)}
                                                     className="w-full p-2 bg-transparent border-none text-right focus:ring-0 font-mono"
                                                 />
@@ -618,7 +634,11 @@ export function PurchaseRequestModal({
                                             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Est. Harga</label>
                                             <input
                                                 type="text"
-                                                value={item.estimatedPrice ? item.estimatedPrice.toLocaleString('id-ID') : ""}
+                                                value={item.estimatedPrice !== "" && item.estimatedPrice !== undefined ? (
+                                                    typeof item.estimatedPrice === "number"
+                                                        ? (item.estimatedPrice % 1 === 0 ? item.estimatedPrice.toLocaleString('id-ID') : item.estimatedPrice.toLocaleString('id-ID', { maximumFractionDigits: 4 }))
+                                                        : item.estimatedPrice
+                                                ) : ""}
                                                 onChange={e => updateItem(index, 'estimatedPrice', e.target.value)}
                                                 className="w-full p-3 bg-white border border-slate-200 rounded-lg text-sm font-black outline-none focus:border-primary"
                                             />
