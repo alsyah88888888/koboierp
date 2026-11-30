@@ -382,18 +382,15 @@ export async function updateGoodsReceiptService(id: string, data: any, userId: s
                 },
                 update: { quantity: { decrement: item.quantity } }
             });
-
-            await tx.stockMovement.create({
-                data: {
-                    productId: item.productId,
-                    warehouseId: oldReceipt.warehouseId,
-                    vendorName: vendorName,
-                    quantity: -item.quantity,
-                    type: "PURCHASE_UPDATE_REVERT",
-                    reference: oldReceipt.receiptNumber
-                }
-            });
         }
+
+        // Clean up previous StockMovements for this receipt so updating does not leave ghost movements
+        await tx.stockMovement.deleteMany({
+            where: {
+                reference: { in: [oldReceipt.receiptNumber] },
+                type: { in: ['PURCHASE', 'PURCHASE_UPDATE', 'PURCHASE_UPDATE_REVERT', 'GOODS_RECEIPT'] }
+            }
+        });
 
         // Old lots will be cascade deleted by goodsReceiptItem.deleteMany
         // ────────────────────────────────────────────────────────────────
@@ -535,8 +532,9 @@ export async function updateGoodsReceiptService(id: string, data: any, userId: s
                         warehouseId: data.warehouseId,
                         vendorName: vendorName,
                         quantity: item.quantity,
-                        type: "PURCHASE_UPDATE",
-                        reference: currentReceiptNumber
+                        type: "PURCHASE",
+                        reference: currentReceiptNumber,
+                        createdAt: txDate
                     }
                 });
             }

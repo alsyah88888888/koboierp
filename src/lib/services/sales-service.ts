@@ -476,6 +476,14 @@ export async function updateSalesDeliveryService(id: string, data: any, userId: 
         }
 
         await tx.salesDeliveryItem.deleteMany({ where: { deliveryId: id } });
+
+        // Clean up previous StockMovements for this delivery so updating items does not create duplicate phantom deductions
+        await tx.stockMovement.deleteMany({
+            where: {
+                reference: oldDelivery.deliveryNumber,
+                type: { in: ['SALE', 'SALE_UPDATE'] }
+            }
+        });
         } else {
             for (let index = 0; index < data.items.length; index++) {
                 const newItem = data.items[index];
@@ -618,8 +626,9 @@ export async function updateSalesDeliveryService(id: string, data: any, userId: 
                     warehouseId: data.warehouseId,
                     vendorName: vendorName,
                     quantity: -item.quantity,
-                    type: "SALE_UPDATE",
-                    reference: deliveryNumber
+                    type: "SALE",
+                    reference: deliveryNumber,
+                    createdAt: txDate
                 }
             });
         }

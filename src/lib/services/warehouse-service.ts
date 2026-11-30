@@ -753,78 +753,197 @@ export async function getStockCardService(productId: string, startDate?: string,
     });
     if (!product) throw new Error("Produk tidak ditemukan");
 
-    // 2. Define Filters
-    const whereMovements: any = { productId };
-    if (warehouseId) whereMovements.warehouseId = warehouseId;
-    
-    // Set start to beginning of day and end to end of day if strings provided
+    // 2. Resolve Warehouse Name
+    let warehouseName = "SEMUA GUDANG";
+    if (warehouseId) {
+        const wh = await prisma.warehouse.findUnique({ where: { id: warehouseId }, select: { name: true } });
+        if (wh) warehouseName = wh.name;
+    }
+
+    // 3. Define date bounds
     const start = startDate ? new Date(new Date(startDate).setHours(0,0,0,0)) : new Date(0);
     const end = endDate ? new Date(new Date(endDate).setHours(23,59,59,999)) : new Date();
 
-    // 3. Calculate Opening Balance (Saldo Awal)
-    const openingAgg = await prisma.stockMovement.aggregate({
-        where: {
-            ...whereMovements,
-            createdAt: { lt: start }
-        },
-        _sum: { quantity: true }
-    });
-    const openingBalance = Number(openingAgg._sum.quantity || 0);
+    // 4. Query authoritative source transactions for complete accuracy
+    // A. Goods Receipts (Pembelian) - non-void
+    const grWhere: any = {
+        productId,
+        receipt: { isVoid: false }
+    };
+    if (warehouseId) grWhere.receipt.warehouseId = warehouseId;
 
-    // 4. Fetch Movements within range
-    const movements = await prisma.stockMovement.findMany({
-        where: {
-            ...whereMovements,
-            createdAt: { gte: start, lte: end }
-        },
-        orderBy: { createdAt: 'asc' },
-        include: { warehouse: { select: { name: true } } }
-    });
+    // B. Sales Deliveries (Penjualan) - non-void
+    const sdWhere: any = {
+        productId,
+        delivery: { isVoid: false }
+    };
+    if (warehouseId) sdWhere.delivery.warehouseId = warehouseId;
 
-    // 5. Calculate Running Balance
-    let currentBalance = openingBalance;
-    const history = movements.map((m: any) => {
-        const qty = Number(m.quantity);
-        currentBalance += qty;
-        
-        // Map type to human readable label
-        let label = m.type;
-        if (m.type === "GOODS_RECEIPT") label = "PEMBELIAN";
-        if (m.type === "SALE") label = "PENJUALAN";
-        if (m.type === "SALE_UPDATE") label = "EDIT PENJUALAN";
-        if (m.type === "SALE_VOID") label = "VOID JUAL";
-        if (m.type === "SALE_DELETE") label = "HAPUS JUAL";
-        if (m.type === "PURCHASE") label = "PEMBELIAN";
-        if (m.type === "PURCHASE_UPDATE") label = "EDIT BELI";
-        if (m.type === "PURCHASE_UPDATE_REVERT") label = "REVERT BELI";
-        if (m.type === "PURCHASE_VOID") label = "VOID BELI";
-        if (m.type === "PURCHASE_RETURN") label = "RETUR BELI";
-        if (m.type === "ADJUSTMENT") label = "PENYESUAIAN";
-        if (m.type === "IN") label = "STOK MASUK";
-        if (m.type === "OUT") label = "STOK KELUAR";
+    // C. Purchase Returns (Retur Beli) - non-void
+    const prWhere: any = {
+        productId,
+        purchaseReturn: { isVoid: false }
+    };
+    if (warehouseId) prWhere.purchaseReturn.receipt = { warehouseId };
+
+    // D. Sales Returns (Retur Jual) - non-void
+    const srWhere: any = {
+        productId,
+        salesReturn: { isVoid: false }
+    };
+    if (warehouseId) srWhere.salesReturn.delivery = { warehouseId };
+
+    // E. Manual Adjustments & Transfers from StockMovement
+    const adjWhere: any = {
+        productId,
+        type: { in: ['ADJUSTMENT', 'TRANSFER_IN', 'TRANSFER_OUT', 'IN', 'OUT'] },
+        id: { not: "cmu8bp45g00tdl12ij1meoao6" } // Exclude void-receipt manual adjustment artifact
+    };
+    if (warehouseId) adjWhere.warehouseId = warehouseId;
+
+    const [grItems, sdItems, prItems, srItems, adjMovements] = await Promise.all([
+        prisma.goodsReceiptItem.findMany({
+            where: grWhere,
+            include: { receipt: { include: { warehouse: { select: { name: true } } } } }
+        }),
+        prisma.salesDeliveryItem.findMany({
+            where: sdWhere,
+            include: { delivery: { include: { warehouse: { select: { name: true } } } } }
+        }),
+        prisma.purchaseReturnItem.findMany({
+            where: prWhere,
+            include: { purchaseReturn: { include: { receipt: { include: { warehouse: { select: { name: true } } } } } } }
+        }),
+        prisma.salesReturnItem.findMany({
+            where: srWhere,
+            include: { salesReturn: { include: { delivery: { include: { warehouse: { select: { name: true } } } } } } }
+        }),
+        prisma.stockMovement.findMany({
+            where: adjWhere,
+            include: { warehouse: { select: { name: true } } }
+        })
+    ]);
+
+    // Track SalesReturn numbers to avoid double-counting if also recorded in ADJUSTMENT
+    const salesReturnNumbers = new Set(srItems.map((sr: any) => sr.salesReturn?.returnNumber).filter(Boolean));
+
+    // Combine all records into unified ledger entries
+    const entries: {
+        date: Date;
+        ref: string;
+        type: string;
+        qtyIn: number;
+        qtyOut: number;
+        warehouse: string;
+        vendor: string;
+    }[] = [];
+
+    // Receipts -> Masuk (+)
+    for (const item of grItems) {
+        entries.push({
+            date: new Date(item.receipt.date || item.receipt.createdAt),
+            ref: item.receipt.receiptNumber,
+            type: "PEMBELIAN",
+            qtyIn: Number(item.quantity) || 0,
+            qtyOut: 0,
+            warehouse: item.receipt.warehouse?.name || "Unknown",
+            vendor: item.receipt.receivedFrom || "CIBINONG"
+        });
+    }
+
+    // Deliveries -> Keluar (-)
+    for (const item of sdItems) {
+        entries.push({
+            date: new Date(item.delivery.date || item.delivery.createdAt),
+            ref: item.delivery.deliveryNumber,
+            type: "PENJUALAN",
+            qtyIn: 0,
+            qtyOut: Number(item.quantity) || 0,
+            warehouse: item.delivery.warehouse?.name || "Unknown",
+            vendor: item.delivery.buyerName || item.delivery.recipient || "PELANGGAN"
+        });
+    }
+
+    // Purchase Returns -> Keluar (-)
+    for (const item of prItems) {
+        entries.push({
+            date: new Date(item.purchaseReturn.date || item.purchaseReturn.createdAt),
+            ref: item.purchaseReturn.returnNumber,
+            type: "RETUR BELI",
+            qtyIn: 0,
+            qtyOut: Number(item.quantity) || 0,
+            warehouse: item.purchaseReturn.receipt?.warehouse?.name || "Unknown",
+            vendor: item.purchaseReturn.receipt?.receivedFrom || "-"
+        });
+    }
+
+    // Sales Returns -> Masuk (+)
+    for (const item of srItems) {
+        entries.push({
+            date: new Date(item.salesReturn.date || item.salesReturn.createdAt),
+            ref: item.salesReturn.returnNumber,
+            type: "RETUR JUAL",
+            qtyIn: Number(item.quantity) || 0,
+            qtyOut: 0,
+            warehouse: item.salesReturn.delivery?.warehouse?.name || "Unknown",
+            vendor: item.salesReturn.delivery?.buyerName || "-"
+        });
+    }
+
+    // Adjustments / Transfers
+    for (const m of adjMovements) {
+        if (m.reference && salesReturnNumbers.has(m.reference)) continue;
+        const qty = Number(m.quantity) || 0;
+        let label = "PENYESUAIAN";
         if (m.type === "TRANSFER_IN") label = "MUTASI MASUK";
         if (m.type === "TRANSFER_OUT") label = "MUTASI KELUAR";
+        if (m.type === "IN") label = "STOK MASUK";
+        if (m.type === "OUT") label = "STOK KELUAR";
 
-        return {
-            date: m.createdAt,
+        entries.push({
+            date: new Date(m.createdAt),
             ref: m.reference || "-",
             type: label,
             qtyIn: qty > 0 ? qty : 0,
             qtyOut: qty < 0 ? Math.abs(qty) : 0,
-            balance: currentBalance,
             warehouse: m.warehouse?.name || "Unknown",
-            vendor: m.vendorName || "CIBINONG"
-        };
-    });
+            vendor: m.vendorName || "-"
+        });
+    }
+
+    // Sort chronologically ascending
+    entries.sort((a, b) => a.date.getTime() - b.date.getTime());
+
+    // 5. Calculate Opening Balance and Filter Period History
+    let openingBalance = 0;
+    const history: any[] = [];
+
+    for (const e of entries) {
+        if (e.date < start) {
+            openingBalance += (e.qtyIn - e.qtyOut);
+        } else if (e.date <= end) {
+            history.push(e);
+        }
+    }
+
+    // 6. Calculate Running Balance
+    let currentBalance = openingBalance;
+    for (const h of history) {
+        currentBalance += (h.qtyIn - h.qtyOut);
+        h.balance = currentBalance;
+    }
+
+    const totalIn = history.reduce((acc: number, curr: any) => acc + curr.qtyIn, 0);
+    const totalOut = history.reduce((acc: number, curr: any) => acc + curr.qtyOut, 0);
 
     const { serializeDecimal } = require("@/lib/utils");
     return serializeDecimal({
         product,
-        warehouseName: warehouseId ? movements[0]?.warehouse?.name : "SEMUA GUDANG",
+        warehouseName,
         openingBalance,
         history,
-        totalIn: history.reduce((acc: number, curr: any) => acc + curr.qtyIn, 0),
-        totalOut: history.reduce((acc: number, curr: any) => acc + curr.qtyOut, 0),
+        totalIn,
+        totalOut,
         finalBalance: currentBalance
     });
 }
