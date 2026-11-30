@@ -807,10 +807,26 @@ export async function updatePurchaseRequestStatusService(id: string, status: str
                 const taxAmount = Math.round(exactTaxAmount);
                 const grandTotal = Math.round(exactDpp + exactTaxAmount);
 
+                // Generate sequential PO Tracking Number (PO-YYYYMMDD-XXX)
+                const poDateStr = `${year}${month}${day}`;
+                const poPrefix = `PO-${poDateStr}-`;
+                const latestPo = await tx.goodsReceipt.findFirst({
+                    where: { formNumber: { startsWith: poPrefix } },
+                    orderBy: { formNumber: "desc" }
+                });
+
+                let nextPoNum = 1;
+                if (latestPo && latestPo.formNumber) {
+                    const parts = latestPo.formNumber.split("-");
+                    const lastSeq = parseInt(parts[parts.length - 1]);
+                    if (!isNaN(lastSeq)) nextPoNum = lastSeq + 1;
+                }
+                const poTrackingNumber = `${poPrefix}${String(nextPoNum).padStart(3, "0")}`;
+
                 const gr = await tx.goodsReceipt.create({
                     data: {
                         receiptNumber,
-                        formNumber: pr.number,
+                        formNumber: poTrackingNumber,
                         receivedFrom: pr.vendorName || "CIBINONG",
                         warehouseId: targetWarehouseId,
                         salesPerson: pr.salesPerson || "UMUM",
