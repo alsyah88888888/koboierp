@@ -117,15 +117,23 @@ export function PurchaseRequestDashboard({ purchaseRequests, coa = [] }: {
     };
 
     const handlePreview = () => {
-        const data = filteredRequests.map(r => ({
-            'No. Pengajuan': r.number,
-            'Tanggal': format(new Date(r.date || r.createdAt), "dd/MM/yyyy HH:mm"),
-            'Pemohon': r.requestedBy?.name,
-            'Ringkasan Barang': r.items.map((i: any) => `${i.itemName} (${i.quantity})`).join(", "),
-            'Tipe': r.category || "PEMBELIAN",
-            'Status': getStatusLabel(r.status),
-            'Total Estimasi': r.items.reduce((acc: number, i: any) => acc + (i.quantity * Number(i.estimatedPrice)), 0)
-        }));
+        const data = filteredRequests.map(r => {
+            const taxRate = Number(r.taxRate || 0);
+            const lineGross = (r.items || []).reduce((acc: number, i: any) => acc + (Number(i.quantity) * Number(i.estimatedPrice)), 0);
+            const dpp = Math.max(0, lineGross - Number(r.totalDiscount || 0));
+            const totalIncPpn = Math.round(dpp * (1 + (taxRate / 100)));
+
+            return {
+                'No. Pengajuan': r.number,
+                'Tanggal': format(new Date(r.date || r.createdAt), "dd/MM/yyyy HH:mm"),
+                'Supplier': r.vendorName || "-",
+                'Pemohon': r.requestedBy?.name || "-",
+                'Ringkasan Barang': r.items.map((i: any) => `${i.itemName} (${i.quantity})`).join(", "),
+                'Tipe': r.category || "PEMBELIAN",
+                'Status': getStatusLabel(r.status),
+                'Total Estimasi (Inc. PPN)': formatCurrency(totalIncPpn)
+            };
+        });
         setPreviewData(data);
         setPreviewTitle("Riwayat Pengajuan (PR)");
         setShowPreview(true);
