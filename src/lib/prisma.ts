@@ -12,6 +12,9 @@ function buildDatabaseUrl(rawUrl?: string): string | undefined {
     if (!url.includes("pgbouncer=true")) {
         url += (url.includes("?") ? "&" : "?") + "pgbouncer=true";
     }
+    if (!url.includes("connection_limit=")) {
+        url += "&connection_limit=20";
+    }
     return url;
 }
 

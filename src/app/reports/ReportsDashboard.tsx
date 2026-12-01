@@ -2087,7 +2087,7 @@ function DailyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, s
                 <KPICard icon={<ShoppingBag className="h-5 w-5 text-blue-500" />} label="Penjualan" value={formatCurrency(s.totalSales || 0)} sub={`${s.salesCount || 0} Invoice • ${s.totalSalesQty || 0} Unit`} color="blue" isClient={isClient} />
                 <KPICard icon={<ShoppingCart className="h-5 w-5 text-emerald-500" />} label="Pembelian" value={formatCurrency(s.totalPurchases || 0)} sub={`${s.purchaseCount || 0} LPB • ${s.totalPurchaseQty || 0} Unit`} color="emerald" isClient={isClient} />
                 <KPICard icon={<Wallet className="h-5 w-5 text-amber-500" />} label="Biaya Operasional" value={formatCurrency(s.totalExpense || 0)} sub={data.companyExpenses ? `Global: ${formatCurrency(data.companyExpenses)}` : `${s.opsCount || 0} Transaksi`} color="amber" isClient={isClient} />
-                <KPICard icon={<TrendingUp className="h-5 w-5 text-purple-500" />} label="Laba Bersih (Margin)" value={formatCurrency(s.netProfit || 0)} sub={`M. Bersih: ${s.netMarginPct?.toFixed(1) || 0}% • M. Kotor: ${s.grossMarginPct?.toFixed(1) || 0}% (${formatCurrency(s.grossProfit || 0)})`} color="purple" trend={s.netProfit >= 0 ? 'up' : 'down'} isClient={isClient} />
+                <KPICard icon={<Package className="h-5 w-5 text-purple-500" />} label="Volume & Aktivitas" value={`${((s.totalSalesQty || 0) + (s.totalPurchaseQty || 0)).toLocaleString('id-ID')} Unit`} sub={`Masuk: ${(s.totalPurchaseQty || 0).toLocaleString('id-ID')} • Keluar: ${(s.totalSalesQty || 0).toLocaleString('id-ID')} • ${(s.salesCount || 0) + (s.purchaseCount || 0)} Dok`} color="purple" isClient={isClient} />
             </div>
 
             {/* Payment Status Summary */}
@@ -2351,8 +2351,8 @@ function WeeklyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, 
                 <KPICard icon={<ShoppingBag className="h-5 w-5 text-blue-500" />} label="Total Penjualan" value={formatCurrency(s.totalSales || 0)} sub={`${s.salesCount || 0} Invoice`} color="blue" isClient={isClient} />
                 <KPICard icon={<ShoppingCart className="h-5 w-5 text-emerald-500" />} label="Total Pembelian" value={formatCurrency(s.totalPurchases || 0)} sub={`${s.purchaseCount || 0} LPB`} color="emerald" isClient={isClient} />
                 <KPICard icon={<Wallet className="h-5 w-5 text-amber-500" />} label="Biaya Operasional" value={formatCurrency(s.totalExpenses || 0)} sub={data.companyExpenses ? `Global: ${formatCurrency(data.companyExpenses)}` : `${s.opsCount || 0} Transaksi`} color="amber" isClient={isClient} />
-                <KPICard icon={<TrendingUp className="h-5 w-5 text-purple-500" />} label="Laba Kotor" value={formatCurrency(s.grossProfit || 0)} sub={`M. Kotor: ${s.grossMarginPct?.toFixed(1) || 0}%`} color="purple" trend={s.grossProfit >= 0 ? 'up' : 'down'} isClient={isClient} />
-                <KPICard icon={<DollarSign className="h-5 w-5 text-indigo-500" />} label="Laba Bersih" value={formatCurrency(s.netProfit || 0)} sub={`M. Bersih: ${s.netMarginPct?.toFixed(1) || 0}% • Kotor - Ops`} color="indigo" trend={s.netProfit >= 0 ? 'up' : 'down'} isClient={isClient} />
+                <KPICard icon={<Receipt className="h-5 w-5 text-purple-500" />} label="Piutang Belum Lunas" value={formatCurrency(data.arAging?.buckets?.total || 0)} sub={`${data.arAging?.items?.length || 0} Invoice Pending`} color="purple" isClient={isClient} />
+                <KPICard icon={<CreditCard className="h-5 w-5 text-indigo-500" />} label="Hutang Belum Lunas" value={formatCurrency(data.apAging?.buckets?.total || 0)} sub={`${data.apAging?.items?.length || 0} LPB Pending`} color="indigo" isClient={isClient} />
             </div>
 
             {/* Charts Row */}
