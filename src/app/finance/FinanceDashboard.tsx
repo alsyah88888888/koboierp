@@ -1,7 +1,7 @@
 "use client";
 import * as XLSX from 'xlsx';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Plus, Search, Wallet, ArrowUpCircle, ArrowDownCircle, FileText, Trash2, Download, Eye, FileCode2, X, Banknote, Calendar, Printer, Sparkles, ShoppingCart, AlertCircle, Pencil, BarChart3 } from "lucide-react";
 import { ReportPreviewModal } from "@/components/ReportPreviewModal";
 import { formatCurrency, cn } from "@/lib/utils";
@@ -66,6 +66,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const [loading, setLoading] = useState<string | null>(null);
     const [isClient, setIsClient] = useState(false);
     const [editingTransaction, setEditingTransaction] = useState<any | null>(null);
+
+    // Pagination limits to keep initial DOM light & instantaneous
+    const [ledgerLimit, setLedgerLimit] = useState(80);
+    const [arHistoryLimit, setArHistoryLimit] = useState(50);
+    const [apHistoryLimit, setApHistoryLimit] = useState(50);
+    const [txHistoryLimit, setTxHistoryLimit] = useState(50);
+
+    // Derive paymentHistory from ledger on the client to avoid sending duplicate megabytes over the network
+    const effectivePaymentHistory = useMemo(() => {
+        if (paymentHistory && paymentHistory.length > 0) return paymentHistory;
+        const paymentCodes = new Set(["101", "102", "106", "107", "108"]);
+        return (ledger || []).filter((j: any) => j.account?.code && paymentCodes.has(j.account.code));
+    }, [paymentHistory, ledger]);
 
     // Bank Reconciliation State
     const [selectedBank, setSelectedBank] = useState<string>("BCA 678");
@@ -194,8 +207,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     };
  
     const getBankInfo = (refNumber: string) => {
-        if (!refNumber || !paymentHistory) return null;
-        const entry = paymentHistory.find(j => j.description && j.description.includes(refNumber));
+        if (!refNumber || !effectivePaymentHistory) return null;
+        const entry = effectivePaymentHistory.find(j => j.description && j.description.includes(refNumber));
         if (!entry) return null;
         return {
             code: entry.account?.code || "-",
@@ -216,8 +229,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         );
         
         if (txs.length === 0) {
-            // Fallback ke paymentHistory (JournalEntry) jika tidak ketemu di FinanceTransaction
-            const entries = (paymentHistory || []).filter(j => 
+            // Fallback ke effectivePaymentHistory (JournalEntry) jika tidak ketemu di FinanceTransaction
+            const entries = (effectivePaymentHistory || []).filter(j => 
                 (j.description && j.description.includes(refNumber)) ||
                 (altRef && j.description && j.description.includes(altRef))
             );
@@ -1324,7 +1337,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50 text-slate-700">
-                                {filteredLedger.map((tx: any) => (
+                                {filteredLedger.slice(0, ledgerLimit).map((tx: any) => (
                                     <tr key={tx.id} className="hover:bg-slate-50/80 transition-all group/row">
                                         <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums">
                                             {isClient && tx.date ? format(new Date(tx.date), "dd/MM/yy") : "..."}
@@ -1397,7 +1410,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
                         {/* Mobile Card View */}
                         <div className="md:hidden p-4 space-y-4">
-                            {filteredLedger.map((tx: any) => (
+                            {filteredLedger.slice(0, ledgerLimit).map((tx: any) => (
                                 <div key={tx.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm active:scale-[0.98] transition-transform">
                                     <div className="flex justify-between items-start mb-4">
                                         <div className="flex flex-col gap-1">
@@ -1458,6 +1471,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 </div>
                             ))}
                         </div>
+                        {filteredLedger.length > ledgerLimit && (
+                            <div className="py-5 text-center border-t border-slate-100 bg-slate-50/40">
+                                <button
+                                    onClick={() => setLedgerLimit(prev => prev + 100)}
+                                    className="px-6 py-2.5 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-black text-[10px] uppercase tracking-widest rounded-xl shadow-xs transition-all"
+                                >
+                                    Muat Lebih Banyak ({Math.min(ledgerLimit, filteredLedger.length)} / {filteredLedger.length} Jurnal)
+                                </button>
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -2083,7 +2106,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-emerald-50 text-slate-700">
-                                            {filteredSettledSales.map((s: any) => (
+                                            {filteredSettledSales.slice(0, arHistoryLimit).map((s: any) => (
                                                 <tr key={`sale-${s.id}`} onClick={() => setSelectedHistoryItem({ ...s, historyType: 'AR' })} className="hover:bg-emerald-50/50 transition-all group/row cursor-pointer">
                                                     <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums whitespace-nowrap">
                                                         {isClient && s.updatedAt ? format(new Date(s.updatedAt), "dd/MM/yy") : "..."}
@@ -2141,6 +2164,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             )}
                                         </tbody>
                                     </table>
+                                    {filteredSettledSales.length > arHistoryLimit && (
+                                        <div className="py-4 text-center border-t border-emerald-50">
+                                            <button
+                                                onClick={() => setArHistoryLimit(prev => prev + 50)}
+                                                className="px-5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-black text-[10px] uppercase tracking-widest rounded-xl transition-all"
+                                            >
+                                                Muat Lebih Banyak AR ({Math.min(arHistoryLimit, filteredSettledSales.length)} / {filteredSettledSales.length})
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -2183,7 +2216,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-rose-50 text-slate-700">
-                                            {filteredSettledPurchases.map((p: any) => (
+                                            {filteredSettledPurchases.slice(0, apHistoryLimit).map((p: any) => (
                                                 <tr key={`purchase-${p.id}`} onClick={() => setSelectedHistoryItem({ ...p, historyType: 'AP' })} className="hover:bg-rose-50/50 transition-all group/row cursor-pointer">
                                                     <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums whitespace-nowrap">
                                                         {isClient && p.updatedAt ? format(new Date(p.updatedAt), "dd/MM/yy") : "..."}
@@ -2241,6 +2274,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             )}
                                         </tbody>
                                     </table>
+                                    {filteredSettledPurchases.length > apHistoryLimit && (
+                                        <div className="py-4 text-center border-t border-rose-50">
+                                            <button
+                                                onClick={() => setApHistoryLimit(prev => prev + 50)}
+                                                className="px-5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-black text-[10px] uppercase tracking-widest rounded-xl transition-all"
+                                            >
+                                                Muat Lebih Banyak AP ({Math.min(apHistoryLimit, filteredSettledPurchases.length)} / {filteredSettledPurchases.length})
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -2264,7 +2307,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-50 text-slate-700">
-                                        {Array.isArray(transactions) && transactions.map((tx: any) => (
+                                        {Array.isArray(transactions) && transactions.slice(0, txHistoryLimit).map((tx: any) => (
                                             <tr key={tx.id} className="hover:bg-slate-50/80 transition-all">
                                                 <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums">
                                                     {isClient && tx.date ? format(new Date(tx.date), "dd/MM/yy") : "..."}
@@ -2317,6 +2360,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         ))}
                                     </tbody>
                                 </table>
+                                {Array.isArray(transactions) && transactions.length > txHistoryLimit && (
+                                    <div className="py-4 text-center border-t border-slate-100">
+                                        <button
+                                            onClick={() => setTxHistoryLimit(prev => prev + 50)}
+                                            className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-[10px] uppercase tracking-widest rounded-xl transition-all"
+                                        >
+                                            Muat Lebih Banyak Transaksi ({Math.min(txHistoryLimit, transactions.length)} / {transactions.length})
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

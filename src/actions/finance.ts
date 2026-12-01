@@ -108,10 +108,18 @@ export async function getAccountingDataAction() {
     const [journals, accounts] = await Promise.all([
         prisma.journalEntry.findMany({
             where: userFilter,
+            take: 500,
             orderBy: { date: 'desc' },
-            include: {
-                account: true,
-                transaction: true
+            select: {
+                id: true,
+                date: true,
+                description: true,
+                type: true,
+                amount: true,
+                accountId: true,
+                transactionId: true,
+                account: { select: { id: true, code: true, name: true, type: true } },
+                transaction: { select: { id: true, bank: true, referenceNumber: true, category: true, transactionType: true } }
             }
         }),
         prisma.financeAccount.findMany({

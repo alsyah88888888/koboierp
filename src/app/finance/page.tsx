@@ -8,8 +8,6 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
 
-const PAYMENT_ACCOUNT_CODES = new Set(["101", "102", "106", "107", "108"]);
-
 export default async function FinancePage() {
     // Force dynamic rendering to skip build-time DB check
     await headers();
@@ -23,7 +21,7 @@ export default async function FinancePage() {
 
     const userFilter = {};
 
-    // Fetch all data in parallel for performance
+    // Fetch all data in parallel with lean projections and safe bounds for fast SSR
     const [
         accounts,
         ledger,
@@ -50,60 +48,133 @@ export default async function FinancePage() {
     ] = await Promise.all([
         getBalanceSheet().catch(() => []),
         prisma.journalEntry.findMany({
-            include: { account: true, transaction: true },
+            take: 500,
             orderBy: { date: 'desc' },
+            select: {
+                id: true,
+                date: true,
+                description: true,
+                type: true,
+                amount: true,
+                accountId: true,
+                transactionId: true,
+                account: { select: { id: true, code: true, name: true, type: true } },
+                transaction: { select: { id: true, bank: true, referenceNumber: true, category: true, transactionType: true } }
+            }
         }).catch(() => []),
         prisma.vendor.findMany({
             orderBy: { balance: 'desc' },
-            where: { balance: { not: 0 } }
+            where: { balance: { not: 0 } },
+            select: { id: true, name: true, balance: true, phone: true, email: true }
         }).catch(() => []),
         prisma.customer.findMany({
             orderBy: { balance: 'desc' },
-            where: { balance: { not: 0 } }
+            where: { balance: { not: 0 } },
+            select: { id: true, name: true, balance: true, phone: true, email: true }
         }).catch(() => []),
         prisma.goodsReceipt.findMany({
             where: { isVoid: false, paymentStatus: { not: "PAID" } },
             orderBy: { createdAt: 'desc' },
-            include: { items: { include: { product: true } }, warehouse: true },
+            include: {
+                items: {
+                    select: {
+                        id: true, productId: true, quantity: true, purchasePrice: true, discount: true, uom: true,
+                        product: { select: { id: true, name: true, sku: true, uom: true } }
+                    }
+                },
+                warehouse: { select: { id: true, name: true } }
+            }
         }).catch(() => []),
         prisma.salesDelivery.findMany({
             where: { isVoid: false, paymentStatus: { not: "PAID" } },
             orderBy: { createdAt: 'desc' },
-            include: { items: { include: { product: true } }, warehouse: true, order: true },
+            include: {
+                items: {
+                    select: {
+                        id: true, productId: true, quantity: true, salesPrice: true, discount: true, uom: true,
+                        product: { select: { id: true, name: true, sku: true, uom: true } }
+                    }
+                },
+                warehouse: { select: { id: true, name: true } },
+                order: { select: { id: true, orderNumber: true, proformaNumber: true } }
+            }
         }).catch(() => []),
         prisma.goodsReceipt.findMany({
             where: { isVerified: false, isVoid: false },
-            include: { items: { include: { product: true } }, warehouse: true },
+            include: {
+                items: {
+                    select: {
+                        id: true, productId: true, quantity: true, purchasePrice: true, discount: true, uom: true,
+                        product: { select: { id: true, name: true, sku: true, uom: true } }
+                    }
+                },
+                warehouse: { select: { id: true, name: true } }
+            },
             orderBy: { createdAt: 'desc' },
         }).catch(() => []),
         prisma.purchaseReturn.findMany({
             where: { status: 'PENDING', isVoid: false },
-            include: { items: { include: { product: true } }, receipt: true },
+            include: {
+                items: { select: { id: true, productId: true, quantity: true, reason: true, product: { select: { id: true, name: true, sku: true, uom: true } } } },
+                receipt: { select: { id: true, receiptNumber: true, receivedFrom: true, taxRate: true } }
+            },
             orderBy: { createdAt: 'desc' },
         }).catch(() => []),
         prisma.salesReturn.findMany({
             where: { status: 'PENDING', isVoid: false },
-            include: { items: { include: { product: true } }, delivery: true },
+            include: {
+                items: { select: { id: true, productId: true, quantity: true, reason: true, product: { select: { id: true, name: true, sku: true, uom: true } } } },
+                delivery: { select: { id: true, deliveryNumber: true, invoiceNumber: true, buyerName: true, taxRate: true } }
+            },
             orderBy: { createdAt: 'desc' },
         }).catch(() => []),
         prisma.purchaseRequest.findMany({
             where: { status: 'APPROVED_BY_ADMIN' },
-            include: { items: true, requestedBy: true, approvedBy: true },
+            include: {
+                items: true,
+                requestedBy: { select: { id: true, name: true } },
+                approvedBy: { select: { id: true, name: true } }
+            },
             orderBy: { createdAt: 'desc' },
         }).catch(() => []),
         prisma.financeTransaction.findMany({
             where: userFilter,
+            take: 500,
             orderBy: { date: 'desc' },
+            include: {
+                createdBy: { select: { id: true, name: true } }
+            }
         }).catch(() => []),
         prisma.goodsReceipt.findMany({
             where: { isVoid: false, paymentStatus: "PAID" },
-            orderBy: { createdAt: 'desc' },
-            include: { items: { include: { product: true } }, warehouse: true, createdBy: { select: { name: true } } }
+            take: 350,
+            orderBy: { updatedAt: 'desc' },
+            include: {
+                items: {
+                    select: {
+                        id: true, productId: true, quantity: true, purchasePrice: true, discount: true, uom: true,
+                        product: { select: { id: true, name: true, sku: true, uom: true } }
+                    }
+                },
+                warehouse: { select: { id: true, name: true } },
+                createdBy: { select: { name: true } }
+            }
         }).catch(() => []),
         prisma.salesDelivery.findMany({
             where: { isVoid: false, paymentStatus: "PAID" },
+            take: 350,
             orderBy: { updatedAt: 'desc' },
-            include: { items: { include: { product: true } }, warehouse: true, order: true, createdBy: { select: { name: true } } }
+            include: {
+                items: {
+                    select: {
+                        id: true, productId: true, quantity: true, salesPrice: true, discount: true, uom: true,
+                        product: { select: { id: true, name: true, sku: true, uom: true } }
+                    }
+                },
+                warehouse: { select: { id: true, name: true } },
+                order: { select: { id: true, orderNumber: true, proformaNumber: true } },
+                createdBy: { select: { name: true } }
+            }
         }).catch(() => []),
         prisma.goodsReceipt.aggregate({
             where: { isVoid: false },
@@ -166,22 +237,28 @@ export default async function FinancePage() {
             _sum: { grandTotal: true, paidAmount: true }
         }).catch(() => ({ _sum: { grandTotal: 0, paidAmount: 0 } })),
         prisma.bankMutation.findMany({
-            include: { financeTransaction: true },
+            take: 300,
+            include: {
+                financeTransaction: { select: { id: true, description: true, amount: true, date: true, referenceNumber: true } }
+            },
             orderBy: { date: 'desc' },
         }).catch(() => [])
     ]);
 
-    // Derive paymentHistory and journalsByTxId in O(N) from already-fetched ledger
+    // Derive lean journalsByTxId in O(N) without duplicating full transaction objects inside each journal
     const journalsByTxId = new Map<string, any[]>();
-    const paymentHistory: any[] = [];
     for (const j of (ledger || [])) {
-        if (j.account?.code && PAYMENT_ACCOUNT_CODES.has(j.account.code)) {
-            paymentHistory.push(j);
-        }
         if (j.transactionId) {
+            const leanJournal = {
+                id: j.id,
+                accountId: j.accountId,
+                type: j.type,
+                amount: j.amount,
+                account: j.account ? { code: j.account.code, name: j.account.name } : null
+            };
             const arr = journalsByTxId.get(j.transactionId);
-            if (arr) arr.push(j);
-            else journalsByTxId.set(j.transactionId, [j]);
+            if (arr) arr.push(leanJournal);
+            else journalsByTxId.set(j.transactionId, [leanJournal]);
         }
     }
 
@@ -321,7 +398,6 @@ export default async function FinancePage() {
             dueSoonAP={Number(dueSoonAPRes?._sum?.grandTotal || 0) - Number(dueSoonAPRes?._sum?.paidAmount || 0)}
             overdueAR={Number(overdueARRes?._sum?.grandTotal || 0) - Number(overdueARRes?._sum?.paidAmount || 0)}
             monthlyStats={monthlyStats}
-            paymentHistory={serializeDecimal(paymentHistory || [])}
             bankMutations={serializedBankMutations}
         />
     );
