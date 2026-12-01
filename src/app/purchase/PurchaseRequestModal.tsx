@@ -10,9 +10,40 @@ interface RequestItem {
     productId?: string;
     itemName: string;
     quantity: number | "";
-    estimatedPrice: number | "";
+    estimatedPrice: string;
     discount?: number | "";
     uom?: string;
+}
+
+function formatIndoNumber(val: number | string | undefined | null): string {
+    if (val === "" || val === undefined || val === null) return "";
+    if (typeof val === "number") {
+        if (isNaN(val)) return "";
+        const parts = String(val).split(".");
+        const intFormatted = Number(parts[0]).toLocaleString("id-ID");
+        return parts.length > 1 ? `${intFormatted},${parts[1]}` : intFormatted;
+    }
+    // Indonesian input format: '.' is thousand separator (stripped), ',' is decimal separator
+    const cleaned = String(val).replace(/[^\d,]/g, "");
+    if (!cleaned) return "";
+    const commaIdx = cleaned.indexOf(",");
+    if (commaIdx !== -1) {
+        const intRaw = cleaned.slice(0, commaIdx);
+        const decRaw = cleaned.slice(commaIdx + 1).replace(/,/g, "").slice(0, 6);
+        const intNum = intRaw ? parseInt(intRaw, 10) : 0;
+        const intFormatted = isNaN(intNum) ? "0" : intNum.toLocaleString("id-ID");
+        return `${intFormatted},${decRaw}`;
+    }
+    const intNum = parseInt(cleaned, 10);
+    return isNaN(intNum) ? "" : intNum.toLocaleString("id-ID");
+}
+
+function parseNumber(val: string | number | undefined | null): number {
+    if (typeof val === "number") return isNaN(val) ? 0 : val;
+    if (!val) return 0;
+    const s = String(val).trim().replace(/\./g, "").replace(",", ".");
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
 }
 
 export function PurchaseRequestModal({ 
@@ -81,29 +112,16 @@ export function PurchaseRequestModal({
                 productId: i.productId || "",
                 itemName: i.itemName,
                 quantity: i.quantity,
-                estimatedPrice: Number(i.estimatedPrice),
+                estimatedPrice: formatIndoNumber(Number(i.estimatedPrice)),
                 discount: Number(i.discount || 0),
                 uom: i.uom || i.product?.uom || "KARTON"
             }))
-            : [{ productId: "", itemName: "", quantity: 1, estimatedPrice: 0, discount: 0, uom: "KARTON" }]
+            : [{ productId: "", itemName: "", quantity: 1, estimatedPrice: "", discount: 0, uom: "KARTON" }]
     );
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const addItem = () => setItems([...items, { productId: "", itemName: "", quantity: 1, estimatedPrice: 0, discount: 0, uom: "KARTON" }]);
+    const addItem = () => setItems([...items, { productId: "", itemName: "", quantity: 1, estimatedPrice: "", discount: 0, uom: "KARTON" }]);
     const removeItem = (index: number) => setItems(items.filter((_, i) => i !== index));
-
-    const parseNumber = (val: string | number): number | "" => {
-        if (typeof val === 'number') return isNaN(val) ? "" : val;
-        if (!val) return "";
-        let s = String(val).trim();
-        if (s.includes(",")) {
-            s = s.replace(/\./g, "").replace(",", ".");
-        } else if ((s.match(/\./g) || []).length > 1) {
-            s = s.replace(/\./g, "");
-        }
-        const n = parseFloat(s);
-        return isNaN(n) ? "" : n;
-    };
 
     const updateItem = (index: number, field: string, value: any) => {
         const newItems = [...items];
@@ -111,7 +129,7 @@ export function PurchaseRequestModal({
             const raw = String(value).replace(/\D/g, "");
             (newItems[index] as any)[field] = raw ? parseInt(raw, 10) : "";
         } else if (field === 'estimatedPrice') {
-            (newItems[index] as any)[field] = parseNumber(value);
+            (newItems[index] as any)[field] = formatIndoNumber(value);
         } else {
             (newItems[index] as any)[field] = value;
         }
@@ -124,7 +142,7 @@ export function PurchaseRequestModal({
         let itemDiscounts = 0;
         items.forEach(it => {
             const q = Number(it.quantity) || 0;
-            const p = Number(it.estimatedPrice) || 0;
+            const p = parseNumber(it.estimatedPrice);
             const d = Number(it.discount) || 0;
             gross += (q * p);
             itemDiscounts += d;
@@ -162,7 +180,7 @@ export function PurchaseRequestModal({
                     productId: i.productId || undefined,
                     itemName: i.itemName,
                     quantity: Number(i.quantity),
-                    estimatedPrice: Number(i.estimatedPrice),
+                    estimatedPrice: parseNumber(i.estimatedPrice),
                     discount: Number(i.discount || 0),
                     uom: i.uom || undefined
                 }))
@@ -579,17 +597,15 @@ export function PurchaseRequestModal({
                                             <td className="px-4 py-2">
                                                 <input
                                                     type="text"
-                                                    value={item.estimatedPrice !== "" && item.estimatedPrice !== undefined ? (
-                                                        typeof item.estimatedPrice === "number"
-                                                            ? (item.estimatedPrice % 1 === 0 ? item.estimatedPrice.toLocaleString('id-ID') : item.estimatedPrice.toLocaleString('id-ID', { maximumFractionDigits: 4 }))
-                                                            : item.estimatedPrice
-                                                    ) : ""}
+                                                    inputMode="decimal"
+                                                    placeholder="0"
+                                                    value={item.estimatedPrice}
                                                     onChange={e => updateItem(index, 'estimatedPrice', e.target.value)}
                                                     className="w-full p-2 bg-transparent border-none text-right focus:ring-0 font-mono"
                                                 />
                                             </td>
                                             <td className="px-4 py-2 text-right font-bold text-slate-700">
-                                                {formatCurrency(Number(item.quantity || 0) * Number(item.estimatedPrice || 0))}
+                                                {formatCurrency(Number(item.quantity || 0) * parseNumber(item.estimatedPrice))}
                                             </td>
                                             <td className="px-2">
                                                 <button
@@ -634,11 +650,9 @@ export function PurchaseRequestModal({
                                             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Est. Harga</label>
                                             <input
                                                 type="text"
-                                                value={item.estimatedPrice !== "" && item.estimatedPrice !== undefined ? (
-                                                    typeof item.estimatedPrice === "number"
-                                                        ? (item.estimatedPrice % 1 === 0 ? item.estimatedPrice.toLocaleString('id-ID') : item.estimatedPrice.toLocaleString('id-ID', { maximumFractionDigits: 4 }))
-                                                        : item.estimatedPrice
-                                                ) : ""}
+                                                inputMode="decimal"
+                                                placeholder="0"
+                                                value={item.estimatedPrice}
                                                 onChange={e => updateItem(index, 'estimatedPrice', e.target.value)}
                                                 className="w-full p-3 bg-white border border-slate-200 rounded-lg text-sm font-black outline-none focus:border-primary"
                                             />
@@ -647,7 +661,7 @@ export function PurchaseRequestModal({
                                     <div className="flex justify-between items-center pt-2 border-t border-slate-200">
                                         <span className="text-xs font-bold text-slate-400 uppercase tracking-tighter">Subtotal</span>
                                         <span className="text-sm font-black text-primary">
-                                            {formatCurrency(Number(item.quantity || 0) * Number(item.estimatedPrice || 0))}
+                                            {formatCurrency(Number(item.quantity || 0) * parseNumber(item.estimatedPrice))}
                                         </span>
                                     </div>
                                     {items.length > 1 && (
