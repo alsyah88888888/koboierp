@@ -46,7 +46,8 @@ export default async function FinancePage() {
         overdueARRes,
         bankMutations,
         arOverpaymentsRaw,
-        apOverpaymentsRaw
+        apOverpaymentsRaw,
+        overpaymentBankMapRaw
     ] = await Promise.all([
         getBalanceSheet().catch(() => []),
         prisma.journalEntry.findMany({
@@ -248,6 +249,7 @@ export default async function FinancePage() {
         prisma.$queryRaw`
             SELECT
                 COALESCE("invoiceNumber", "deliveryNumber") as ref,
+                ARRAY_AGG(DISTINCT "deliveryNumber") as "deliveryNumbers",
                 MAX("buyerName") as partner,
                 MAX("id") as id,
                 MAX("updatedAt") as "updatedAt",
@@ -274,6 +276,29 @@ export default async function FinancePage() {
             FROM "GoodsReceipt"
             WHERE "isVoid" = false AND "paidAmount" > "grandTotal" AND ("paidAmount" - "grandTotal") >= 10
             ORDER BY "updatedAt" DESC
+        `.catch(() => []),
+        prisma.$queryRaw`
+            WITH needed_refs AS (
+                SELECT "deliveryNumber" as ref FROM "SalesDelivery" WHERE "isVoid" = false AND "paidAmount" > "grandTotal"
+                UNION
+                SELECT "invoiceNumber" as ref FROM "SalesDelivery" WHERE "isVoid" = false AND "paidAmount" > "grandTotal" AND "invoiceNumber" IS NOT NULL
+                UNION
+                SELECT "receiptNumber" as ref FROM "GoodsReceipt" WHERE "isVoid" = false AND "paidAmount" > "grandTotal"
+            )
+            SELECT DISTINCT ON (j.doc_ref)
+                j.doc_ref as "docRef",
+                j."bankCode",
+                j."bankName",
+                j."postingDate"
+            FROM (
+                SELECT fa."code" as "bankCode", fa."name" as "bankName", je."date" as "postingDate",
+                       substring(je."description" FROM '(SJ-[A-Za-z0-9-]+|KB-[A-Za-z0-9-]+)') as doc_ref
+                FROM "JournalEntry" je
+                JOIN "FinanceAccount" fa ON fa."id" = je."accountId"
+                WHERE fa."code" IN ('101', '102', '106', '107', '108', '109', '110')
+            ) j
+            JOIN needed_refs nr ON nr.ref = j.doc_ref
+            ORDER BY j.doc_ref, j."postingDate" DESC
         `.catch(() => [])
     ]);
 
@@ -387,30 +412,56 @@ export default async function FinancePage() {
         total: calculateTotal(s.grandTotal, s.items, 'salesPrice')
     })));
     const serializedBankMutations = serializeDecimal(bankMutations || []);
+    const overpaymentBankByRef = new Map<string, { bankCode: string; bankName: string; postingDate: string | null }>();
+    for (const row of ((overpaymentBankMapRaw as any[]) || [])) {
+        if (row?.docRef) {
+            overpaymentBankByRef.set(String(row.docRef), {
+                bankCode: String(row.bankCode || ""),
+                bankName: String(row.bankName || ""),
+                postingDate: row.postingDate ? new Date(row.postingDate).toISOString() : null
+            });
+        }
+    }
+
     const serializedOverpayments = [
-        ...((arOverpaymentsRaw as any[]) || []).map((r: any) => ({
-            id: String(r.id),
-            type: "SALE" as const,
-            ref: String(r.ref || "-"),
-            partner: String(r.partner || "-"),
-            date: r.date ? new Date(r.date).toISOString() : null,
-            updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
-            grandTotal: Math.round(Number(r.grandTotal || 0)),
-            paidAmount: Math.round(Number(r.paidAmount || 0)),
-            overpayment: Math.round(Number(r.overpayment || 0)),
-        })),
-        ...((apOverpaymentsRaw as any[]) || []).map((r: any) => ({
-            id: String(r.id),
-            type: "PURCHASE" as const,
-            ref: String(r.ref || "-"),
-            partner: String(r.partner || "-"),
-            date: r.date ? new Date(r.date).toISOString() : null,
-            updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
-            grandTotal: Math.round(Number(r.grandTotal || 0)),
-            paidAmount: Math.round(Number(r.paidAmount || 0)),
-            overpayment: Math.round(Number(r.overpayment || 0)),
-        })),
-    ].sort((a, b) => new Date(b.updatedAt || b.date || 0).getTime() - new Date(a.updatedAt || a.date || 0).getTime());
+        ...((arOverpaymentsRaw as any[]) || []).map((r: any) => {
+            const keys = [r.ref, ...(Array.isArray(r.deliveryNumbers) ? r.deliveryNumbers : [])].filter(Boolean).map(String);
+            const bankHit = keys.map(k => overpaymentBankByRef.get(k)).find(Boolean);
+            return {
+                id: String(r.id),
+                type: "SALE" as const,
+                ref: String(r.ref || "-"),
+                partner: String(r.partner || "-"),
+                date: r.date ? new Date(r.date).toISOString() : null,
+                updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
+                postingDate: bankHit?.postingDate || (r.updatedAt ? new Date(r.updatedAt).toISOString() : (r.date ? new Date(r.date).toISOString() : null)),
+                bankCode: bankHit?.bankCode || null,
+                bankName: bankHit?.bankName || null,
+                bankAccount: bankHit?.bankName ? `${bankHit.bankName} (${bankHit.bankCode})` : "-",
+                grandTotal: Math.round(Number(r.grandTotal || 0)),
+                paidAmount: Math.round(Number(r.paidAmount || 0)),
+                overpayment: Math.round(Number(r.overpayment || 0)),
+            };
+        }),
+        ...((apOverpaymentsRaw as any[]) || []).map((r: any) => {
+            const bankHit = r.ref ? overpaymentBankByRef.get(String(r.ref)) : undefined;
+            return {
+                id: String(r.id),
+                type: "PURCHASE" as const,
+                ref: String(r.ref || "-"),
+                partner: String(r.partner || "-"),
+                date: r.date ? new Date(r.date).toISOString() : null,
+                updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
+                postingDate: bankHit?.postingDate || (r.updatedAt ? new Date(r.updatedAt).toISOString() : (r.date ? new Date(r.date).toISOString() : null)),
+                bankCode: bankHit?.bankCode || null,
+                bankName: bankHit?.bankName || null,
+                bankAccount: bankHit?.bankName ? `${bankHit.bankName} (${bankHit.bankCode})` : "-",
+                grandTotal: Math.round(Number(r.grandTotal || 0)),
+                paidAmount: Math.round(Number(r.paidAmount || 0)),
+                overpayment: Math.round(Number(r.overpayment || 0)),
+            };
+        }),
+    ].sort((a, b) => new Date(b.postingDate || b.updatedAt || b.date || 0).getTime() - new Date(a.postingDate || a.updatedAt || a.date || 0).getTime());
 
     // Process Monthly Stats
     const monthlyStats = [];

@@ -184,14 +184,15 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         const partyName = type === "SALE" ? item.buyerName : item.receivedFrom;
         
         const info = getBankInfo(refNum);
-        const bankCode = info?.code || "";
+        const bankCode = item.bankCode || info?.code || "";
         const bankAcc = accounts.find(a => a.code === bankCode);
+        const resolvedDate = item.postingDate || info?.date || item.updatedAt;
         
         // For grouped sales, item.id is a fake "GROUP_xxx" ID - use the first real DB id from groupedIds
         const realId = (item.isGrouped && item.groupedIds?.length > 0) ? item.groupedIds[0] : item.id;
         
         setEditPaymentAmount(String(Number(item.paidAmount || item.total || 0)));
-        setEditPaymentDate(info?.date ? format(new Date(info.date), "yyyy-MM-dd") : (item.updatedAt ? format(new Date(item.updatedAt), "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd")));
+        setEditPaymentDate(resolvedDate ? format(new Date(resolvedDate), "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"));
         setEditBankId(bankAcc?.id || "");
         setEditPaymentStatusChoice(item.paymentStatus === "PARTIAL" ? "PARTIAL" : "PAID");
         
@@ -678,12 +679,13 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const filteredOverpayments = useMemo(() => {
         return (overpayments || []).filter((op: any) => {
             if (overpaymentFilter !== "ALL" && op.type !== overpaymentFilter) return false;
-            if (!matchesDateFilter(op.updatedAt || op.date)) return false;
+            if (!matchesDateFilter(op.postingDate || op.updatedAt || op.date)) return false;
             if (searchTerm.trim()) {
                 const q = searchTerm.toLowerCase();
                 const matchRef = (op.ref || "").toLowerCase().includes(q);
                 const matchPartner = (op.partner || "").toLowerCase().includes(q);
-                if (!matchRef && !matchPartner) return false;
+                const matchBank = (op.bankAccount || "").toLowerCase().includes(q);
+                if (!matchRef && !matchPartner && !matchBank) return false;
             }
             return true;
         });
@@ -701,7 +703,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         const buildRows = (list: any[]) => {
             const rows = list.map((op: any, idx: number) => ({
                 'No': idx + 1,
-                'Tanggal': (op.updatedAt || op.date) ? format(new Date(op.updatedAt || op.date), "dd/MM/yyyy") : "-",
+                'Posting Date': (op.postingDate || op.updatedAt || op.date) ? format(new Date(op.postingDate || op.updatedAt || op.date), "dd/MM/yyyy") : "-",
+                'Tgl Faktur / LPB': op.date ? format(new Date(op.date), "dd/MM/yyyy") : "-",
+                'Akun Bank / Kas': op.bankAccount || "-",
                 'Kategori': op.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)",
                 'Akun Deposit': op.type === "SALE" ? "205 - Kelebihan Bayar Pelanggan" : "111 - Kelebihan Bayar Supplier",
                 'Nama Mitra': op.partner || "-",
@@ -712,7 +716,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             }));
             rows.push({
                 'No': '' as any,
-                'Tanggal': '',
+                'Posting Date': '',
+                'Tgl Faktur / LPB': '',
+                'Akun Bank / Kas': '',
                 'Kategori': 'TOTAL',
                 'Akun Deposit': '',
                 'Nama Mitra': `${list.length} Dokumen`,
@@ -725,7 +731,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         };
 
         // Group summary by Partner + Type
-        const partnerMap = new Map<string, { type: string; partner: string; count: number; grandTotal: number; paidAmount: number; overpayment: number }>();
+        const partnerMap = new Map<string, { type: string; partner: string; count: number; grandTotal: number; paidAmount: number; overpayment: number; banks: Set<string>; latestPostingDate: string | null }>();
         filteredOverpayments.forEach((op: any) => {
             const key = `${op.type}__${(op.partner || "-").trim().toUpperCase()}`;
             const cur = partnerMap.get(key) || {
@@ -734,12 +740,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 count: 0,
                 grandTotal: 0,
                 paidAmount: 0,
-                overpayment: 0
+                overpayment: 0,
+                banks: new Set<string>(),
+                latestPostingDate: null
             };
             cur.count += 1;
             cur.grandTotal += Math.round(Number(op.grandTotal || 0));
             cur.paidAmount += Math.round(Number(op.paidAmount || 0));
             cur.overpayment += Math.round(Number(op.overpayment || 0));
+            if (op.bankAccount && op.bankAccount !== "-") cur.banks.add(op.bankAccount);
+            const pDate = op.postingDate || op.updatedAt || op.date;
+            if (pDate && (!cur.latestPostingDate || new Date(pDate).getTime() > new Date(cur.latestPostingDate).getTime())) {
+                cur.latestPostingDate = pDate;
+            }
             partnerMap.set(key, cur);
         });
 
@@ -748,6 +761,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             'No': idx + 1,
             'Kategori': s.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)",
             'Nama Mitra': s.partner,
+            'Akun Bank / Kas': s.banks.size > 0 ? Array.from(s.banks).join(", ") : "-",
+            'Posting Date Terakhir': s.latestPostingDate ? format(new Date(s.latestPostingDate), "dd/MM/yyyy") : "-",
             'Jumlah Dokumen': s.count,
             'Total Tagihan': s.grandTotal,
             'Total Dibayar': s.paidAmount,
@@ -757,6 +772,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             'No': '' as any,
             'Kategori': 'GRAND TOTAL',
             'Nama Mitra': `${summaryList.length} Mitra`,
+            'Akun Bank / Kas': '',
+            'Posting Date Terakhir': '',
             'Jumlah Dokumen': summaryList.reduce((acc, s) => acc + s.count, 0),
             'Total Tagihan': summaryList.reduce((acc, s) => acc + s.grandTotal, 0),
             'Total Dibayar': summaryList.reduce((acc, s) => acc + s.paidAmount, 0),
@@ -1113,7 +1130,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             setPreviewTitle("Buku Pembantu Piutang (AR)");
         } else if (activeTab === "overpayments") {
             const data = filteredOverpayments.map((op: any) => ({
-                'Tanggal': (op.updatedAt || op.date) ? format(new Date(op.updatedAt || op.date), "dd/MM/yyyy") : "-",
+                'Posting Date': (op.postingDate || op.updatedAt || op.date) ? format(new Date(op.postingDate || op.updatedAt || op.date), "dd/MM/yyyy") : "-",
+                'Akun Bank / Kas': op.bankAccount || "-",
                 'Kategori': op.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)",
                 'Mitra': op.partner || "-",
                 'No. Ref': op.ref || "-",
@@ -2447,33 +2465,41 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
                         {/* Overpayments Table */}
                         <div className="overflow-x-auto custom-scrollbar border border-slate-100 rounded-2xl">
-                            <table className="w-full text-sm text-left min-w-[900px]">
+                            <table className="w-full text-sm text-left min-w-[1060px]">
                                 <thead className="bg-slate-50/80 text-slate-500 border-b border-slate-100 text-[10px] uppercase tracking-widest font-black">
                                     <tr>
-                                        <th className="px-6 py-4">Tanggal</th>
-                                        <th className="px-6 py-4">Kategori</th>
-                                        <th className="px-6 py-4">Mitra (Pelanggan / Supplier)</th>
-                                        <th className="px-6 py-4">No. Invoice / LPB</th>
-                                        <th className="px-6 py-4 text-right">Total Tagihan</th>
-                                        <th className="px-6 py-4 text-right">Total Dibayar</th>
-                                        <th className="px-6 py-4 text-right">Kelebihan Bayar</th>
-                                        {isAdminOrFinance && <th className="px-6 py-4 text-center">Aksi</th>}
+                                        <th className="px-5 py-4">Posting Date</th>
+                                        <th className="px-5 py-4">Kategori</th>
+                                        <th className="px-5 py-4">Mitra (Pelanggan / Supplier)</th>
+                                        <th className="px-5 py-4">No. Invoice / LPB</th>
+                                        <th className="px-5 py-4">Akun Bank / Kas</th>
+                                        <th className="px-5 py-4 text-right">Total Tagihan</th>
+                                        <th className="px-5 py-4 text-right">Total Dibayar</th>
+                                        <th className="px-5 py-4 text-right">Kelebihan Bayar</th>
+                                        {isAdminOrFinance && <th className="px-5 py-4 text-center">Aksi</th>}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {filteredOverpayments.length === 0 ? (
                                         <tr>
-                                            <td colSpan={isAdminOrFinance ? 8 : 7} className="px-6 py-12 text-center text-slate-400 italic font-bold text-xs">
+                                            <td colSpan={isAdminOrFinance ? 9 : 8} className="px-6 py-12 text-center text-slate-400 italic font-bold text-xs">
                                                 Belum ada data kelebihan bayar.
                                             </td>
                                         </tr>
                                     ) : (
                                         filteredOverpayments.map((op: any) => (
                                             <tr key={`${op.type}-${op.id}-${op.ref}`} className="hover:bg-slate-50/70 transition-colors">
-                                                <td className="px-6 py-4 font-mono text-xs text-slate-500 whitespace-nowrap">
-                                                    {isClient && (op.updatedAt || op.date) ? format(new Date(op.updatedAt || op.date), "dd MMM yyyy") : "..."}
+                                                <td className="px-5 py-4 whitespace-nowrap">
+                                                    <div className="font-mono text-xs font-bold text-slate-700">
+                                                        {isClient && (op.postingDate || op.updatedAt || op.date) ? format(new Date(op.postingDate || op.updatedAt || op.date), "dd MMM yyyy") : "..."}
+                                                    </div>
+                                                    {isClient && op.date && (
+                                                        <div className="font-mono text-[9px] font-bold text-slate-400 mt-0.5">
+                                                            Faktur: {format(new Date(op.date), "dd/MM/yy")}
+                                                        </div>
+                                                    )}
                                                 </td>
-                                                <td className="px-6 py-4 whitespace-nowrap">
+                                                <td className="px-5 py-4 whitespace-nowrap">
                                                     <span className={cn(
                                                         "px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
                                                         op.type === "SALE"
@@ -2483,11 +2509,23 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                         {op.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)"}
                                                     </span>
                                                 </td>
-                                                <td className="px-6 py-4 font-black text-slate-900">{op.partner}</td>
-                                                <td className="px-6 py-4 font-mono text-xs font-bold text-slate-600">{op.ref}</td>
-                                                <td className="px-6 py-4 text-right font-mono text-xs font-bold text-slate-600">{formatCurrency(op.grandTotal)}</td>
-                                                <td className="px-6 py-4 text-right font-mono text-xs font-black text-slate-900">{formatCurrency(op.paidAmount)}</td>
-                                                <td className="px-6 py-4 text-right whitespace-nowrap">
+                                                <td className="px-5 py-4 font-black text-slate-900">{op.partner}</td>
+                                                <td className="px-5 py-4 font-mono text-xs font-bold text-slate-600 whitespace-nowrap">{op.ref}</td>
+                                                <td className="px-5 py-4 whitespace-nowrap">
+                                                    {op.bankName ? (
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-black border border-slate-200">
+                                                                {op.bankCode}
+                                                            </span>
+                                                            <span className="text-xs font-bold text-slate-700">{op.bankName}</span>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-xs font-mono text-slate-300">-</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-5 py-4 text-right font-mono text-xs font-bold text-slate-600 whitespace-nowrap">{formatCurrency(op.grandTotal)}</td>
+                                                <td className="px-5 py-4 text-right font-mono text-xs font-black text-slate-900 whitespace-nowrap">{formatCurrency(op.paidAmount)}</td>
+                                                <td className="px-5 py-4 text-right whitespace-nowrap">
                                                     <span className={cn(
                                                         "px-3 py-1.5 rounded-xl font-mono text-xs font-black border",
                                                         op.type === "SALE"
@@ -2498,7 +2536,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     </span>
                                                 </td>
                                                 {isAdminOrFinance && (
-                                                    <td className="px-6 py-4 text-center whitespace-nowrap">
+                                                    <td className="px-5 py-4 text-center whitespace-nowrap">
                                                         <button
                                                             onClick={() => handleOpenEditPayment({
                                                                 id: op.id,
@@ -2509,7 +2547,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                                 total: op.grandTotal,
                                                                 paidAmount: op.paidAmount,
                                                                 paymentStatus: "PAID",
-                                                                updatedAt: op.updatedAt
+                                                                updatedAt: op.updatedAt,
+                                                                postingDate: op.postingDate,
+                                                                bankCode: op.bankCode
                                                             }, op.type)}
                                                             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest inline-flex items-center gap-1"
                                                             title="Sesuaikan Nominal / Refund"
