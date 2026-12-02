@@ -1180,13 +1180,17 @@ export async function applyOverpaymentToBillService(
 
     const result = await prisma.$transaction(async (tx: any) => {
         if (type === "SALE") {
-            // 1. Load target SalesDelivery rows (supports both single ID and GROUP_<invoiceNumber>)
+            // 1. Load unpaid target SalesDelivery rows (supports both single ID and GROUP_<invoiceNumber>)
             let targetDeliveries: any[] = [];
             let targetRef = "";
             if (targetId.startsWith("GROUP_")) {
                 const inv = targetId.replace("GROUP_", "");
                 targetDeliveries = await tx.salesDelivery.findMany({
-                    where: { OR: [{ invoiceNumber: inv }, { deliveryNumber: inv }], isVoid: false },
+                    where: {
+                        OR: [{ invoiceNumber: inv }, { deliveryNumber: inv }],
+                        isVoid: false,
+                        paymentStatus: { not: "PAID" }
+                    },
                     include: { items: true },
                     orderBy: { createdAt: "asc" }
                 });
@@ -1270,11 +1274,11 @@ export async function applyOverpaymentToBillService(
             const sourceGroupMap = new Map<string, { ref: string; earliestDate: number; rows: any[]; sumGrand: number; sumPaid: number }>();
             for (const row of allCustomerDeliveries) {
                 if (targetIds.has(row.id)) continue;
-                const ref = row.invoiceNumber || row.deliveryNumber;
-                if (ref === targetRef) continue;
-                const existing = sourceGroupMap.get(ref);
                 const rowGrand = Math.round(Number(row.grandTotal || 0));
                 const rowPaid = Math.round(Number(row.paidAmount || 0));
+                if (rowPaid <= rowGrand) continue;
+                const ref = row.invoiceNumber || row.deliveryNumber;
+                const existing = sourceGroupMap.get(ref);
                 const rowTime = new Date(row.date || row.updatedAt || 0).getTime();
                 if (!existing) {
                     sourceGroupMap.set(ref, {
@@ -1306,8 +1310,13 @@ export async function applyOverpaymentToBillService(
                 }
                 sourceGroups = [chosen];
             } else {
-                // FIFO: oldest overpayment first
-                sourceGroups.sort((a, b) => a.earliestDate - b.earliestDate);
+                // Prioritize overpayment on the SAME invoice first (e.g. SJ-1 excess settling SJ-2 of same PO), then FIFO oldest first
+                sourceGroups.sort((a, b) => {
+                    const aSame = a.ref === targetRef ? 0 : 1;
+                    const bSame = b.ref === targetRef ? 0 : 1;
+                    if (aSame !== bSame) return aSame - bSame;
+                    return a.earliestDate - b.earliestDate;
+                });
             }
 
             const totalAvailableOverpay = sourceGroups.reduce((s, g) => s + g.excess, 0);

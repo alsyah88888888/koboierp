@@ -256,9 +256,9 @@ export default async function FinancePage() {
                 SUM("paidAmount") as "paidAmount",
                 (SUM("paidAmount") - SUM("grandTotal")) as overpayment
             FROM "SalesDelivery"
-            WHERE "isVoid" = false
+            WHERE "isVoid" = false AND "paidAmount" > "grandTotal"
             GROUP BY COALESCE("invoiceNumber", "deliveryNumber")
-            HAVING SUM("paidAmount") > SUM("grandTotal") AND (SUM("paidAmount") - SUM("grandTotal")) >= 10
+            HAVING (SUM("paidAmount") - SUM("grandTotal")) >= 10
             ORDER BY MAX("updatedAt") DESC
         `.catch(() => []),
         prisma.$queryRaw`

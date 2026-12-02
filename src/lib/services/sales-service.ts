@@ -1109,10 +1109,63 @@ export async function updateSalesOrderService(id: string, data: any) {
         const grandTotal = Math.round(exactDpp + exactTaxAmount);
         const dpp = Math.round(exactDpp);
 
-        await tx.salesOrderItem.deleteMany({ where: { orderId: id } });
-
         const oldOrder = await tx.salesOrder.findUnique({ where: { id } });
         if (!oldOrder) throw new Error("Order tidak ditemukan");
+
+        // Gather already-shipped quantities from all non-void deliveries linked to this PO
+        // so editing a PARTIAL PO never loses shippedQuantity or destroys invoiceNumber.
+        const existingDeliveries = await tx.salesDelivery.findMany({
+            where: { orderId: id, isVoid: false },
+            select: {
+                id: true,
+                items: {
+                    select: { id: true, productId: true, quantity: true }
+                }
+            }
+        });
+        const hasDeliveries = existingDeliveries.length > 0;
+        const shippedByProduct = new Map<string, number>();
+        for (const del of existingDeliveries) {
+            for (const di of del.items) {
+                shippedByProduct.set(di.productId, (shippedByProduct.get(di.productId) || 0) + Number(di.quantity || 0));
+            }
+        }
+
+        // Validate that edited PO items still cover all quantities already shipped
+        const newQtyByProduct = new Map<string, number>();
+        for (const item of data.items) {
+            newQtyByProduct.set(item.productId, (newQtyByProduct.get(item.productId) || 0) + Math.round(Number(item.quantity) || 0));
+        }
+        for (const [prodId, alreadyShipped] of shippedByProduct.entries()) {
+            if (alreadyShipped <= 0) continue;
+            const newQty = newQtyByProduct.get(prodId) || 0;
+            if (newQty < alreadyShipped) {
+                const prod = await tx.product.findUnique({ where: { id: prodId }, select: { name: true } });
+                throw new Error(
+                    `Produk "${prod?.name || prodId}" sudah terkirim ${alreadyShipped} unit melalui Surat Jalan. Qty pada PO tidak boleh kurang dari ${alreadyShipped} unit.`
+                );
+            }
+        }
+
+        // Allocate existing shippedQuantity across the newly saved PO item lines per productId
+        const remainingShippedToAssign = new Map(shippedByProduct);
+        const preparedItems = data.items.map((item: any) => {
+            const qty = Math.round(Number(item.quantity) || 0);
+            const availShipped = remainingShippedToAssign.get(item.productId) || 0;
+            const assignedShipped = Math.min(qty, availShipped);
+            remainingShippedToAssign.set(item.productId, Math.max(0, availShipped - assignedShipped));
+            return {
+                productId: item.productId,
+                quantity: qty,
+                shippedQuantity: assignedShipped,
+                salesPrice: Number(item.salesPrice) || 0,
+                discount: Number(item.discount || 0),
+                uom: item.uom,
+                vendorName: item.vendorName || "UMUM"
+            };
+        });
+
+        await tx.salesOrderItem.deleteMany({ where: { orderId: id } });
 
         const txDate = new Date(data.date || oldOrder.date || new Date());
         const day = String(txDate.getDate()).padStart(2, '0');
@@ -1155,14 +1208,22 @@ export async function updateSalesOrderService(id: string, data: any) {
             orderNumber = `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
         }
 
-        // 2. Generate and lock invoiceNumber if confirmed
+        // 2. Compute accurate final status (if deliveries already exist, keep PARTIAL/CLOSED accurately)
+        let finalStatus = data.status;
+        if (hasDeliveries) {
+            const allShipped = preparedItems.every((i: any) => i.shippedQuantity >= i.quantity);
+            const someShipped = preparedItems.some((i: any) => i.shippedQuantity > 0);
+            finalStatus = allShipped ? "CLOSED" : someShipped ? "PARTIAL" : "CONFIRMED";
+        }
+
+        // 3. Generate and lock invoiceNumber if confirmed or already has deliveries
         let invoiceNumber = oldOrder.invoiceNumber;
-        const isConfirm = data.status === "CONFIRMED";
+        const isConfirm = finalStatus === "CONFIRMED" || finalStatus === "PARTIAL" || finalStatus === "CLOSED" || hasDeliveries;
         const oldIsPKP = (Number(oldOrder.taxRate) || 0) > 0;
         const isPKP = taxRatePercent > 0;
 
         if (isConfirm) {
-            if (!invoiceNumber || oldIsPKP !== isPKP) {
+            if (!invoiceNumber || (!hasDeliveries && oldIsPKP !== isPKP)) {
                 const invPrefix = isPKP ? `KB-TRN-${dateStr}-` : `KB-TRD-${dateStr}-`;
                 const latestInv = await tx.salesDelivery.findFirst({
                     where: { invoiceNumber: { startsWith: invPrefix } },
@@ -1187,7 +1248,7 @@ export async function updateSalesOrderService(id: string, data: any) {
                 invoiceNumber = `${invPrefix}${String(nextInvNum).padStart(3, '0')}`;
             }
         } else {
-            // If reverted back to DRAFT or OPEN, clear the invoice number
+            // If reverted back to DRAFT or OPEN (and has no deliveries), clear the invoice number
             invoiceNumber = null;
         }
 
@@ -1199,7 +1260,7 @@ export async function updateSalesOrderService(id: string, data: any) {
                 orderNumber,
                 proformaNumber,
                 invoiceNumber,
-                status: data.status,
+                status: finalStatus,
                 buyerName: data.buyerName,
                 recipient: data.recipient,
                 warehouseId: data.warehouseId,
@@ -1213,19 +1274,34 @@ export async function updateSalesOrderService(id: string, data: any) {
                 revision: newRevision,
                 revisionNote: data.revisionNote || null,
                 items: {
-                    create: data.items.map((item: any) => ({
-                        productId: item.productId,
-                        quantity: Math.round(Number(item.quantity) || 0),
-                        salesPrice: Number(item.salesPrice) || 0,
-                        discount: Number(item.discount || 0),
-                        uom: item.uom,
-                        vendorName: item.vendorName || "UMUM"
-                    }))
+                    create: preparedItems
                 }
-            }
+            },
+            include: { items: true }
         });
 
-        // 3. Propagate updated invoice number to all linked deliveries
+        // Re-link existing SalesDeliveryItem.orderItemId to newly created SalesOrderItems by productId
+        if (hasDeliveries) {
+            const newOrderItemByProduct = new Map<string, string>();
+            for (const oi of order.items) {
+                if (!newOrderItemByProduct.has(oi.productId)) {
+                    newOrderItemByProduct.set(oi.productId, oi.id);
+                }
+            }
+            for (const del of existingDeliveries) {
+                for (const di of del.items) {
+                    const matchedId = newOrderItemByProduct.get(di.productId);
+                    if (matchedId) {
+                        await tx.salesDeliveryItem.update({
+                            where: { id: di.id },
+                            data: { orderItemId: matchedId }
+                        });
+                    }
+                }
+            }
+        }
+
+        // 4. Propagate updated invoice number to all linked deliveries
         if (invoiceNumber !== oldOrder.invoiceNumber) {
             await tx.salesDelivery.updateMany({
                 where: { orderId: id },

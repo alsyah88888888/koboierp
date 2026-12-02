@@ -102,7 +102,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         const key = `${type}:${String(partnerName || "").trim().toLowerCase()}`;
         const entry = overpaymentByPartner.get(key);
         if (!entry) return { total: 0, items: [] as any[] };
-        if (!excludeRef) return entry;
+        // For SALE, do NOT exclude same invoice ref because SJ-1 excess on the same PO/invoice can settle unpaid SJ-2
+        if (!excludeRef || type === "SALE") return entry;
         const filtered = entry.items.filter((i: any) => i.ref !== excludeRef);
         return {
             total: filtered.reduce((s: number, i: any) => s + Number(i.overpayment || 0), 0),
