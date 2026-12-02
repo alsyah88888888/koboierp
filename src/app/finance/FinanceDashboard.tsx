@@ -15,7 +15,7 @@ import { CheckCircle2, Clock, Landmark } from "lucide-react";
 import { exportToExcel } from "@/lib/excel";
 import { useRouter } from "next/navigation";
 
-export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [] }: {
+export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [] }: {
     accounts: any[],
     ledger: any[],
     vendors: any[],
@@ -37,7 +37,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     overdueAR?: number,
     monthlyStats: { label: string, ap: number, ar: number }[],
     paymentHistory?: any[],
-    bankMutations?: any[]
+    bankMutations?: any[],
+    overpayments?: any[]
 }) {
     const { data: session } = useSession() as any;
     const userRole = session?.user?.role?.toUpperCase() || "";
@@ -62,7 +63,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const [selectedHistoryItem, setSelectedHistoryItem] = useState<any>(null);
     const [arHistoryMonth, setArHistoryMonth] = useState<string>("ALL");
     const [apHistoryMonth, setApHistoryMonth] = useState<string>("ALL");
-    const [activeTab, setActiveTab] = useState<"ledger" | "ap" | "ar" | "checker" | "purchase_requests" | "history" | "bank_reconciliation" | "tax_efaktur">("ledger");
+    const [activeTab, setActiveTab] = useState<"ledger" | "ap" | "ar" | "overpayments" | "checker" | "purchase_requests" | "history" | "bank_reconciliation" | "tax_efaktur">("ledger");
+    const [overpaymentFilter, setOverpaymentFilter] = useState<"ALL" | "SALE" | "PURCHASE">("ALL");
     const [loading, setLoading] = useState<string | null>(null);
     const [isClient, setIsClient] = useState(false);
     const [editingTransaction, setEditingTransaction] = useState<any | null>(null);
@@ -175,8 +177,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const handleEditPaymentSubmit = async () => {
         if (!editPaymentModal) return;
         const amount = Number(editPaymentAmount);
-        if (isNaN(amount) || amount < 0 || amount > editPaymentModal.total) {
-            alert("Jumlah tidak valid atau melebihi total tagihan.");
+        if (isNaN(amount) || amount < 0) {
+            alert("Jumlah pembayaran tidak valid.");
             return;
         }
         if (amount > 0 && !editBankId) {
@@ -184,9 +186,12 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             return;
         }
         
+        const overpayment = Math.max(0, amount - editPaymentModal.total);
         const msg = amount === 0 
             ? `Apakah Anda yakin ingin membatalkan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} ini? Status pembayaran akan dikembalikan menjadi CREDIT dan jurnal pembayaran akan dihapus.`
-            : `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?`;
+            : overpayment > 0
+                ? `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?\n\nTerdapat Kelebihan Bayar sebesar ${formatCurrency(overpayment)} yang akan otomatis dicatat di data Kelebihan Bayar.`
+                : `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?`;
             
         if (!confirm(msg)) return;
         
@@ -263,11 +268,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         window.print();
     };
 
-    const handleVerifyPayment = async (type: "PURCHASE" | "SALE", id: string, status: "PAID" | "CREDIT" | "PENDING" | "PARTIAL", partialAmount?: number, pDate?: Date, bankAccountId?: string) => {
+    const handleVerifyPayment = async (type: "PURCHASE" | "SALE", id: string, status: "PAID" | "CREDIT" | "PENDING" | "PARTIAL", partialAmount?: number, pDate?: Date, bankAccountId?: string, overpaymentAmount?: number) => {
+        const overpayText = overpaymentAmount && overpaymentAmount > 0
+            ? `\n\nTermasuk Kelebihan Bayar: ${formatCurrency(overpaymentAmount)} (akan otomatis masuk ke data Kelebihan Bayar ${type === "SALE" ? "Pelanggan" : "Supplier"}).`
+            : "";
         const msg = status === "PAID"
-            ? `Konfirmasi pelunasan transaksi ini? ${pDate ? "Tanggal: " + format(pDate, "dd/MM/yyyy") : "Saldo Kas/Bank BCA akan otomatis terupdate."}`
+            ? `Konfirmasi pelunasan transaksi ini${partialAmount ? ` sebesar ${formatCurrency(partialAmount)}` : ""}? ${pDate ? "Tanggal: " + format(pDate, "dd/MM/yyyy") : "Saldo Kas/Bank BCA akan otomatis terupdate."}${overpayText}`
             : status === "PARTIAL"
-                ? `Konfirmasi pembayaran DP / Sebagian sebesar ${formatCurrency(partialAmount || 0)}? ${pDate ? "Tanggal: " + format(pDate, "dd/MM/yyyy") : ""}`
+                ? `Konfirmasi pembayaran DP / Sebagian sebesar ${formatCurrency(partialAmount || 0)}? ${pDate ? "Tanggal: " + format(pDate, "dd/MM/yyyy") : ""}${overpayText}`
                 : `Konfirmasi pencatatan sebagai ${type === "PURCHASE" ? "Hutang" : "Piutang"}?`;
 
         if (!confirm(msg)) return;
@@ -296,22 +304,25 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         if (!paymentModal) return;
         const remaining = paymentModal.total - paymentModal.alreadyPaid;
         const amount = Number(paymentAmount);
-        if (isNaN(amount) || amount <= 0 || amount > remaining) {
-            alert("Jumlah tidak valid atau melebihi sisa pembayaran.");
+        if (isNaN(amount) || amount <= 0) {
+            alert("Jumlah pembayaran harus lebih besar dari 0.");
             return;
         }
         if (!selectedBankId) {
-            alert("Pilih Akun Bank BCA terlebih dahulu.");
+            alert("Pilih Akun Bank / Kas terlebih dahulu.");
             return;
         }
+        const overpayment = Math.max(0, amount - remaining);
         const pDate = paymentDate ? new Date(paymentDate) : new Date();
-        const finalStatus = paymentStatusChoice === "PAID"
+        const finalStatus = overpayment > 0
             ? "PAID"
-            : paymentStatusChoice === "PARTIAL"
-                ? "PARTIAL"
-                : (amount >= remaining ? "PAID" : "PARTIAL");
+            : paymentStatusChoice === "PAID"
+                ? "PAID"
+                : paymentStatusChoice === "PARTIAL"
+                    ? "PARTIAL"
+                    : (amount >= remaining ? "PAID" : "PARTIAL");
         setPaymentModal(null);
-        handleVerifyPayment(paymentModal.type, paymentModal.id, finalStatus, amount, pDate, selectedBankId);
+        handleVerifyPayment(paymentModal.type, paymentModal.id, finalStatus, amount, pDate, selectedBankId, overpayment);
     };
 
     const handleReconcile = async (mutationId: string, transactionId: string) => {
@@ -557,6 +568,22 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         const sDate = s.updatedAt ? new Date(s.updatedAt) : null;
         return matchesSearch && sDate && (sDate.getMonth() + 1).toString() === arHistoryMonth;
     });
+
+    const filteredOverpayments = useMemo(() => {
+        return (overpayments || []).filter((op: any) => {
+            if (overpaymentFilter !== "ALL" && op.type !== overpaymentFilter) return false;
+            if (searchTerm.trim()) {
+                const q = searchTerm.toLowerCase();
+                const matchRef = (op.ref || "").toLowerCase().includes(q);
+                const matchPartner = (op.partner || "").toLowerCase().includes(q);
+                if (!matchRef && !matchPartner) return false;
+            }
+            return true;
+        });
+    }, [overpayments, overpaymentFilter, searchTerm]);
+
+    const totalOverpaymentAR = useMemo(() => (overpayments || []).filter((o: any) => o.type === "SALE").reduce((s: number, o: any) => s + Number(o.overpayment || 0), 0), [overpayments]);
+    const totalOverpaymentAP = useMemo(() => (overpayments || []).filter((o: any) => o.type === "PURCHASE").reduce((s: number, o: any) => s + Number(o.overpayment || 0), 0), [overpayments]);
 
     const handleExport = () => {
         if (activeTab === "ledger") {
@@ -1241,6 +1268,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                     { id: "ledger", label: "Ledger", icon: FileText, count: 0 },
                     { id: "ap", label: "AP (Hutang)", icon: ArrowDownCircle, count: pendingPurchases.filter((p: any) => p.paymentStatus !== 'PAID').length },
                     { id: "ar", label: "AR (Piutang)", icon: ArrowUpCircle, count: pendingSales.filter((s: any) => s.paymentStatus !== 'PAID').length },
+                    { id: "overpayments", label: "Kelebihan Bayar", icon: Sparkles, count: (overpayments || []).length },
                     { id: "checker", label: "Checker", icon: CheckCircle2, count: unverifiedReceipts.length },
                     { id: "purchase_requests", label: "Pengajuan", icon: Wallet, count: pendingPurchaseRequests.length },
                     { id: "history", label: "History", icon: Clock, count: (settledPurchases?.length || 0) + (settledSales?.length || 0) },
@@ -1279,6 +1307,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 {activeTab === "ledger" ? "General Ledger Feed" :
                                  activeTab === "ap" ? "Accounts Payable Control" :
                                  activeTab === "ar" ? "Accounts Receivable Control" :
+                                 activeTab === "overpayments" ? "Data Kelebihan Bayar (Deposit AR & AP)" :
                                  activeTab === "checker" ? "Logistics Verification Gate" :
                                  activeTab === "purchase_requests" ? "PR Approval Queue" :
                                  "Master Transaction History"}
@@ -1287,6 +1316,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 activeTab === "ledger" ? filteredLedger.length :
                                 activeTab === "ap" ? filteredPurchases.length :
                                 activeTab === "ar" ? filteredSales.length :
+                                activeTab === "overpayments" ? filteredOverpayments.length :
                                 activeTab === "checker" ? unverifiedReceipts.length :
                                 activeTab === "purchase_requests" ? filteredPurchaseRequests.length :
                                 0
@@ -2063,6 +2093,141 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                     </div>
                 )}
 
+                {activeTab === "overpayments" && (
+                    <div className="p-6 md:p-8 space-y-6">
+                        {/* Summary Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="p-6 rounded-2xl bg-indigo-50/70 border border-indigo-100 flex items-center justify-between">
+                                <div>
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-indigo-500">Kelebihan Bayar Pelanggan (Deposit AR)</p>
+                                    <p className="text-2xl font-black font-mono text-indigo-700 mt-1">{formatCurrency(totalOverpaymentAR)}</p>
+                                    <p className="text-[10px] font-bold text-slate-500 mt-1">
+                                        {(overpayments || []).filter((o: any) => o.type === "SALE").length} Faktur Penjualan • Uang lebih dari customer di kita (Akun 205)
+                                    </p>
+                                </div>
+                                <div className="p-3 bg-indigo-100 text-indigo-600 rounded-2xl">
+                                    <ArrowUpCircle className="h-6 w-6" />
+                                </div>
+                            </div>
+                            <div className="p-6 rounded-2xl bg-amber-50/70 border border-amber-100 flex items-center justify-between">
+                                <div>
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-amber-600">Kelebihan Bayar Supplier (Deposit AP)</p>
+                                    <p className="text-2xl font-black font-mono text-amber-700 mt-1">{formatCurrency(totalOverpaymentAP)}</p>
+                                    <p className="text-[10px] font-bold text-slate-500 mt-1">
+                                        {(overpayments || []).filter((o: any) => o.type === "PURCHASE").length} Nota LPB • Uang lebih pembayaran kita ke supplier (Akun 111)
+                                    </p>
+                                </div>
+                                <div className="p-3 bg-amber-100 text-amber-600 rounded-2xl">
+                                    <ArrowDownCircle className="h-6 w-6" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Filter Pills */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            {[
+                                { key: "ALL", label: `Semua (${(overpayments || []).length})` },
+                                { key: "SALE", label: `Pelanggan / AR (${(overpayments || []).filter((o: any) => o.type === "SALE").length})` },
+                                { key: "PURCHASE", label: `Supplier / AP (${(overpayments || []).filter((o: any) => o.type === "PURCHASE").length})` },
+                            ].map(f => (
+                                <button
+                                    key={f.key}
+                                    type="button"
+                                    onClick={() => setOverpaymentFilter(f.key as any)}
+                                    className={cn(
+                                        "px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border",
+                                        overpaymentFilter === f.key
+                                            ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                    )}
+                                >
+                                    {f.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Overpayments Table */}
+                        <div className="overflow-x-auto custom-scrollbar border border-slate-100 rounded-2xl">
+                            <table className="w-full text-sm text-left min-w-[900px]">
+                                <thead className="bg-slate-50/80 text-slate-500 border-b border-slate-100 text-[10px] uppercase tracking-widest font-black">
+                                    <tr>
+                                        <th className="px-6 py-4">Tanggal</th>
+                                        <th className="px-6 py-4">Kategori</th>
+                                        <th className="px-6 py-4">Mitra (Pelanggan / Supplier)</th>
+                                        <th className="px-6 py-4">No. Invoice / LPB</th>
+                                        <th className="px-6 py-4 text-right">Total Tagihan</th>
+                                        <th className="px-6 py-4 text-right">Total Dibayar</th>
+                                        <th className="px-6 py-4 text-right">Kelebihan Bayar</th>
+                                        {isAdminOrFinance && <th className="px-6 py-4 text-center">Aksi</th>}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {filteredOverpayments.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={isAdminOrFinance ? 8 : 7} className="px-6 py-12 text-center text-slate-400 italic font-bold text-xs">
+                                                Belum ada data kelebihan bayar.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        filteredOverpayments.map((op: any) => (
+                                            <tr key={`${op.type}-${op.id}-${op.ref}`} className="hover:bg-slate-50/70 transition-colors">
+                                                <td className="px-6 py-4 font-mono text-xs text-slate-500 whitespace-nowrap">
+                                                    {isClient && (op.updatedAt || op.date) ? format(new Date(op.updatedAt || op.date), "dd MMM yyyy") : "..."}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap">
+                                                    <span className={cn(
+                                                        "px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
+                                                        op.type === "SALE"
+                                                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                            : "bg-amber-50 text-amber-700 border-amber-200"
+                                                    )}>
+                                                        {op.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)"}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-4 font-black text-slate-900">{op.partner}</td>
+                                                <td className="px-6 py-4 font-mono text-xs font-bold text-slate-600">{op.ref}</td>
+                                                <td className="px-6 py-4 text-right font-mono text-xs font-bold text-slate-600">{formatCurrency(op.grandTotal)}</td>
+                                                <td className="px-6 py-4 text-right font-mono text-xs font-black text-slate-900">{formatCurrency(op.paidAmount)}</td>
+                                                <td className="px-6 py-4 text-right whitespace-nowrap">
+                                                    <span className={cn(
+                                                        "px-3 py-1.5 rounded-xl font-mono text-xs font-black border",
+                                                        op.type === "SALE"
+                                                            ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                            : "bg-amber-50 text-amber-700 border-amber-200"
+                                                    )}>
+                                                        +{formatCurrency(op.overpayment)}
+                                                    </span>
+                                                </td>
+                                                {isAdminOrFinance && (
+                                                    <td className="px-6 py-4 text-center whitespace-nowrap">
+                                                        <button
+                                                            onClick={() => handleOpenEditPayment({
+                                                                id: op.id,
+                                                                deliveryNumber: op.ref,
+                                                                receiptNumber: op.ref,
+                                                                buyerName: op.partner,
+                                                                receivedFrom: op.partner,
+                                                                total: op.grandTotal,
+                                                                paidAmount: op.paidAmount,
+                                                                paymentStatus: "PAID",
+                                                                updatedAt: op.updatedAt
+                                                            }, op.type)}
+                                                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest inline-flex items-center gap-1"
+                                                            title="Sesuaikan Nominal / Refund"
+                                                        >
+                                                            <Pencil className="h-3 w-3" /> Sesuaikan
+                                                        </button>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                )}
+
                 {activeTab === "history" && (
                     <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
                         {/* Settled Invoices Section */}
@@ -2124,7 +2289,12 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                         <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border bg-emerald-50 text-emerald-600 border-emerald-100">PELUNASAN</span>
                                                     </td>
                                                     <td className="px-8 py-5 text-right font-black font-mono tabular-nums tracking-tighter text-base text-emerald-600 whitespace-nowrap">
-                                                        {formatCurrency(Number(s.total))}
+                                                        <div>{formatCurrency(Number(s.paidAmount || s.total))}</div>
+                                                        {Number(s.paidAmount || 0) > Number(s.total || 0) && (
+                                                            <div className="text-[9px] font-black text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md inline-block mt-1">
+                                                                +Lebih {formatCurrency(Number(s.paidAmount) - Number(s.total))}
+                                                            </div>
+                                                        )}
                                                     </td>
                                                     {isAdminOrFinance && (
                                                         <td className="px-8 py-5 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
@@ -2234,7 +2404,12 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                         <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border bg-rose-50 text-rose-600 border-rose-100">PEMBAYARAN</span>
                                                     </td>
                                                     <td className="px-8 py-5 text-right font-black font-mono tabular-nums tracking-tighter text-base text-rose-600 whitespace-nowrap">
-                                                        {formatCurrency(Number(p.total))}
+                                                        <div>{formatCurrency(Number(p.paidAmount || p.total))}</div>
+                                                        {Number(p.paidAmount || 0) > Number(p.total || 0) && (
+                                                            <div className="text-[9px] font-black text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md inline-block mt-1">
+                                                                +Lebih {formatCurrency(Number(p.paidAmount) - Number(p.total))}
+                                                            </div>
+                                                        )}
                                                     </td>
                                                     {isAdminOrFinance && (
                                                         <td className="px-8 py-5 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
@@ -3116,8 +3291,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 if (!editPaymentModal) return null;
                 const remaining = editPaymentModal.total;
                 const currentAmount = Number(editPaymentAmount) || 0;
+                const overpayment = Math.max(0, currentAmount - remaining);
                 const isLunas = currentAmount >= remaining;
-                const isValid = currentAmount >= 0 && currentAmount <= (remaining + 1); // 0 is allowed (means revert/cancel)
+                const isValid = currentAmount >= 0; // 0 = batal, > remaining = kelebihan bayar
                 const isAR = editPaymentModal.type === "SALE";
 
                 return (
@@ -3178,10 +3354,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             />
                                         </div>
                                         {currentAmount > 0 && (
-                                            <div className="px-4">
-                                                <p className={cn("text-[10px] font-black uppercase tracking-widest", isLunas ? "text-emerald-500" : "text-blue-500")}>
-                                                    {isLunas ? "✓ Pelunasan Penuh" : <span>{isAR ? 'Sisa Piutang' : 'Sisa Hutang'}: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
+                                            <div className="px-2 space-y-2">
+                                                <p className={cn("text-[10px] font-black uppercase tracking-widest px-2", overpayment > 0 ? "text-indigo-600" : isLunas ? "text-emerald-500" : "text-blue-500")}>
+                                                    {overpayment > 0
+                                                        ? `✓ Pelunasan Penuh • Kelebihan Bayar: ${formatCurrency(overpayment)}`
+                                                        : isLunas
+                                                            ? "✓ Pelunasan Penuh"
+                                                            : <span>{isAR ? 'Sisa Piutang' : 'Sisa Hutang'}: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
                                                 </p>
+                                                {overpayment > 0 && (
+                                                    <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold leading-relaxed">
+                                                        💡 Kelebihan bayar sebesar <span className="font-mono font-black">{formatCurrency(overpayment)}</span> akan otomatis dicatat di menu <strong>Kelebihan Bayar</strong> ({isAR ? "Deposit Pelanggan / Akun 205" : "Deposit Supplier / Akun 111"}).
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                         {currentAmount === 0 && (
@@ -3298,8 +3483,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 const remaining = paymentModal.total - (paymentModal.alreadyPaid || 0);
                 const progress = paymentModal.total > 0 ? Math.round(((paymentModal.alreadyPaid || 0) / paymentModal.total) * 100) : 0;
                 const currentAmount = Number(paymentAmount) || 0;
-                const isLunas = paymentStatusChoice === "PAID" || (paymentStatusChoice === "AUTO" && currentAmount >= remaining);
-                const isValid = currentAmount > 0 && currentAmount <= (remaining + 1); // Allow small rounding margin
+                const overpayment = Math.max(0, currentAmount - remaining);
+                const isLunas = overpayment > 0 || paymentStatusChoice === "PAID" || (paymentStatusChoice === "AUTO" && currentAmount >= remaining);
+                const isValid = currentAmount > 0; // Allow overpayment cleanly -> recorded as Kelebihan Bayar
                 const isAR = paymentModal.type === "SALE";
 
                 return (
@@ -3366,10 +3552,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             />
                                         </div>
                                         {currentAmount > 0 && (
-                                            <div className="px-4">
-                                                <p className={cn("text-[10px] font-black uppercase tracking-widest", isLunas ? "text-emerald-500" : "text-blue-500")}>
-                                                    {isLunas ? "✓ Pelunasan Penuh" : <span>Sisa Tagihan Setelah Bayar: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
+                                            <div className="px-2 space-y-2">
+                                                <p className={cn("text-[10px] font-black uppercase tracking-widest px-2", overpayment > 0 ? "text-indigo-600" : isLunas ? "text-emerald-500" : "text-blue-500")}>
+                                                    {overpayment > 0
+                                                        ? `✓ Pelunasan Penuh • Kelebihan Bayar: ${formatCurrency(overpayment)}`
+                                                        : isLunas
+                                                            ? "✓ Pelunasan Penuh"
+                                                            : <span>Sisa Tagihan Setelah Bayar: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
                                                 </p>
+                                                {overpayment > 0 && (
+                                                    <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold leading-relaxed">
+                                                        💡 Pembayaran melebihi tagihan tidak masalah — selisih <span className="font-mono font-black">{formatCurrency(overpayment)}</span> otomatis tercatat sebagai <strong>Data Kelebihan Bayar</strong> ({isAR ? "Deposit Pelanggan / Akun 205" : "Deposit Supplier / Akun 111"}).
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                     </div>

@@ -6,6 +6,34 @@ import { revalidatePath } from "next/cache";
  * Strictly server-side logic for finance operations.
  */
 
+async function ensureOverpaymentAccount(tx: any, type: "PURCHASE" | "SALE") {
+    if (type === "SALE") {
+        let acc = await tx.financeAccount.findUnique({ where: { code: "205" } });
+        if (!acc) {
+            acc = await tx.financeAccount.create({
+                data: {
+                    code: "205",
+                    name: "Kelebihan Bayar Pelanggan (Deposit AR)",
+                    type: "LIABILITY"
+                }
+            });
+        }
+        return acc;
+    } else {
+        let acc = await tx.financeAccount.findUnique({ where: { code: "111" } });
+        if (!acc) {
+            acc = await tx.financeAccount.create({
+                data: {
+                    code: "111",
+                    name: "Kelebihan Bayar Supplier (Deposit AP)",
+                    type: "ASSET"
+                }
+            });
+        }
+        return acc;
+    }
+}
+
 async function syncCustomerBalanceAfterPayment(tx: any, buyerName: string) {
     const deliveries = await tx.salesDelivery.findMany({
         where: { buyerName: buyerName, isVoid: false },
@@ -198,7 +226,11 @@ export async function updatePaymentStatusService(
             party = receipt.receivedFrom;
             amount = Math.round(Number(receipt.grandTotal || 0));
             const currentPaid = Math.round(Number(receipt.paidAmount || 0));
-            const toPay = partialAmount ? Math.round(Number(partialAmount)) : (status === "PAID" ? amount - currentPaid : 0);
+            const remainingBill = Math.max(0, amount - currentPaid);
+            const toPay = partialAmount ? Math.round(Number(partialAmount)) : (status === "PAID" ? remainingBill : 0);
+            const appliedToBill = Math.min(toPay, remainingBill);
+            const overpayment = Math.max(0, toPay - remainingBill);
+            const overpayNote = overpayment > 0 ? ` (Kelebihan Bayar: Rp ${overpayment.toLocaleString('id-ID')})` : "";
 
             let newStatus = status;
             if (status === "PAID") {
@@ -224,6 +256,7 @@ export async function updatePaymentStatusService(
             const apAccount = await tx.financeAccount.findUnique({ where: { code: '201' } });
             const taxAccount = await tx.financeAccount.findUnique({ where: { code: '106' } });
             const discAccount = await tx.financeAccount.findUnique({ where: { code: '502' } });
+            const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "PURCHASE") : null;
 
             if (previousStatus === "PENDING" && (status === "CREDIT" || status === "PARTIAL")) {
                 if (invAccount && apAccount) {
@@ -247,9 +280,14 @@ export async function updatePaymentStatusService(
 
                 if (status === "PARTIAL" && toPay > 0 && apAccount && bankAccount) {
                     const dpDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Pembayaran DP Hutang: ${reference} (${party})`, amount: toPay as any, type: "DEBIT", accountId: apAccount.id, date: dpDate, createdById: userId } });
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar DP): ${reference} (${party})`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: dpDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: dpDate, referenceNumber: reference, description: `Pembayaran DP Pembelian ke ${party}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
+                    if (appliedToBill > 0) {
+                        await tx.journalEntry.create({ data: { description: `Pembayaran DP Hutang: ${reference} (${party})`, amount: appliedToBill as any, type: "DEBIT", accountId: apAccount.id, date: dpDate, createdById: userId } });
+                    }
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: dpDate, createdById: userId } });
+                    }
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar DP): ${reference} (${party})${overpayNote}`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: dpDate, createdById: userId } });
+                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: dpDate, referenceNumber: reference, description: `Pembayaran DP Pembelian ke ${party}${overpayNote}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
                     await syncVendorBalanceAfterPayment(tx, party);
                 }
             } else if (previousStatus === "PENDING" && status === "PAID") {
@@ -258,11 +296,15 @@ export async function updatePaymentStatusService(
                     const totalDiscount = Math.round(Number(receipt.totalDiscount || 0));
                     const taxAmount = Math.round(Number(receipt.taxAmount || 0));
                     const finalGrandTotal = Math.round(Number(receipt.grandTotal || 0));
+                    const actualPaid = toPay > 0 ? toPay : finalGrandTotal;
 
                     const payDate = paymentDate || new Date();
                     await tx.journalEntry.create({ data: { description: `Persediaan (Lunas Kas): ${reference} (${party})`, amount: subtotal as any, type: "DEBIT", accountId: invAccount.id, date: payDate, createdById: userId } });
-                    await tx.journalEntry.create({ data: { description: `Pembelian Tunai (Bank): ${reference} (${party})`, amount: finalGrandTotal as any, type: "CREDIT", accountId: bankAccount.id, date: payDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: payDate, referenceNumber: reference, description: `Pembayaran Lunas Pembelian ke ${party}`, amount: finalGrandTotal as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: payDate, createdById: userId } });
+                    }
+                    await tx.journalEntry.create({ data: { description: `Pembelian Tunai (Bank): ${reference} (${party})${overpayNote}`, amount: actualPaid as any, type: "CREDIT", accountId: bankAccount.id, date: payDate, createdById: userId } });
+                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: payDate, referenceNumber: reference, description: `Pembayaran Lunas Pembelian ke ${party}${overpayNote}`, amount: actualPaid as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
 
                     if (taxAccount && taxAmount > 0) {
                         await tx.journalEntry.create({ data: { description: `PPN Masukan: ${reference}`, amount: taxAmount as any, type: "DEBIT", accountId: taxAccount.id, date: payDate, createdById: userId } });
@@ -271,12 +313,18 @@ export async function updatePaymentStatusService(
                         await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${reference}`, amount: totalDiscount as any, type: "CREDIT", accountId: discAccount.id, date: payDate, createdById: userId } });
                     }
                 }
-            } else if ((previousStatus === "CREDIT" || previousStatus === "PARTIAL") && (status === "PAID" || status === "PARTIAL")) {
+                await syncVendorBalanceAfterPayment(tx, party);
+            } else if ((previousStatus === "CREDIT" || previousStatus === "PARTIAL" || previousStatus === "PAID") && (status === "PAID" || status === "PARTIAL")) {
                 if (apAccount && bankAccount && toPay > 0) {
                     const activePayDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Pembayaran ${status === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Hutang: ${reference} (${party})`, amount: toPay as any, type: "DEBIT", accountId: apAccount.id, date: activePayDate, createdById: userId } });
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar): ${reference} (${party})`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: activePayDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: activePayDate, referenceNumber: reference, description: `Pelunasan Hutang ke ${party}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
+                    if (appliedToBill > 0) {
+                        await tx.journalEntry.create({ data: { description: `Pembayaran ${status === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Hutang: ${reference} (${party})`, amount: appliedToBill as any, type: "DEBIT", accountId: apAccount.id, date: activePayDate, createdById: userId } });
+                    }
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: activePayDate, createdById: userId } });
+                    }
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar): ${reference} (${party})${overpayNote}`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: activePayDate, createdById: userId } });
+                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: activePayDate, referenceNumber: reference, description: `Pelunasan Hutang ke ${party}${overpayNote}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
                 }
                 await syncVendorBalanceAfterPayment(tx, party);
             }
@@ -297,7 +345,11 @@ export async function updatePaymentStatusService(
             const deliveryRaw: any[] = await tx.$queryRawUnsafe(`SELECT "grandTotal", "taxAmount", "totalDiscount", "paidAmount" FROM "SalesDelivery" WHERE id = $1`, id);
             amount = Math.round(Number(deliveryRaw[0]?.grandTotal || 0));
             const currentPaid = Math.round(Number(deliveryRaw[0]?.paidAmount || 0));
-            const toReceive = partialAmount ? Math.round(Number(partialAmount)) : (status === "PAID" ? amount - currentPaid : 0);
+            const remainingBill = Math.max(0, amount - currentPaid);
+            const toReceive = partialAmount ? Math.round(Number(partialAmount)) : (status === "PAID" ? remainingBill : 0);
+            const appliedToBill = Math.min(toReceive, remainingBill);
+            const overpayment = Math.max(0, toReceive - remainingBill);
+            const overpayNote = overpayment > 0 ? ` (Kelebihan Bayar: Rp ${overpayment.toLocaleString('id-ID')})` : "";
 
             const taxAmountValue = Math.round(Number(deliveryRaw[0]?.taxAmount || 0));
             const totalDiscountNominal = Math.round(Number(deliveryRaw[0]?.totalDiscount || 0));
@@ -326,6 +378,7 @@ export async function updatePaymentStatusService(
             const salesAccount = await tx.financeAccount.findUnique({ where: { code: '401' } });
             const taxAccountRef = await tx.financeAccount.findUnique({ where: { code: '202' } });
             const discountAccount = await tx.financeAccount.findUnique({ where: { code: '402' } });
+            const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "SALE") : null;
 
             const grossAmount = Math.round(delivery.items.reduce((sum: number, i: any) => sum + (i.quantity * Number(i.salesPrice)), 0));
             let totalItemDiscounts = 0;
@@ -347,28 +400,30 @@ export async function updatePaymentStatusService(
                         await tx.journalEntry.create({ data: { description: `PPN Keluaran: ${reference}`, amount: taxAmountValue as any, type: "CREDIT", accountId: taxAccountRef.id, date: txRecogDate, createdById: userId } });
                     }
                 }
-                const customer = await tx.customer.findFirst({ where: { name: party } });
-                if (customer) {
-                    await tx.customer.update({ where: { id: customer.id }, data: { balance: { increment: amount } } });
-                }
+                await syncCustomerBalanceAfterPayment(tx, party);
 
                 if (status === "PARTIAL" && toReceive > 0 && arAccount && bankAccount) {
                     const dpRecDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Terima DP): ${reference} (${party})`, amount: toReceive as any, type: "DEBIT", accountId: bankAccount.id, date: dpRecDate, createdById: userId } });
-                    await tx.journalEntry.create({ data: { description: `Penyelesaian Piutang (DP): ${reference} (${party})`, amount: toReceive as any, type: "CREDIT", accountId: arAccount.id, date: dpRecDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: dpRecDate, referenceNumber: reference, description: `Terima DP Penjualan dari ${party}`, amount: toReceive as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
-                    const customerAgain = await tx.customer.findFirst({ where: { name: party } });
-                    if (customerAgain) {
-                        await tx.customer.update({ where: { id: customerAgain.id }, data: { balance: { decrement: toReceive } } });
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Terima DP): ${reference} (${party})${overpayNote}`, amount: toReceive as any, type: "DEBIT", accountId: bankAccount.id, date: dpRecDate, createdById: userId } });
+                    if (appliedToBill > 0) {
+                        await tx.journalEntry.create({ data: { description: `Penyelesaian Piutang (DP): ${reference} (${party})`, amount: appliedToBill as any, type: "CREDIT", accountId: arAccount.id, date: dpRecDate, createdById: userId } });
                     }
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`, amount: overpayment as any, type: "CREDIT", accountId: overpayAccount.id, date: dpRecDate, createdById: userId } });
+                    }
+                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: dpRecDate, referenceNumber: reference, description: `Terima DP Penjualan dari ${party}${overpayNote}`, amount: toReceive as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
+                    await syncCustomerBalanceAfterPayment(tx, party);
                 }
             } else if (previousStatus === "PENDING" && status === "PAID") {
                 if (bankAccount && salesAccount) {
                     const fullRecDate = paymentDate || new Date();
                     const actualReceived = toReceive > 0 ? toReceive : amount;
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Penjualan Tunai): ${reference} (${party})`, amount: actualReceived as any, type: "DEBIT", accountId: bankAccount.id, date: fullRecDate, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Penjualan Tunai): ${reference} (${party})${overpayNote}`, amount: actualReceived as any, type: "DEBIT", accountId: bankAccount.id, date: fullRecDate, createdById: userId } });
                     await tx.journalEntry.create({ data: { description: `Pendapatan Penjualan: ${reference}`, amount: grossAmount as any, type: "CREDIT", accountId: salesAccount.id, date: fullRecDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: fullRecDate, referenceNumber: reference, description: `Penerimaan Lunas Penjualan dari ${party}`, amount: actualReceived as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`, amount: overpayment as any, type: "CREDIT", accountId: overpayAccount.id, date: fullRecDate, createdById: userId } });
+                    }
+                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: fullRecDate, referenceNumber: reference, description: `Penerimaan Lunas Penjualan dari ${party}${overpayNote}`, amount: actualReceived as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
 
                     if (discountAccount && totalAllDiscounts > 0) {
                         await tx.journalEntry.create({ data: { description: `Potongan Penjualan: ${reference}`, amount: totalAllDiscounts as any, type: "DEBIT", accountId: discountAccount.id, date: fullRecDate, createdById: userId } });
@@ -377,12 +432,18 @@ export async function updatePaymentStatusService(
                         await tx.journalEntry.create({ data: { description: `PPN Keluaran: ${reference}`, amount: taxAmountValue as any, type: "CREDIT", accountId: taxAccountRef.id, date: fullRecDate, createdById: userId } });
                     }
                 }
-            } else if ((previousStatus === "CREDIT" || previousStatus === "PARTIAL") && (status === "PAID" || status === "PARTIAL")) {
+                await syncCustomerBalanceAfterPayment(tx, party);
+            } else if ((previousStatus === "CREDIT" || previousStatus === "PARTIAL" || previousStatus === "PAID") && (status === "PAID" || status === "PARTIAL")) {
                 if (bankAccount && arAccount && toReceive > 0) {
                     const instRecDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Penerimaan ${status === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Piutang: ${reference} (${party})`, amount: toReceive as any, type: "DEBIT", accountId: bankAccount.id, date: instRecDate, createdById: userId } });
-                    await tx.journalEntry.create({ data: { description: `Penyelesaian Piutang: ${reference} (${party})`, amount: toReceive as any, type: "CREDIT", accountId: arAccount.id, date: instRecDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: instRecDate, referenceNumber: reference, description: `Penerimaan Piutang dari ${party}`, amount: toReceive as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Penerimaan ${status === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Piutang: ${reference} (${party})${overpayNote}`, amount: toReceive as any, type: "DEBIT", accountId: bankAccount.id, date: instRecDate, createdById: userId } });
+                    if (appliedToBill > 0) {
+                        await tx.journalEntry.create({ data: { description: `Penyelesaian Piutang: ${reference} (${party})`, amount: appliedToBill as any, type: "CREDIT", accountId: arAccount.id, date: instRecDate, createdById: userId } });
+                    }
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`, amount: overpayment as any, type: "CREDIT", accountId: overpayAccount.id, date: instRecDate, createdById: userId } });
+                    }
+                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: instRecDate, referenceNumber: reference, description: `Penerimaan Piutang dari ${party}${overpayNote}`, amount: toReceive as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
                 }
                 await syncCustomerBalanceAfterPayment(tx, party);
             }
@@ -750,7 +811,9 @@ export async function editSettledPaymentService(
                         { description: { startsWith: `Penyelesaian Piutang: ${reference}` } },
                         { description: { startsWith: `Penerimaan DP/Sebagian Piutang: ${reference}` } },
                         { description: { startsWith: `Penyelesaian Piutang (DP): ${reference}` } },
-                        { description: { startsWith: `Kas Bank (Penjualan Tunai): ${reference}` } }
+                        { description: { startsWith: `Kas Bank (Terima DP): ${reference}` } },
+                        { description: { startsWith: `Kas Bank (Penjualan Tunai): ${reference}` } },
+                        { description: { startsWith: `Kelebihan Bayar Pelanggan: ${reference}` } }
                     ]
                 }
             });
@@ -801,9 +864,13 @@ export async function editSettledPaymentService(
 
             if (newPaidAmount > 0) {
                 const toReceive = Math.round(Number(newPaidAmount));
+                const appliedToBill = Math.min(toReceive, totalAmount);
+                const overpayment = Math.max(0, toReceive - totalAmount);
+                const overpayNote = overpayment > 0 ? ` (Kelebihan Bayar: Rp ${overpayment.toLocaleString('id-ID')})` : "";
+
                 if (overrideStatus === "PAID" || toReceive >= totalAmount) {
                     newStatus = "PAID";
-                    finalPaidAmount = Math.min(toReceive, totalAmount);
+                    finalPaidAmount = toReceive;
                 } else {
                     newStatus = "PARTIAL";
                     finalPaidAmount = toReceive;
@@ -813,12 +880,13 @@ export async function editSettledPaymentService(
                 const bankAccount = bankAccountId 
                     ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
                     : await tx.financeAccount.findUnique({ where: { code: '102' } });
+                const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "SALE") : null;
 
                 if (bankAccount && arAccount && toReceive > 0) {
                     const instRecDate = paymentDate || new Date();
                     await tx.journalEntry.create({
                         data: {
-                            description: `Penerimaan ${newStatus === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Piutang: ${reference} (${party})`,
+                            description: `Penerimaan ${newStatus === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Piutang: ${reference} (${party})${overpayNote}`,
                             amount: toReceive as any,
                             type: "DEBIT",
                             accountId: bankAccount.id,
@@ -826,24 +894,30 @@ export async function editSettledPaymentService(
                             createdById: userId
                         }
                     });
-                    await tx.journalEntry.create({
-                        data: {
-                            description: `Penyelesaian Piutang: ${reference} (${party})`,
-                            amount: toReceive as any,
-                            type: "CREDIT",
-                            accountId: arAccount.id,
-                            date: instRecDate,
-                            createdById: userId
-                        }
-                    });
-                }
-
-                // Update customer balance: decrement by the new paid amount
-                if (customer && toReceive > 0) {
-                    await tx.customer.update({
-                        where: { id: customer.id },
-                        data: { balance: { decrement: toReceive } }
-                    });
+                    if (appliedToBill > 0) {
+                        await tx.journalEntry.create({
+                            data: {
+                                description: `Penyelesaian Piutang: ${reference} (${party})`,
+                                amount: appliedToBill as any,
+                                type: "CREDIT",
+                                accountId: arAccount.id,
+                                date: instRecDate,
+                                createdById: userId
+                            }
+                        });
+                    }
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({
+                            data: {
+                                description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`,
+                                amount: overpayment as any,
+                                type: "CREDIT",
+                                accountId: overpayAccount.id,
+                                date: instRecDate,
+                                createdById: userId
+                            }
+                        });
+                    }
                 }
             }
 
@@ -879,7 +953,8 @@ export async function editSettledPaymentService(
                         { description: { startsWith: `Pembayaran Sebagian Hutang: ${reference}` } },
                         { description: { startsWith: `Pembayaran Pelunasan Hutang: ${reference}` } },
                         { description: { startsWith: `Kas Bank (Keluar): ${reference}` } },
-                        { description: { startsWith: `Pembelian Tunai (Bank): ${reference}` } }
+                        { description: { startsWith: `Pembelian Tunai (Bank): ${reference}` } },
+                        { description: { startsWith: `Kelebihan Bayar Supplier: ${reference}` } }
                     ]
                 }
             });
@@ -931,9 +1006,13 @@ export async function editSettledPaymentService(
 
             if (newPaidAmount > 0) {
                 const toPay = Math.round(Number(newPaidAmount));
+                const appliedToBill = Math.min(toPay, totalAmount);
+                const overpayment = Math.max(0, toPay - totalAmount);
+                const overpayNote = overpayment > 0 ? ` (Kelebihan Bayar: Rp ${overpayment.toLocaleString('id-ID')})` : "";
+
                 if (overrideStatus === "PAID" || toPay >= totalAmount) {
                     newStatus = "PAID";
-                    finalPaidAmount = Math.min(toPay, totalAmount);
+                    finalPaidAmount = toPay;
                 } else {
                     newStatus = "PARTIAL";
                     finalPaidAmount = toPay;
@@ -943,22 +1022,37 @@ export async function editSettledPaymentService(
                 const bankAccount = bankAccountId 
                     ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
                     : await tx.financeAccount.findUnique({ where: { code: '102' } });
+                const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "PURCHASE") : null;
 
                 if (apAccount && bankAccount && toPay > 0) {
                     const activePayDate = paymentDate || new Date();
+                    if (appliedToBill > 0) {
+                        await tx.journalEntry.create({
+                            data: {
+                                description: `Pembayaran ${newStatus === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Hutang: ${reference} (${party})`,
+                                amount: appliedToBill as any,
+                                type: "DEBIT",
+                                accountId: apAccount.id,
+                                date: activePayDate,
+                                createdById: userId
+                            }
+                        });
+                    }
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({
+                            data: {
+                                description: `Kelebihan Bayar Supplier: ${reference} (${party})`,
+                                amount: overpayment as any,
+                                type: "DEBIT",
+                                accountId: overpayAccount.id,
+                                date: activePayDate,
+                                createdById: userId
+                            }
+                        });
+                    }
                     await tx.journalEntry.create({
                         data: {
-                            description: `Pembayaran ${newStatus === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Hutang: ${reference} (${party})`,
-                            amount: toPay as any,
-                            type: "DEBIT",
-                            accountId: apAccount.id,
-                            date: activePayDate,
-                            createdById: userId
-                        }
-                    });
-                    await tx.journalEntry.create({
-                        data: {
-                            description: `Kas Bank (Keluar): ${reference} (${party})`,
+                            description: `Kas Bank (Keluar): ${reference} (${party})${overpayNote}`,
                             amount: toPay as any,
                             type: "CREDIT",
                             accountId: bankAccount.id,
@@ -1033,15 +1127,18 @@ export async function updateGroupedPaymentStatusService(
 
     if (status === "PARTIAL" || partialAmount) {
         let remainingToDistribute = Number(partialAmount) || 0;
-        for (const d of deliveries) {
+        for (let idx = 0; idx < deliveries.length; idx++) {
+            const d = deliveries[idx];
             if (remainingToDistribute <= 0) break;
             const amount = Math.round(Number(d.grandTotal || 0));
             const currentPaid = Math.round(Number(d.paidAmount || 0));
-            const unpaid = amount - currentPaid;
+            const unpaid = Math.max(0, amount - currentPaid);
+            const isLast = idx === deliveries.length - 1;
 
-            if (unpaid > 0) {
-                const payForThis = Math.min(unpaid, remainingToDistribute);
-                const newStatus = status === "PAID" ? "PAID" : ((payForThis === unpaid && d.paymentStatus !== "PENDING") ? "PAID" : "PARTIAL");
+            if (unpaid > 0 || (isLast && remainingToDistribute > 0)) {
+                // On the last delivery, include any excess payment so overpayment is properly recorded instead of dropped
+                const payForThis = isLast ? remainingToDistribute : Math.min(unpaid, remainingToDistribute);
+                const newStatus = (status === "PAID" || payForThis >= unpaid) ? "PAID" : "PARTIAL";
                 await updatePaymentStatusService("SALE", d.id, newStatus, payForThis, paymentDate, userId, bankAccountId);
                 remainingToDistribute -= payForThis;
             }

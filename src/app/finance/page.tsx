@@ -44,7 +44,9 @@ export default async function FinancePage() {
         currentMonthPaidARRes,
         dueSoonAPRes,
         overdueARRes,
-        bankMutations
+        bankMutations,
+        arOverpaymentsRaw,
+        apOverpaymentsRaw
     ] = await Promise.all([
         getBalanceSheet().catch(() => []),
         prisma.journalEntry.findMany({
@@ -242,7 +244,37 @@ export default async function FinancePage() {
                 financeTransaction: { select: { id: true, description: true, amount: true, date: true, referenceNumber: true } }
             },
             orderBy: { date: 'desc' },
-        }).catch(() => [])
+        }).catch(() => []),
+        prisma.$queryRaw`
+            SELECT
+                COALESCE("invoiceNumber", "deliveryNumber") as ref,
+                MAX("buyerName") as partner,
+                MAX("id") as id,
+                MAX("updatedAt") as "updatedAt",
+                MAX("date") as date,
+                SUM("grandTotal") as "grandTotal",
+                SUM("paidAmount") as "paidAmount",
+                (SUM("paidAmount") - SUM("grandTotal")) as overpayment
+            FROM "SalesDelivery"
+            WHERE "isVoid" = false
+            GROUP BY COALESCE("invoiceNumber", "deliveryNumber")
+            HAVING SUM("paidAmount") > SUM("grandTotal") AND (SUM("paidAmount") - SUM("grandTotal")) >= 10
+            ORDER BY MAX("updatedAt") DESC
+        `.catch(() => []),
+        prisma.$queryRaw`
+            SELECT
+                "receiptNumber" as ref,
+                "receivedFrom" as partner,
+                "id" as id,
+                "updatedAt" as "updatedAt",
+                "date" as date,
+                "grandTotal" as "grandTotal",
+                "paidAmount" as "paidAmount",
+                ("paidAmount" - "grandTotal") as overpayment
+            FROM "GoodsReceipt"
+            WHERE "isVoid" = false AND "paidAmount" > "grandTotal" AND ("paidAmount" - "grandTotal") >= 10
+            ORDER BY "updatedAt" DESC
+        `.catch(() => [])
     ]);
 
     // Derive lean journalsByTxId in O(N) without duplicating full transaction objects inside each journal
@@ -355,6 +387,30 @@ export default async function FinancePage() {
         total: calculateTotal(s.grandTotal, s.items, 'salesPrice')
     })));
     const serializedBankMutations = serializeDecimal(bankMutations || []);
+    const serializedOverpayments = [
+        ...((arOverpaymentsRaw as any[]) || []).map((r: any) => ({
+            id: String(r.id),
+            type: "SALE" as const,
+            ref: String(r.ref || "-"),
+            partner: String(r.partner || "-"),
+            date: r.date ? new Date(r.date).toISOString() : null,
+            updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
+            grandTotal: Math.round(Number(r.grandTotal || 0)),
+            paidAmount: Math.round(Number(r.paidAmount || 0)),
+            overpayment: Math.round(Number(r.overpayment || 0)),
+        })),
+        ...((apOverpaymentsRaw as any[]) || []).map((r: any) => ({
+            id: String(r.id),
+            type: "PURCHASE" as const,
+            ref: String(r.ref || "-"),
+            partner: String(r.partner || "-"),
+            date: r.date ? new Date(r.date).toISOString() : null,
+            updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
+            grandTotal: Math.round(Number(r.grandTotal || 0)),
+            paidAmount: Math.round(Number(r.paidAmount || 0)),
+            overpayment: Math.round(Number(r.overpayment || 0)),
+        })),
+    ].sort((a, b) => new Date(b.updatedAt || b.date || 0).getTime() - new Date(a.updatedAt || a.date || 0).getTime());
 
     // Process Monthly Stats
     const monthlyStats = [];
@@ -399,6 +455,7 @@ export default async function FinancePage() {
             overdueAR={Number(overdueARRes?._sum?.grandTotal || 0) - Number(overdueARRes?._sum?.paidAmount || 0)}
             monthlyStats={monthlyStats}
             bankMutations={serializedBankMutations}
+            overpayments={serializedOverpayments}
         />
     );
 }
