@@ -1155,3 +1155,448 @@ export async function updateGroupedPaymentStatusService(
 
     return { success: true };
 }
+
+/**
+ * OPSI A: Apply existing customer/supplier Overpayment (Deposit AR 205 / AP 111)
+ * to settle an open Sales Invoice (AR) or Purchase Receipt (AP) without touching Cash/Bank.
+ */
+export async function applyOverpaymentToBillService(
+    type: "PURCHASE" | "SALE",
+    targetId: string,
+    requestedAmount: number,
+    paymentDate?: Date,
+    userId?: string,
+    preferredSourceRef?: string
+) {
+    const { getPrisma } = require("@/lib/prisma");
+    const prisma = getPrisma();
+
+    const amountToApply = Math.round(Number(requestedAmount || 0));
+    if (!Number.isFinite(amountToApply) || amountToApply <= 0) {
+        throw new Error("Jumlah potongan kelebihan bayar harus lebih besar dari 0.");
+    }
+
+    const txDate = paymentDate || new Date();
+
+    const result = await prisma.$transaction(async (tx: any) => {
+        if (type === "SALE") {
+            // 1. Load target SalesDelivery rows (supports both single ID and GROUP_<invoiceNumber>)
+            let targetDeliveries: any[] = [];
+            let targetRef = "";
+            if (targetId.startsWith("GROUP_")) {
+                const inv = targetId.replace("GROUP_", "");
+                targetDeliveries = await tx.salesDelivery.findMany({
+                    where: { OR: [{ invoiceNumber: inv }, { deliveryNumber: inv }], isVoid: false },
+                    include: { items: true },
+                    orderBy: { createdAt: "asc" }
+                });
+                targetRef = inv;
+            } else {
+                const single = await tx.salesDelivery.findUnique({
+                    where: { id: targetId },
+                    include: { items: true }
+                });
+                if (single && !single.isVoid) {
+                    targetDeliveries = [single];
+                    targetRef = single.invoiceNumber || single.deliveryNumber;
+                }
+            }
+
+            if (targetDeliveries.length === 0) {
+                throw new Error("Faktur penjualan target tidak ditemukan.");
+            }
+
+            const party = String(targetDeliveries[0].buyerName || "").trim();
+            if (!party) throw new Error("Nama pelanggan tidak ditemukan pada faktur target.");
+
+            const targetIds = new Set(targetDeliveries.map((d: any) => d.id));
+            const totalTargetGrand = targetDeliveries.reduce((s: number, d: any) => s + Math.round(Number(d.grandTotal || 0)), 0);
+            const totalTargetPaid = targetDeliveries.reduce((s: number, d: any) => s + Math.round(Number(d.paidAmount || 0)), 0);
+            const remainingBill = Math.max(0, totalTargetGrand - totalTargetPaid);
+
+            if (remainingBill <= 0) {
+                throw new Error(`Faktur ${targetRef} sudah lunas.`);
+            }
+            if (amountToApply > remainingBill) {
+                throw new Error(`Jumlah potongan (Rp ${amountToApply.toLocaleString("id-ID")}) melebihi sisa tagihan (Rp ${remainingBill.toLocaleString("id-ID")}).`);
+            }
+
+            const arAccount = await tx.financeAccount.findUnique({ where: { code: "105" } });
+            const salesAccount = await tx.financeAccount.findUnique({ where: { code: "401" } });
+            const taxAccountRef = await tx.financeAccount.findUnique({ where: { code: "202" } });
+            const discountAccount = await tx.financeAccount.findUnique({ where: { code: "402" } });
+            const overpayAccount = await ensureOverpaymentAccount(tx, "SALE");
+
+            // 2. If any target delivery is still PENDING, recognize AR first so double-entry stays balanced
+            for (const d of targetDeliveries) {
+                if (d.paymentStatus === "PENDING" && arAccount && salesAccount) {
+                    const dAmount = Math.round(Number(d.grandTotal || 0));
+                    const dTax = Math.round(Number(d.taxAmount || 0));
+                    const dDiscHeader = Math.round(Number(d.totalDiscount || 0));
+                    const dGross = Math.round((d.items || []).reduce((sum: number, i: any) => sum + (Number(i.quantity || 0) * Number(i.salesPrice || 0)), 0));
+                    const dItemDisc = Math.round((d.items || []).reduce((sum: number, i: any) => sum + (Number(i.discount || 0)), 0));
+                    const dAllDisc = Math.round(dItemDisc + dDiscHeader);
+
+                    await tx.journalEntry.create({ data: { description: `Piutang Penjualan: ${d.deliveryNumber} (${party})`, amount: dAmount as any, type: "DEBIT", accountId: arAccount.id, date: txDate, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Pendapatan Penjualan: ${d.deliveryNumber}`, amount: dGross as any, type: "CREDIT", accountId: salesAccount.id, date: txDate, createdById: userId } });
+                    if (discountAccount && dAllDisc > 0) {
+                        await tx.journalEntry.create({ data: { description: `Potongan Penjualan: ${d.deliveryNumber}`, amount: dAllDisc as any, type: "DEBIT", accountId: discountAccount.id, date: txDate, createdById: userId } });
+                    }
+                    if (taxAccountRef && dTax > 0) {
+                        await tx.journalEntry.create({ data: { description: `PPN Keluaran: ${d.deliveryNumber}`, amount: dTax as any, type: "CREDIT", accountId: taxAccountRef.id, date: txDate, createdById: userId } });
+                    }
+                }
+            }
+
+            // 3. Find all available overpayment source invoice groups for the same customer (excluding target rows)
+            const allCustomerDeliveries = await tx.salesDelivery.findMany({
+                where: {
+                    isVoid: false,
+                    buyerName: { equals: party, mode: "insensitive" }
+                },
+                select: {
+                    id: true,
+                    invoiceNumber: true,
+                    deliveryNumber: true,
+                    date: true,
+                    updatedAt: true,
+                    grandTotal: true,
+                    paidAmount: true,
+                    paymentStatus: true
+                },
+                orderBy: [{ date: "asc" }, { createdAt: "asc" }]
+            });
+
+            const sourceGroupMap = new Map<string, { ref: string; earliestDate: number; rows: any[]; sumGrand: number; sumPaid: number }>();
+            for (const row of allCustomerDeliveries) {
+                if (targetIds.has(row.id)) continue;
+                const ref = row.invoiceNumber || row.deliveryNumber;
+                if (ref === targetRef) continue;
+                const existing = sourceGroupMap.get(ref);
+                const rowGrand = Math.round(Number(row.grandTotal || 0));
+                const rowPaid = Math.round(Number(row.paidAmount || 0));
+                const rowTime = new Date(row.date || row.updatedAt || 0).getTime();
+                if (!existing) {
+                    sourceGroupMap.set(ref, {
+                        ref,
+                        earliestDate: rowTime,
+                        rows: [{ ...row, grandNum: rowGrand, paidNum: rowPaid }],
+                        sumGrand: rowGrand,
+                        sumPaid: rowPaid
+                    });
+                } else {
+                    existing.earliestDate = Math.min(existing.earliestDate, rowTime);
+                    existing.rows.push({ ...row, grandNum: rowGrand, paidNum: rowPaid });
+                    existing.sumGrand += rowGrand;
+                    existing.sumPaid += rowPaid;
+                }
+            }
+
+            let sourceGroups = Array.from(sourceGroupMap.values())
+                .map(g => ({ ...g, excess: Math.max(0, g.sumPaid - g.sumGrand) }))
+                .filter(g => g.excess >= 1);
+
+            if (preferredSourceRef && preferredSourceRef !== "AUTO") {
+                const chosen = sourceGroups.find(g => g.ref === preferredSourceRef);
+                if (!chosen) {
+                    throw new Error(`Faktur sumber kelebihan bayar (${preferredSourceRef}) tidak memiliki saldo lebih yang tersedia.`);
+                }
+                if (amountToApply > chosen.excess) {
+                    throw new Error(`Saldo kelebihan bayar pada ${preferredSourceRef} hanya Rp ${chosen.excess.toLocaleString("id-ID")}.`);
+                }
+                sourceGroups = [chosen];
+            } else {
+                // FIFO: oldest overpayment first
+                sourceGroups.sort((a, b) => a.earliestDate - b.earliestDate);
+            }
+
+            const totalAvailableOverpay = sourceGroups.reduce((s, g) => s + g.excess, 0);
+            if (totalAvailableOverpay < amountToApply) {
+                throw new Error(`Saldo kelebihan bayar pelanggan tidak mencukupi (tersedia Rp ${totalAvailableOverpay.toLocaleString("id-ID")}, diminta Rp ${amountToApply.toLocaleString("id-ID")}).`);
+            }
+
+            // 4. Deduct amountToApply from source overpayment rows
+            let remainingToDeduct = amountToApply;
+            const usedSources: { ref: string; amount: number }[] = [];
+
+            for (const grp of sourceGroups) {
+                if (remainingToDeduct <= 0) break;
+                let deductFromGrp = Math.min(grp.excess, remainingToDeduct);
+                if (deductFromGrp <= 0) continue;
+
+                // Sort rows inside group by largest individual excess first so paidAmount stays cleanly >= grandTotal where possible
+                const sortedRows = [...grp.rows].sort((a, b) => (b.paidNum - b.grandNum) - (a.paidNum - a.grandNum));
+                let leftForGrp = deductFromGrp;
+
+                // Pass 1: deduct from rows where paidNum > grandNum
+                for (const r of sortedRows) {
+                    if (leftForGrp <= 0) break;
+                    const rowExcess = Math.max(0, r.paidNum - r.grandNum);
+                    if (rowExcess > 0) {
+                        const take = Math.min(rowExcess, leftForGrp);
+                        await tx.salesDelivery.update({
+                            where: { id: r.id },
+                            data: { paidAmount: { decrement: take } }
+                        });
+                        r.paidNum -= take;
+                        leftForGrp -= take;
+                    }
+                }
+                // Pass 2 (fallback for mixed grouped rows where group sumPaid > sumGrand): deduct from remaining positive paidNum
+                if (leftForGrp > 0) {
+                    for (const r of sortedRows) {
+                        if (leftForGrp <= 0) break;
+                        if (r.paidNum > 0) {
+                            const take = Math.min(r.paidNum, leftForGrp);
+                            await tx.salesDelivery.update({
+                                where: { id: r.id },
+                                data: { paidAmount: { decrement: take } }
+                            });
+                            r.paidNum -= take;
+                            leftForGrp -= take;
+                        }
+                    }
+                }
+
+                const actuallyDeducted = deductFromGrp - leftForGrp;
+                if (actuallyDeducted > 0) {
+                    usedSources.push({ ref: grp.ref, amount: actuallyDeducted });
+                    remainingToDeduct -= actuallyDeducted;
+                }
+            }
+
+            if (remainingToDeduct > 0) {
+                throw new Error("Gagal memotong saldo kelebihan bayar secara penuh. Silakan refresh halaman dan coba lagi.");
+            }
+
+            // 5. Apply amountToApply to target SalesDelivery row(s)
+            let remainingToDistribute = amountToApply;
+            for (const d of targetDeliveries) {
+                if (remainingToDistribute <= 0) break;
+                const dGrand = Math.round(Number(d.grandTotal || 0));
+                const dPaid = Math.round(Number(d.paidAmount || 0));
+                const dUnpaid = Math.max(0, dGrand - dPaid);
+                if (dUnpaid <= 0) continue;
+
+                const applyHere = Math.min(dUnpaid, remainingToDistribute);
+                const newPaid = dPaid + applyHere;
+                const newStatus = newPaid >= dGrand ? "PAID" : "PARTIAL";
+
+                await tx.salesDelivery.update({
+                    where: { id: d.id },
+                    data: {
+                        paidAmount: { increment: applyHere },
+                        paymentStatus: newStatus as any
+                    }
+                });
+                remainingToDistribute -= applyHere;
+            }
+
+            // 6. Create balanced double-entry Journal Entries (NO Cash/Bank movement!)
+            const sourcesText = usedSources.map(s => s.ref).join(", ");
+            if (arAccount && overpayAccount) {
+                await tx.journalEntry.create({
+                    data: {
+                        description: `Penggunaan Kelebihan Bayar Pelanggan (dari ${sourcesText}) untuk ${targetRef} (${party})`,
+                        amount: amountToApply as any,
+                        type: "DEBIT",
+                        accountId: overpayAccount.id,
+                        date: txDate,
+                        createdById: userId
+                    }
+                });
+                await tx.journalEntry.create({
+                    data: {
+                        description: `Pelunasan Piutang via Kelebihan Bayar: ${targetRef} (${party}) [Sumber: ${sourcesText}]`,
+                        amount: amountToApply as any,
+                        type: "CREDIT",
+                        accountId: arAccount.id,
+                        date: txDate,
+                        createdById: userId
+                    }
+                });
+            }
+
+            await syncCustomerBalanceAfterPayment(tx, party);
+
+            return {
+                success: true,
+                type: "SALE" as const,
+                targetRef,
+                party,
+                appliedAmount: amountToApply,
+                remainingAfter: Math.max(0, remainingBill - amountToApply),
+                sources: usedSources
+            };
+        } else {
+            // PURCHASE (AP)
+            const receipt = await tx.goodsReceipt.findUnique({
+                where: { id: targetId },
+                include: { items: true }
+            });
+            if (!receipt || receipt.isVoid) {
+                throw new Error("Nota LPB / Pembelian target tidak ditemukan.");
+            }
+
+            const targetRef = receipt.receiptNumber;
+            const party = String(receipt.receivedFrom || "").trim();
+            if (!party) throw new Error("Nama supplier tidak ditemukan pada LPB target.");
+
+            const targetGrand = Math.round(Number(receipt.grandTotal || 0));
+            const targetPaid = Math.round(Number(receipt.paidAmount || 0));
+            const remainingBill = Math.max(0, targetGrand - targetPaid);
+
+            if (remainingBill <= 0) {
+                throw new Error(`LPB ${targetRef} sudah lunas.`);
+            }
+            if (amountToApply > remainingBill) {
+                throw new Error(`Jumlah potongan (Rp ${amountToApply.toLocaleString("id-ID")}) melebihi sisa hutang (Rp ${remainingBill.toLocaleString("id-ID")}).`);
+            }
+
+            const invAccount = await tx.financeAccount.findUnique({ where: { code: "104" } });
+            const apAccount = await tx.financeAccount.findUnique({ where: { code: "201" } });
+            const taxAccount = await tx.financeAccount.findUnique({ where: { code: "106" } });
+            const discAccount = await tx.financeAccount.findUnique({ where: { code: "502" } });
+            const overpayAccount = await ensureOverpaymentAccount(tx, "PURCHASE");
+
+            // Recognize AP first if currently PENDING
+            if (receipt.paymentStatus === "PENDING" && invAccount && apAccount) {
+                const subtotal = Math.round(Number(receipt.subtotal || 0));
+                const totalDiscount = Math.round(Number(receipt.totalDiscount || 0));
+                const taxAmount = Math.round(Number(receipt.taxAmount || 0));
+
+                await tx.journalEntry.create({ data: { description: `Persediaan (Hutang): ${targetRef} (${party})`, amount: subtotal as any, type: "DEBIT", accountId: invAccount.id, date: txDate, createdById: userId } });
+                await tx.journalEntry.create({ data: { description: `Hutang Pembelian: ${targetRef} (${party})`, amount: targetGrand as any, type: "CREDIT", accountId: apAccount.id, date: txDate, createdById: userId } });
+                if (taxAccount && taxAmount > 0) {
+                    await tx.journalEntry.create({ data: { description: `PPN Masukan: ${targetRef}`, amount: taxAmount as any, type: "DEBIT", accountId: taxAccount.id, date: txDate, createdById: userId } });
+                }
+                if (discAccount && totalDiscount > 0) {
+                    await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${targetRef}`, amount: totalDiscount as any, type: "CREDIT", accountId: discAccount.id, date: txDate, createdById: userId } });
+                }
+            }
+
+            // Find all available supplier overpayment GoodsReceipts
+            const allVendorReceipts = await tx.goodsReceipt.findMany({
+                where: {
+                    isVoid: false,
+                    id: { not: targetId },
+                    receivedFrom: { equals: party, mode: "insensitive" }
+                },
+                select: {
+                    id: true,
+                    receiptNumber: true,
+                    date: true,
+                    updatedAt: true,
+                    grandTotal: true,
+                    paidAmount: true
+                },
+                orderBy: [{ date: "asc" }, { createdAt: "asc" }]
+            });
+
+            let sourceReceipts = allVendorReceipts
+                .map((r: any) => ({
+                    ...r,
+                    grandNum: Math.round(Number(r.grandTotal || 0)),
+                    paidNum: Math.round(Number(r.paidAmount || 0)),
+                    excess: Math.max(0, Math.round(Number(r.paidAmount || 0)) - Math.round(Number(r.grandTotal || 0)))
+                }))
+                .filter((r: any) => r.excess >= 1);
+
+            if (preferredSourceRef && preferredSourceRef !== "AUTO") {
+                const chosen = sourceReceipts.find((r: any) => r.receiptNumber === preferredSourceRef);
+                if (!chosen) {
+                    throw new Error(`LPB sumber kelebihan bayar (${preferredSourceRef}) tidak memiliki saldo lebih yang tersedia.`);
+                }
+                if (amountToApply > chosen.excess) {
+                    throw new Error(`Saldo kelebihan bayar pada ${preferredSourceRef} hanya Rp ${chosen.excess.toLocaleString("id-ID")}.`);
+                }
+                sourceReceipts = [chosen];
+            }
+
+            const totalAvailableOverpay = sourceReceipts.reduce((s: number, r: any) => s + r.excess, 0);
+            if (totalAvailableOverpay < amountToApply) {
+                throw new Error(`Saldo kelebihan bayar supplier tidak mencukupi (tersedia Rp ${totalAvailableOverpay.toLocaleString("id-ID")}, diminta Rp ${amountToApply.toLocaleString("id-ID")}).`);
+            }
+
+            // Deduct from source receipts
+            let remainingToDeduct = amountToApply;
+            const usedSources: { ref: string; amount: number }[] = [];
+
+            for (const src of sourceReceipts) {
+                if (remainingToDeduct <= 0) break;
+                const take = Math.min(src.excess, remainingToDeduct);
+                if (take <= 0) continue;
+
+                await tx.goodsReceipt.update({
+                    where: { id: src.id },
+                    data: { paidAmount: { decrement: take } }
+                });
+                usedSources.push({ ref: src.receiptNumber, amount: take });
+                remainingToDeduct -= take;
+            }
+
+            if (remainingToDeduct > 0) {
+                throw new Error("Gagal memotong saldo kelebihan bayar supplier secara penuh.");
+            }
+
+            // Apply to target GoodsReceipt
+            const newPaid = targetPaid + amountToApply;
+            const newStatus = newPaid >= targetGrand ? "PAID" : "PARTIAL";
+            await tx.goodsReceipt.update({
+                where: { id: targetId },
+                data: {
+                    paidAmount: { increment: amountToApply },
+                    paymentStatus: newStatus as any
+                }
+            });
+
+            // Balanced Journal Entries (NO Cash/Bank movement!)
+            const sourcesText = usedSources.map(s => s.ref).join(", ");
+            if (apAccount && overpayAccount) {
+                await tx.journalEntry.create({
+                    data: {
+                        description: `Pelunasan Hutang via Kelebihan Bayar: ${targetRef} (${party}) [Sumber: ${sourcesText}]`,
+                        amount: amountToApply as any,
+                        type: "DEBIT",
+                        accountId: apAccount.id,
+                        date: txDate,
+                        createdById: userId
+                    }
+                });
+                await tx.journalEntry.create({
+                    data: {
+                        description: `Penggunaan Kelebihan Bayar Supplier (dari ${sourcesText}) untuk ${targetRef} (${party})`,
+                        amount: amountToApply as any,
+                        type: "CREDIT",
+                        accountId: overpayAccount.id,
+                        date: txDate,
+                        createdById: userId
+                    }
+                });
+            }
+
+            await syncVendorBalanceAfterPayment(tx, party);
+
+            return {
+                success: true,
+                type: "PURCHASE" as const,
+                targetRef,
+                party,
+                appliedAmount: amountToApply,
+                remainingAfter: Math.max(0, remainingBill - amountToApply),
+                sources: usedSources
+            };
+        }
+    }, { timeout: 30000 });
+
+    try {
+        revalidatePath("/finance");
+        revalidatePath("/");
+        revalidatePath("/purchase");
+        revalidatePath("/sales");
+    } catch (e) {
+        console.error("revalidatePath error:", e);
+    }
+
+    return result;
+}

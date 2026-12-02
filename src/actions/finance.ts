@@ -440,6 +440,46 @@ export async function editSettledPaymentAction(
     return await editSettledPaymentService(type, id, newPaidAmount, paymentDate, session.user.id, bankAccountId, overrideStatus);
 }
 
+export async function applyOverpaymentToBillAction(
+    type: "PURCHASE" | "SALE",
+    targetId: string,
+    amount: number,
+    paymentDate?: Date,
+    preferredSourceRef?: string
+) {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
+    const { applyOverpaymentToBillService } = require("@/lib/services/finance-service");
+
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
+
+    const role = session?.user?.role?.toUpperCase() || "";
+    if (role !== "ADMIN" && role !== "FINANCE") {
+        throw new Error("Hanya Admin atau Finance yang dapat memotong Kelebihan Bayar.");
+    }
+
+    const result = await applyOverpaymentToBillService(type, targetId, amount, paymentDate, session.user.id, preferredSourceRef);
+
+    const { logAction } = require("@/lib/audit");
+    await logAction({
+        userId: session.user.id,
+        action: "APPLY_OVERPAYMENT",
+        resource: type,
+        resourceId: targetId,
+        details: {
+            targetRef: result.targetRef,
+            party: result.party,
+            appliedAmount: result.appliedAmount,
+            remainingAfter: result.remainingAfter,
+            sources: result.sources,
+            paymentDate
+        }
+    });
+
+    return result;
+}
+
 export async function getAgingReportAction() {
     const { getAuthOptions } = require("@/lib/auth");
     const { getServerSession } = require("next-auth");

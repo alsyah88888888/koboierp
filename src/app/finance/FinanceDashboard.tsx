@@ -78,9 +78,37 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     // Derive paymentHistory from ledger on the client to avoid sending duplicate megabytes over the network
     const effectivePaymentHistory = useMemo(() => {
         if (paymentHistory && paymentHistory.length > 0) return paymentHistory;
-        const paymentCodes = new Set(["101", "102", "106", "107", "108"]);
+        const paymentCodes = new Set(["101", "102", "106", "107", "108", "109", "110", "111", "205"]);
         return (ledger || []).filter((j: any) => j.account?.code && paymentCodes.has(j.account.code));
     }, [paymentHistory, ledger]);
+
+    // Fast lookup of available Overpayment (Kelebihan Bayar) balance per partner for AR & AP
+    const overpaymentByPartner = useMemo(() => {
+        const map = new Map<string, { total: number; items: any[] }>();
+        for (const op of (overpayments || [])) {
+            const partnerKey = `${op.type}:${String(op.partner || "").trim().toLowerCase()}`;
+            const cur = map.get(partnerKey);
+            if (cur) {
+                cur.total += Number(op.overpayment || 0);
+                cur.items.push(op);
+            } else {
+                map.set(partnerKey, { total: Number(op.overpayment || 0), items: [op] });
+            }
+        }
+        return map;
+    }, [overpayments]);
+
+    const getPartnerOverpayment = (type: "PURCHASE" | "SALE", partnerName?: string, excludeRef?: string) => {
+        const key = `${type}:${String(partnerName || "").trim().toLowerCase()}`;
+        const entry = overpaymentByPartner.get(key);
+        if (!entry) return { total: 0, items: [] as any[] };
+        if (!excludeRef) return entry;
+        const filtered = entry.items.filter((i: any) => i.ref !== excludeRef);
+        return {
+            total: filtered.reduce((s: number, i: any) => s + Number(i.overpayment || 0), 0),
+            items: filtered
+        };
+    };
 
     // Bank Reconciliation State
     const [selectedBank, setSelectedBank] = useState<string>("BCA 678");
@@ -96,11 +124,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         total: number;
         alreadyPaid: number;
         supplierName: string;
+        refNumber?: string;
     } | null>(null);
     const [paymentAmount, setPaymentAmount] = useState("");
     const [paymentDate, setPaymentDate] = useState(format(new Date(), "yyyy-MM-dd"));
     const [selectedBankId, setSelectedBankId] = useState("");
     const [paymentStatusChoice, setPaymentStatusChoice] = useState<"AUTO" | "PAID" | "PARTIAL">("AUTO");
+    const [paymentSourceMode, setPaymentSourceMode] = useState<"BANK" | "OVERPAYMENT">("BANK");
+    const [selectedOverpaySourceRef, setSelectedOverpaySourceRef] = useState<string>("AUTO");
     const paymentInputRef = useRef<HTMLInputElement>(null);
 
     // Edit Payment Modal State
@@ -292,28 +323,102 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
     };
 
-    const handlePartialPayment = (type: "PURCHASE" | "SALE", id: string, total: number, alreadyPaid: number, supplierName?: string) => {
-        setPaymentAmount("");
+    const handlePartialPayment = (
+        type: "PURCHASE" | "SALE",
+        id: string,
+        total: number,
+        alreadyPaid: number,
+        supplierName?: string,
+        refNumber?: string,
+        defaultMode: "BANK" | "OVERPAYMENT" = "BANK"
+    ) => {
+        const remaining = Math.max(0, total - alreadyPaid);
+        const dep = getPartnerOverpayment(type, supplierName, refNumber);
+        const useOverpay = defaultMode === "OVERPAYMENT" && dep.total > 0 && isAdminOrFinance;
+
+        setPaymentSourceMode(useOverpay ? "OVERPAYMENT" : "BANK");
+        setSelectedOverpaySourceRef("AUTO");
+        setPaymentAmount(useOverpay ? String(Math.round(Math.min(remaining, dep.total))) : "");
         setPaymentDate(format(new Date(), "yyyy-MM-dd"));
         setPaymentStatusChoice("AUTO");
-        setPaymentModal({ open: true, type, id, total, alreadyPaid, supplierName: supplierName || "" });
+        setPaymentModal({ open: true, type, id, total, alreadyPaid, supplierName: supplierName || "", refNumber: refNumber || "" });
         setTimeout(() => paymentInputRef.current?.focus(), 200);
     };
 
-    const handlePaymentModalSubmit = () => {
+    const handlePaymentModalSubmit = async () => {
         if (!paymentModal) return;
-        const remaining = paymentModal.total - paymentModal.alreadyPaid;
-        const amount = Number(paymentAmount);
+        const remaining = Math.max(0, paymentModal.total - paymentModal.alreadyPaid);
+        const amount = Math.round(Number(paymentAmount));
         if (isNaN(amount) || amount <= 0) {
             alert("Jumlah pembayaran harus lebih besar dari 0.");
             return;
         }
+        const pDate = paymentDate ? new Date(paymentDate) : new Date();
+
+        if (paymentSourceMode === "OVERPAYMENT") {
+            const partnerDep = getPartnerOverpayment(paymentModal.type, paymentModal.supplierName, paymentModal.refNumber);
+            const chosenItem = selectedOverpaySourceRef !== "AUTO"
+                ? partnerDep.items.find((i: any) => i.ref === selectedOverpaySourceRef)
+                : null;
+            const maxAvailable = chosenItem ? Number(chosenItem.overpayment || 0) : partnerDep.total;
+
+            if (amount > remaining) {
+                alert(`Jumlah potongan tidak boleh melebihi sisa tagihan (${formatCurrency(remaining)}).`);
+                return;
+            }
+            if (amount > maxAvailable) {
+                alert(`Jumlah potongan melebihi saldo Kelebihan Bayar tersedia (${formatCurrency(maxAvailable)}).`);
+                return;
+            }
+
+            const isAR = paymentModal.type === "SALE";
+            const willBePaid = amount >= remaining;
+            const sourceLabel = chosenItem ? `Faktur ${chosenItem.ref}` : "Otomatis (FIFO - Faktur Terlama)";
+            const journalNote = isAR
+                ? "Jurnal otomatis: Debit Akun 205 (Kelebihan Bayar Pelanggan) / Kredit Akun 105 (Piutang Usaha). Kas/Bank tidak berubah."
+                : "Jurnal otomatis: Debit Akun 201 (Hutang Usaha) / Kredit Akun 111 (Kelebihan Bayar Supplier). Kas/Bank tidak berubah.";
+            const confirmMsg =
+                `Konfirmasi pelunasan ${isAR ? "Piutang" : "Hutang"} dari Kelebihan Bayar?\n\n` +
+                `• Mitra: ${paymentModal.supplierName}\n` +
+                `• Tagihan: ${paymentModal.refNumber || paymentModal.id}\n` +
+                `• Dipotong dari Deposit: ${formatCurrency(amount)}\n` +
+                `• Sumber Deposit: ${sourceLabel}\n` +
+                `• Status Akhir: ${willBePaid ? "LUNAS (PAID)" : `PARSIAL (Sisa ${formatCurrency(remaining - amount)})`}\n` +
+                `• Tanggal: ${format(pDate, "dd/MM/yyyy")}\n\n` +
+                journalNote;
+
+            if (!confirm(confirmMsg)) return;
+
+            const modalId = paymentModal.id;
+            const modalType = paymentModal.type;
+            const srcRef = selectedOverpaySourceRef;
+            setPaymentModal(null);
+            setLoading(modalId);
+            try {
+                const res = await callAction("applyOverpaymentToBill", modalType, modalId, amount, pDate, srcRef);
+                const usedText = Array.isArray(res?.sources)
+                    ? res.sources.map((s: any) => `${s.ref} (${formatCurrency(s.amount)})`).join(", ")
+                    : "";
+                alert(
+                    `Pelunasan dari Kelebihan Bayar berhasil!\n\n` +
+                    `• Nominal diterapkan: ${formatCurrency(res?.appliedAmount || amount)}\n` +
+                    (usedText ? `• Dipotong dari: ${usedText}\n` : "") +
+                    `• Sisa tagihan: ${formatCurrency(res?.remainingAfter ?? Math.max(0, remaining - amount))}`
+                );
+                router.refresh();
+            } catch (e: any) {
+                alert("Gagal memotong Kelebihan Bayar.\n\nDetail: " + (e?.message || String(e)));
+            } finally {
+                setLoading(null);
+            }
+            return;
+        }
+
         if (!selectedBankId) {
             alert("Pilih Akun Bank / Kas terlebih dahulu.");
             return;
         }
         const overpayment = Math.max(0, amount - remaining);
-        const pDate = paymentDate ? new Date(paymentDate) : new Date();
         const finalStatus = overpayment > 0
             ? "PAID"
             : paymentStatusChoice === "PAID"
@@ -1633,7 +1738,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50 text-slate-700">
-                                    {filteredPurchases.map((p: any) => (
+                                    {filteredPurchases.map((p: any) => {
+                                        const vendorDep = getPartnerOverpayment("PURCHASE", p.receivedFrom, p.receiptNumber);
+                                        return (
                                         <tr key={p.id} className="hover:bg-slate-50/80 transition-all group/row">
                                             <td className="px-8 py-5">
                                                 <div className="text-[11px] font-black font-mono text-slate-400 uppercase tracking-widest leading-none mb-2">{isClient && p.createdAt ? format(new Date(p.createdAt), "dd/MM/yy") : "..."}</div>
@@ -1641,11 +1748,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </td>
                                             <td className="px-8 py-5">
                                                 <div className="font-black text-slate-900 tracking-tight mb-1 truncate max-w-[250px]" title={p.receivedFrom}>{p.receivedFrom}</div>
-                                                <div className={cn(
-                                                    "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-[0.2em] border mb-2",
-                                                    p.isVerified ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-amber-50 text-amber-600 border-amber-100"
-                                                )}>
-                                                    {p.isVerified ? "Warehouse Verified" : "Awaiting Warehouse"}
+                                                <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                                                    <div className={cn(
+                                                        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-[0.2em] border",
+                                                        p.isVerified ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-amber-50 text-amber-600 border-amber-100"
+                                                    )}>
+                                                        {p.isVerified ? "Warehouse Verified" : "Awaiting Warehouse"}
+                                                    </div>
+                                                    {vendorDep.total > 0 && (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                            <Sparkles className="h-2.5 w-2.5" />
+                                                            Deposit: {formatCurrency(vendorDep.total)}
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <div className="flex flex-col gap-0.5 max-h-16 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-1.5 mt-0.5">
                                                     {p.items?.map((item: any) => (
@@ -1691,6 +1806,17 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </td>
                                             <td className="px-8 py-5">
                                                 <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-[280px] ml-auto">
+                                                    {vendorDep.total > 0 && isAdminOrFinance && (
+                                                        <button
+                                                            disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
+                                                            onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "OVERPAYMENT")}
+                                                            className="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50 inline-flex items-center gap-1"
+                                                            title={`Potong dari Kelebihan Bayar Supplier (${formatCurrency(vendorDep.total)})`}
+                                                        >
+                                                            <Sparkles className="h-3 w-3" />
+                                                            Potong Deposit
+                                                        </button>
+                                                    )}
                                                     {p.paymentStatus === 'PENDING' && (
                                                         <>
                                                             <button
@@ -1702,7 +1828,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                             </button>
                                                             <button
                                                                 disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
-                                                                onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), 0, p.receivedFrom)}
+                                                                onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), 0, p.receivedFrom, p.receiptNumber)}
                                                                 className="px-2.5 py-1.5 border border-blue-200 bg-blue-50/50 hover:bg-blue-50 text-blue-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
                                                             >
                                                                 {loading === p.id ? "..." : "Bayar DP"}
@@ -1712,7 +1838,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     {(p.paymentStatus === 'CREDIT' || p.paymentStatus === 'PARTIAL') && (
                                                         <button
                                                             disabled={loading === p.id}
-                                                            onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom)}
+                                                            onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber)}
                                                             className="px-2.5 py-1.5 border border-amber-200 bg-amber-50/50 hover:bg-amber-50 text-amber-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
                                                         >
                                                             Bayar Cicil
@@ -1728,13 +1854,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                 </div>
                                             </td>
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                 </tbody>
                             </table>
 
                             {/* Mobile Card View */}
                             <div className="md:hidden p-4 space-y-4">
-                                {filteredPurchases.map((p: any) => (
+                                {filteredPurchases.map((p: any) => {
+                                    const vendorDep = getPartnerOverpayment("PURCHASE", p.receivedFrom, p.receiptNumber);
+                                    return (
                                     <div key={p.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
                                         <div className="flex justify-between items-start mb-4">
                                             <div className="flex flex-col gap-1">
@@ -1749,7 +1878,13 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </div>
                                         </div>
                                         <div className="mb-4">
-                                            <div className="font-black text-slate-900 text-sm leading-tight mb-2">{p.receivedFrom}</div>
+                                            <div className="font-black text-slate-900 text-sm leading-tight mb-1.5">{p.receivedFrom}</div>
+                                            {vendorDep.total > 0 && (
+                                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
+                                                    <Sparkles className="h-2.5 w-2.5" />
+                                                    Kelebihan Bayar: {formatCurrency(vendorDep.total)}
+                                                </div>
+                                            )}
                                             <div className="flex flex-col gap-1 max-h-24 overflow-y-auto custom-scrollbar mb-3 bg-slate-50/50 p-2 rounded-xl border border-slate-100">
                                                 {p.items?.map((item: any) => (
                                                     <div key={item.id} className="text-[10px] text-slate-600 font-medium truncate flex justify-between gap-2 border-b border-slate-100/50 pb-1" title={item.product?.name}>
@@ -1775,6 +1910,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2">
+                                            {vendorDep.total > 0 && isAdminOrFinance && (
+                                                <button
+                                                    disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
+                                                    onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "OVERPAYMENT")}
+                                                    className="col-span-2 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black rounded-lg uppercase tracking-wider inline-flex items-center justify-center gap-1.5"
+                                                >
+                                                    <Sparkles className="h-3 w-3" />
+                                                    Potong Kelebihan Bayar ({formatCurrency(vendorDep.total)})
+                                                </button>
+                                            )}
                                             {p.paymentStatus === 'PENDING' && (
                                                 <button
                                                     disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
@@ -1793,7 +1938,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </button>
                                         </div>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
 
@@ -1865,7 +2011,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-50 text-slate-700">
-                                    {Array.isArray(filteredSales) && filteredSales.map((s: any) => (
+                                    {Array.isArray(filteredSales) && filteredSales.map((s: any) => {
+                                        const customerDep = getPartnerOverpayment("SALE", s.buyerName, s.deliveryNumber);
+                                        return (
                                         <tr key={s.id} className="hover:bg-slate-50/80 transition-all group/row">
                                             <td className="px-8 py-5">
                                                 <div className="text-[11px] font-black font-mono text-slate-400 uppercase tracking-widest leading-none mb-2">{isClient ? format(new Date(s.createdAt), "dd/MM/yy") : "..."}</div>
@@ -1873,6 +2021,12 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </td>
                                             <td className="px-8 py-5">
                                                 <div className="font-black text-slate-900 tracking-tight truncate max-w-[250px]" title={s.buyerName}>{s.buyerName}</div>
+                                                {customerDep.total > 0 && (
+                                                    <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                        <Sparkles className="h-2.5 w-2.5" />
+                                                        Deposit: {formatCurrency(customerDep.total)}
+                                                    </div>
+                                                )}
                                                 <div className="mt-2 flex flex-col gap-0.5 max-h-16 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-1.5">
                                                     {s.items?.map((item: any) => (
                                                         <div key={item.id} className="text-[9px] text-slate-500 font-medium truncate flex justify-between gap-2 border-b border-slate-50 pb-0.5" title={item.product?.name}>
@@ -1918,6 +2072,17 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </td>
                                             <td className="px-8 py-5">
                                                 <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-[280px] ml-auto">
+                                                    {customerDep.total > 0 && isAdminOrFinance && (
+                                                        <button
+                                                            disabled={loading === s.id}
+                                                            onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "OVERPAYMENT")}
+                                                            className="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50 inline-flex items-center gap-1"
+                                                            title={`Potong dari Kelebihan Bayar Pelanggan (${formatCurrency(customerDep.total)})`}
+                                                        >
+                                                            <Sparkles className="h-3 w-3" />
+                                                            Potong Deposit
+                                                        </button>
+                                                    )}
                                                     {s.paymentStatus === 'PENDING' && (
                                                         <>
                                                             <button
@@ -1929,7 +2094,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                             </button>
                                                             <button
                                                                 disabled={loading === s.id}
-                                                                onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), 0, s.buyerName)}
+                                                                onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), 0, s.buyerName, s.deliveryNumber)}
                                                                 className="px-2.5 py-1.5 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
                                                             >
                                                                 {loading === s.id ? "..." : "Terima DP"}
@@ -1939,7 +2104,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     {(s.paymentStatus === 'CREDIT' || s.paymentStatus === 'PARTIAL') && (
                                                         <button
                                                             disabled={loading === s.id}
-                                                            onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName)}
+                                                            onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber)}
                                                             className="px-2.5 py-1.5 border border-amber-200 bg-amber-50/50 hover:bg-amber-50 text-amber-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
                                                         >
                                                             Cicil Lagi
@@ -1955,13 +2120,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                 </div>
                                             </td>
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                 </tbody>
                             </table>
 
                             {/* Mobile Card View */}
                             <div className="md:hidden p-4 space-y-4">
-                                {Array.isArray(filteredSales) && filteredSales.map((s: any) => (
+                                {Array.isArray(filteredSales) && filteredSales.map((s: any) => {
+                                    const customerDep = getPartnerOverpayment("SALE", s.buyerName, s.deliveryNumber);
+                                    return (
                                     <div key={s.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
                                         <div className="flex justify-between items-start mb-4">
                                             <div className="flex flex-col gap-1">
@@ -1976,7 +2144,13 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </div>
                                         </div>
                                         <div className="mb-4">
-                                            <div className="font-black text-slate-900 text-sm leading-tight mb-2">{s.buyerName}</div>
+                                            <div className="font-black text-slate-900 text-sm leading-tight mb-1.5">{s.buyerName}</div>
+                                            {customerDep.total > 0 && (
+                                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
+                                                    <Sparkles className="h-2.5 w-2.5" />
+                                                    Kelebihan Bayar: {formatCurrency(customerDep.total)}
+                                                </div>
+                                            )}
                                             <div className="flex flex-col gap-1 max-h-24 overflow-y-auto custom-scrollbar mb-3 bg-slate-50/50 p-2 rounded-xl border border-slate-100">
                                                 {s.items?.map((item: any) => (
                                                     <div key={item.id} className="text-[10px] text-slate-600 font-medium truncate flex justify-between gap-2 border-b border-slate-100/50 pb-1" title={item.product?.name}>
@@ -1997,6 +2171,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2">
+                                            {customerDep.total > 0 && isAdminOrFinance && (
+                                                <button
+                                                    disabled={loading === s.id}
+                                                    onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "OVERPAYMENT")}
+                                                    className="col-span-2 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black rounded-xl uppercase tracking-wider inline-flex items-center justify-center gap-1.5"
+                                                >
+                                                    <Sparkles className="h-3.5 w-3.5" />
+                                                    Potong Kelebihan Bayar ({formatCurrency(customerDep.total)})
+                                                </button>
+                                            )}
                                             <button
                                                 disabled={loading === s.id}
                                                 onClick={() => handleVerifyPayment("SALE", s.id, "PAID")}
@@ -2006,7 +2190,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </button>
                                         </div>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
 
@@ -3593,34 +3778,54 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             {/* Unified Professional Payment Modal */}
             {paymentModal && (() => {
                 if (!paymentModal) return null;
-                const remaining = paymentModal.total - (paymentModal.alreadyPaid || 0);
+                const remaining = Math.max(0, paymentModal.total - (paymentModal.alreadyPaid || 0));
                 const progress = paymentModal.total > 0 ? Math.round(((paymentModal.alreadyPaid || 0) / paymentModal.total) * 100) : 0;
-                const currentAmount = Number(paymentAmount) || 0;
-                const overpayment = Math.max(0, currentAmount - remaining);
-                const isLunas = overpayment > 0 || paymentStatusChoice === "PAID" || (paymentStatusChoice === "AUTO" && currentAmount >= remaining);
-                const isValid = currentAmount > 0; // Allow overpayment cleanly -> recorded as Kelebihan Bayar
+                const currentAmount = Math.round(Number(paymentAmount) || 0);
                 const isAR = paymentModal.type === "SALE";
+                const partnerOverpay = getPartnerOverpayment(paymentModal.type, paymentModal.supplierName, paymentModal.refNumber);
+                const hasOverpayAvailable = partnerOverpay.total > 0 && isAdminOrFinance;
+                const isOverpayMode = paymentSourceMode === "OVERPAYMENT" && hasOverpayAvailable;
+
+                const chosenOverpaySource = selectedOverpaySourceRef !== "AUTO"
+                    ? partnerOverpay.items.find((i: any) => i.ref === selectedOverpaySourceRef)
+                    : null;
+                const maxAvailableDeposit = chosenOverpaySource
+                    ? Number(chosenOverpaySource.overpayment || 0)
+                    : partnerOverpay.total;
+                const maxApplicableFromDeposit = Math.min(remaining, maxAvailableDeposit);
+
+                const overpayment = isOverpayMode ? 0 : Math.max(0, currentAmount - remaining);
+                const isLunas = isOverpayMode
+                    ? currentAmount >= remaining && currentAmount <= maxApplicableFromDeposit
+                    : (overpayment > 0 || paymentStatusChoice === "PAID" || (paymentStatusChoice === "AUTO" && currentAmount >= remaining));
+                const isValid = isOverpayMode
+                    ? (currentAmount > 0 && currentAmount <= remaining && currentAmount <= maxAvailableDeposit)
+                    : currentAmount > 0;
 
                 return (
                     <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
                         <div className="absolute inset-0" onClick={() => setPaymentModal(null)} />
-                        <div className="relative w-full max-w-lg bg-white rounded-[2.5rem] shadow-2xl overflow-hidden animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-300">
+                        <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto custom-scrollbar bg-white rounded-[2.5rem] shadow-2xl animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-300">
                             {/* Visual Header */}
-                            <div className={cn("p-8 text-white relative", isAR ? "bg-emerald-950" : "bg-rose-950")}>
+                            <div className={cn("p-8 text-white relative", isOverpayMode ? "bg-indigo-950" : isAR ? "bg-emerald-950" : "bg-rose-950")}>
                                 <div className="absolute top-0 right-0 p-8 opacity-10">
-                                    <Banknote className="h-24 w-24" />
+                                    {isOverpayMode ? <Sparkles className="h-24 w-24" /> : <Banknote className="h-24 w-24" />}
                                 </div>
                                 <div className="relative z-10">
                                     <h3 className="text-2xl font-black tracking-tight uppercase">
-                                        {isAR ? "Terima Pelunasan / DP" : "Bayar Hutang / DP"}
+                                        {isOverpayMode
+                                            ? "Potong Kelebihan Bayar"
+                                            : isAR ? "Terima Pelunasan / DP" : "Bayar Hutang / DP"}
                                     </h3>
-                                    <p className={cn("text-[10px] font-black uppercase tracking-[0.2em] mt-1", isAR ? "text-emerald-400" : "text-rose-400")}>
-                                        {isAR ? "Accounts Receivable (Piutang)" : "Accounts Payable (Hutang)"} Verification
+                                    <p className={cn("text-[10px] font-black uppercase tracking-[0.2em] mt-1", isOverpayMode ? "text-indigo-300" : isAR ? "text-emerald-400" : "text-rose-400")}>
+                                        {isOverpayMode
+                                            ? (isAR ? "Alokasi Deposit Pelanggan (Akun 205) → Piutang (105)" : "Alokasi Deposit Supplier (Akun 111) → Hutang (201)")
+                                            : (isAR ? "Accounts Receivable (Piutang) Verification" : "Accounts Payable (Hutang) Verification")}
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="p-8 space-y-8">
+                            <div className="p-8 space-y-6">
                                 {/* Account Context Cards */}
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-between h-24">
@@ -3628,6 +3833,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             {isAR ? "Nama Pelanggan" : "Nama Supplier"}
                                         </span>
                                         <span className="text-[11px] font-black text-slate-900 leading-tight">{paymentModal.supplierName || 'System Ref'}</span>
+                                        {paymentModal.refNumber && (
+                                            <span className="text-[9px] font-mono font-bold text-slate-400 truncate">{paymentModal.refNumber}</span>
+                                        )}
                                     </div>
                                     <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-between h-24">
                                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Progres Pelunasan</span>
@@ -3640,19 +3848,109 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </div>
                                 </div>
 
+                                {/* Opsi A: Payment Source Switcher when partner has available Overpayment */}
+                                {hasOverpayAvailable && (
+                                    <div className="space-y-2">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Sumber Pelunasan</label>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPaymentSourceMode("BANK");
+                                                    setPaymentAmount("");
+                                                }}
+                                                className={cn(
+                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
+                                                    !isOverpayMode
+                                                        ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                                                        : "border-slate-100 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                                                )}
+                                            >
+                                                <Landmark className="h-3.5 w-3.5" />
+                                                <span>Rekening / Kas</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPaymentSourceMode("OVERPAYMENT");
+                                                    setSelectedOverpaySourceRef("AUTO");
+                                                    setPaymentAmount(String(Math.round(Math.min(remaining, partnerOverpay.total))));
+                                                }}
+                                                className={cn(
+                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer",
+                                                    isOverpayMode
+                                                        ? "border-indigo-600 bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
+                                                        : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                                )}
+                                            >
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <Sparkles className="h-3.5 w-3.5" />
+                                                    Potong Kelebihan Bayar
+                                                </span>
+                                                <span className={cn("text-[9px] font-mono", isOverpayMode ? "text-indigo-100" : "text-indigo-500")}>
+                                                    Saldo: {formatCurrency(partnerOverpay.total)}
+                                                </span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Financial Detail */}
                                 <div className="space-y-4">
-                                     <div className={cn("flex justify-between items-center p-6 rounded-[2rem] border border-dashed",
-                                         isAR ? "bg-emerald-50/50 border-emerald-100 text-emerald-600" : "bg-rose-50/50 border-rose-100 text-rose-600"
+                                     <div className={cn("flex justify-between items-center p-5 rounded-[2rem] border border-dashed",
+                                         isOverpayMode
+                                             ? "bg-indigo-50/70 border-indigo-200 text-indigo-700"
+                                             : isAR ? "bg-emerald-50/50 border-emerald-100 text-emerald-600" : "bg-rose-50/50 border-rose-100 text-rose-600"
                                      )}>
                                         <span className="text-[11px] font-black uppercase tracking-widest">Sisa Tagihan</span>
-                                        <span className={cn("text-2xl font-black font-mono tabular-nums tracking-tighter", isAR ? "text-emerald-600" : "text-rose-600")}>
+                                        <span className={cn("text-2xl font-black font-mono tabular-nums tracking-tighter", isOverpayMode ? "text-indigo-700" : isAR ? "text-emerald-600" : "text-rose-600")}>
                                             {formatCurrency(remaining)}
                                         </span>
                                     </div>
 
+                                    {isOverpayMode && (
+                                        <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[10px] font-black text-indigo-700 uppercase tracking-widest">
+                                                    Saldo Kelebihan Bayar Tersedia
+                                                </span>
+                                                <span className="text-sm font-black font-mono text-indigo-700">
+                                                    {formatCurrency(maxAvailableDeposit)}
+                                                </span>
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <label className="text-[9px] font-black text-indigo-600/80 uppercase tracking-widest">
+                                                    Pilih Faktur Sumber Kelebihan Bayar
+                                                </label>
+                                                <select
+                                                    value={selectedOverpaySourceRef}
+                                                    onChange={e => {
+                                                        const nextRef = e.target.value;
+                                                        setSelectedOverpaySourceRef(nextRef);
+                                                        const nextMax = nextRef === "AUTO"
+                                                            ? partnerOverpay.total
+                                                            : Number(partnerOverpay.items.find((i: any) => i.ref === nextRef)?.overpayment || 0);
+                                                        setPaymentAmount(String(Math.round(Math.min(remaining, nextMax))));
+                                                    }}
+                                                    className="w-full bg-white border border-indigo-200 rounded-xl px-3.5 py-2.5 text-[11px] font-bold text-slate-800 outline-none focus:border-indigo-500"
+                                                >
+                                                    <option value="AUTO">
+                                                        Otomatis (FIFO - Faktur Terlama) • Total {formatCurrency(partnerOverpay.total)}
+                                                    </option>
+                                                    {partnerOverpay.items.map((item: any) => (
+                                                        <option key={`${item.type}-${item.ref}`} value={item.ref}>
+                                                            {item.ref} — Saldo Lebih {formatCurrency(item.overpayment)}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Jumlah Pembayaran</label>
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">
+                                            {isOverpayMode ? "Nominal Dipotong dari Kelebihan Bayar" : "Jumlah Pembayaran"}
+                                        </label>
                                         <div className="relative">
                                             <span className="absolute left-6 top-1/2 -translate-y-1/2 text-lg font-black text-slate-300">Rp</span>
                                             <input
@@ -3664,7 +3962,31 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                 placeholder="0.00"
                                             />
                                         </div>
-                                        {currentAmount > 0 && (
+                                        {currentAmount > 0 && isOverpayMode && (
+                                            <div className="px-2 space-y-1.5">
+                                                {currentAmount > remaining ? (
+                                                    <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider px-2">
+                                                        ⚠ Nominal melebihi sisa tagihan ({formatCurrency(remaining)})
+                                                    </p>
+                                                ) : currentAmount > maxAvailableDeposit ? (
+                                                    <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider px-2">
+                                                        ⚠ Nominal melebihi saldo Kelebihan Bayar tersedia ({formatCurrency(maxAvailableDeposit)})
+                                                    </p>
+                                                ) : (
+                                                    <>
+                                                        <p className={cn("text-[10px] font-black uppercase tracking-widest px-2", isLunas ? "text-emerald-600" : "text-indigo-600")}>
+                                                            {isLunas
+                                                                ? "✓ Faktur akan langsung LUNAS (PAID) dari Kelebihan Bayar"
+                                                                : <span>Pembayaran Parsial • Sisa Tagihan: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
+                                                        </p>
+                                                        <p className="text-[10px] font-bold text-slate-500 px-2">
+                                                            Sisa Saldo Kelebihan Bayar setelah dipotong: <span className="font-mono font-black text-indigo-700">{formatCurrency(maxAvailableDeposit - currentAmount)}</span>
+                                                        </p>
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+                                        {currentAmount > 0 && !isOverpayMode && (
                                             <div className="px-2 space-y-2">
                                                 <p className={cn("text-[10px] font-black uppercase tracking-widest px-2", overpayment > 0 ? "text-indigo-600" : isLunas ? "text-emerald-500" : "text-blue-500")}>
                                                     {overpayment > 0
@@ -3682,66 +4004,102 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         )}
                                     </div>
 
-                                    <div className="flex gap-2">
-                                        {[0.25, 0.5, 0.75, 1].map((pct) => (
-                                            <button
-                                                key={pct}
-                                                onClick={() => setPaymentAmount(String(Math.round(remaining * pct)))}
-                                                className="px-3 py-2 bg-slate-100 text-slate-500 text-[10px] font-black rounded-xl hover:bg-slate-200 transition-colors uppercase tracking-[0.1em]"
-                                            >
-                                                {pct === 1 ? 'MAX' : `${pct * 100}%`}
-                                            </button>
-                                        ))}
+                                    <div className="flex gap-2 flex-wrap">
+                                        {isOverpayMode ? (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPaymentAmount(String(Math.round(maxApplicableFromDeposit)))}
+                                                    className="px-3 py-2 bg-indigo-100 text-indigo-700 text-[10px] font-black rounded-xl hover:bg-indigo-200 transition-colors uppercase tracking-[0.1em]"
+                                                >
+                                                    Pakai Maksimal ({formatCurrency(maxApplicableFromDeposit)})
+                                                </button>
+                                                {[0.25, 0.5].map((pct) => (
+                                                    <button
+                                                        key={pct}
+                                                        type="button"
+                                                        onClick={() => setPaymentAmount(String(Math.round(maxApplicableFromDeposit * pct)))}
+                                                        className="px-3 py-2 bg-slate-100 text-slate-500 text-[10px] font-black rounded-xl hover:bg-slate-200 transition-colors uppercase tracking-[0.1em]"
+                                                    >
+                                                        {pct * 100}%
+                                                    </button>
+                                                ))}
+                                            </>
+                                        ) : (
+                                            [0.25, 0.5, 0.75, 1].map((pct) => (
+                                                <button
+                                                    key={pct}
+                                                    type="button"
+                                                    onClick={() => setPaymentAmount(String(Math.round(remaining * pct)))}
+                                                    className="px-3 py-2 bg-slate-100 text-slate-500 text-[10px] font-black rounded-xl hover:bg-slate-200 transition-colors uppercase tracking-[0.1em]"
+                                                >
+                                                    {pct === 1 ? 'MAX' : `${pct * 100}%`}
+                                                </button>
+                                            ))
+                                        )}
                                     </div>
 
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Status Pelunasan</label>
-                                        <div className="grid grid-cols-2 gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => setPaymentStatusChoice("PARTIAL")}
-                                                className={cn(
-                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
-                                                    !isLunas
-                                                        ? "border-amber-500 bg-amber-50 text-amber-700 shadow-sm"
-                                                        : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
-                                                )}
-                                            >
-                                                <Clock className="h-3.5 w-3.5" />
-                                                <span>Belum Lunas (Parsial / DP)</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setPaymentStatusChoice("PAID")}
-                                                className={cn(
-                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
-                                                    isLunas
-                                                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 shadow-sm"
-                                                        : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
-                                                )}
-                                            >
-                                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                                <span>Sudah Lunas (PAID)</span>
-                                            </button>
+                                    {!isOverpayMode && (
+                                        <>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Status Pelunasan</label>
+                                                <div className="grid grid-cols-2 gap-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPaymentStatusChoice("PARTIAL")}
+                                                        className={cn(
+                                                            "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
+                                                            !isLunas
+                                                                ? "border-amber-500 bg-amber-50 text-amber-700 shadow-sm"
+                                                                : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
+                                                        )}
+                                                    >
+                                                        <Clock className="h-3.5 w-3.5" />
+                                                        <span>Belum Lunas (Parsial / DP)</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPaymentStatusChoice("PAID")}
+                                                        className={cn(
+                                                            "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
+                                                            isLunas
+                                                                ? "border-emerald-500 bg-emerald-50 text-emerald-700 shadow-sm"
+                                                                : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
+                                                        )}
+                                                    >
+                                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                                        <span>Sudah Lunas (PAID)</span>
+                                                    </button>
+                                                </div>
+                                                <p className="text-[9px] font-bold text-slate-400 px-2 leading-relaxed">
+                                                    * Pilih <strong>Sudah Lunas</strong> jika faktur/pengiriman saat ini sudah dibayar penuh oleh buyer (pengiriman parsial). Jika ada pengiriman SJ susulan di kemudian hari, maka hanya tagihan SJ baru tersebut yang akan muncul di daftar piutang.
+                                                </p>
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Pilih Rekening / Kas</label>
+                                                <select 
+                                                    value={selectedBankId} 
+                                                    onChange={e => setSelectedBankId(e.target.value)}
+                                                    className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 text-[11px] font-black text-slate-900 uppercase tracking-[0.1em] outline-none focus:border-primary transition-all"
+                                                >
+                                                    <option value="">-- Pilih Rekening / Kas --</option>
+                                                    {accounts.filter(a => ['101', '102', '106', '107', '108', '109', '110'].includes(a.code)).map(acc => (
+                                                        <option key={acc.id} value={acc.id}>{acc.name} ({acc.code})</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {isOverpayMode && (
+                                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-600 leading-relaxed">
+                                            📘 <strong>Jurnal Otomatis (Non-Kas):</strong>{" "}
+                                            {isAR
+                                                ? "Debit Akun 205 (Kelebihan Bayar Pelanggan) vs Kredit Akun 105 (Piutang Usaha). Saldo Bank/Kas tidak berubah."
+                                                : "Debit Akun 201 (Hutang Usaha) vs Kredit Akun 111 (Kelebihan Bayar Supplier). Saldo Bank/Kas tidak berubah."}
                                         </div>
-                                        <p className="text-[9px] font-bold text-slate-400 px-2 leading-relaxed">
-                                            * Pilih <strong>Sudah Lunas</strong> jika faktur/pengiriman saat ini sudah dibayar penuh oleh buyer (pengiriman parsial). Jika ada pengiriman SJ susulan di kemudian hari, maka hanya tagihan SJ baru tersebut yang akan muncul di daftar piutang.
-                                        </p>
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Pilih Rekening / Kas</label>
-                                        <select 
-                                            value={selectedBankId} 
-                                            onChange={e => setSelectedBankId(e.target.value)}
-                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 text-[11px] font-black text-slate-900 uppercase tracking-[0.1em] outline-none focus:border-primary transition-all"
-                                        >
-                                            <option value="">-- Pilih Rekening / Kas --</option>
-                                            {accounts.filter(a => ['101', '102', '106', '107', '108', '109', '110'].includes(a.code)).map(acc => (
-                                                <option key={acc.id} value={acc.id}>{acc.name} ({acc.code})</option>
-                                            ))}
-                                        </select>
-                                    </div>
+                                    )}
 
                                     <div className="space-y-2">
                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Tanggal Posting</label>
@@ -3757,7 +4115,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </div>
                                 </div>
 
-                                <div className="flex gap-4 pt-4">
+                                <div className="flex gap-4 pt-2">
                                     <button
                                         onClick={() => setPaymentModal(null)}
                                         className="flex-1 py-4 text-[11px] font-black text-slate-400 uppercase tracking-widest hover:bg-slate-50 rounded-2xl transition-all"
@@ -3769,10 +4127,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         onClick={handlePaymentModalSubmit}
                                         className={cn(
                                             "flex-1 text-white text-[11px] font-black rounded-2xl uppercase tracking-widest py-4 shadow-xl disabled:opacity-50",
-                                            isAR ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20" : "bg-rose-600 hover:bg-rose-700 shadow-rose-500/20"
+                                            isOverpayMode
+                                                ? "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-500/20"
+                                                : isAR ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20" : "bg-rose-600 hover:bg-rose-700 shadow-rose-500/20"
                                         )}
                                     >
-                                        {isLunas ? 'Konfirmasi Lunas' : 'Simpan Pembayaran'}
+                                        {isOverpayMode
+                                            ? (isLunas ? 'Potong Deposit (Lunas)' : 'Potong Deposit (Parsial)')
+                                            : (isLunas ? 'Konfirmasi Lunas' : 'Simpan Pembayaran')}
                                     </button>
                                 </div>
                             </div>
