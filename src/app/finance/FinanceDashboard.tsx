@@ -12,7 +12,7 @@ import { callAction } from "@/proxy";
 import { DashboardStats } from "../components/DashboardStats";
 
 import { CheckCircle2, Clock, Landmark } from "lucide-react";
-import { exportToExcel } from "@/lib/excel";
+import { exportToExcel, exportMultiSheetToExcel } from "@/lib/excel";
 import { useRouter } from "next/navigation";
 
 export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [] }: {
@@ -572,6 +572,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const filteredOverpayments = useMemo(() => {
         return (overpayments || []).filter((op: any) => {
             if (overpaymentFilter !== "ALL" && op.type !== overpaymentFilter) return false;
+            if (!matchesDateFilter(op.updatedAt || op.date)) return false;
             if (searchTerm.trim()) {
                 const q = searchTerm.toLowerCase();
                 const matchRef = (op.ref || "").toLowerCase().includes(q);
@@ -580,12 +581,101 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             }
             return true;
         });
-    }, [overpayments, overpaymentFilter, searchTerm]);
+    }, [overpayments, overpaymentFilter, searchTerm, filterDay, filterMonth, filterYear]);
 
     const totalOverpaymentAR = useMemo(() => (overpayments || []).filter((o: any) => o.type === "SALE").reduce((s: number, o: any) => s + Number(o.overpayment || 0), 0), [overpayments]);
     const totalOverpaymentAP = useMemo(() => (overpayments || []).filter((o: any) => o.type === "PURCHASE").reduce((s: number, o: any) => s + Number(o.overpayment || 0), 0), [overpayments]);
 
+    const handleExportOverpayments = () => {
+        if (!filteredOverpayments || filteredOverpayments.length === 0) {
+            alert("Tidak ada data kelebihan bayar untuk di-export.");
+            return;
+        }
+
+        const buildRows = (list: any[]) => {
+            const rows = list.map((op: any, idx: number) => ({
+                'No': idx + 1,
+                'Tanggal': (op.updatedAt || op.date) ? format(new Date(op.updatedAt || op.date), "dd/MM/yyyy") : "-",
+                'Kategori': op.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)",
+                'Akun Deposit': op.type === "SALE" ? "205 - Kelebihan Bayar Pelanggan" : "111 - Kelebihan Bayar Supplier",
+                'Nama Mitra': op.partner || "-",
+                'No. Invoice / LPB': op.ref || "-",
+                'Total Tagihan': Math.round(Number(op.grandTotal || 0)),
+                'Total Dibayar': Math.round(Number(op.paidAmount || 0)),
+                'Kelebihan Bayar': Math.round(Number(op.overpayment || 0)),
+            }));
+            rows.push({
+                'No': '' as any,
+                'Tanggal': '',
+                'Kategori': 'TOTAL',
+                'Akun Deposit': '',
+                'Nama Mitra': `${list.length} Dokumen`,
+                'No. Invoice / LPB': '',
+                'Total Tagihan': list.reduce((s, o) => s + Math.round(Number(o.grandTotal || 0)), 0),
+                'Total Dibayar': list.reduce((s, o) => s + Math.round(Number(o.paidAmount || 0)), 0),
+                'Kelebihan Bayar': list.reduce((s, o) => s + Math.round(Number(o.overpayment || 0)), 0),
+            });
+            return rows;
+        };
+
+        // Group summary by Partner + Type
+        const partnerMap = new Map<string, { type: string; partner: string; count: number; grandTotal: number; paidAmount: number; overpayment: number }>();
+        filteredOverpayments.forEach((op: any) => {
+            const key = `${op.type}__${(op.partner || "-").trim().toUpperCase()}`;
+            const cur = partnerMap.get(key) || {
+                type: op.type,
+                partner: op.partner || "-",
+                count: 0,
+                grandTotal: 0,
+                paidAmount: 0,
+                overpayment: 0
+            };
+            cur.count += 1;
+            cur.grandTotal += Math.round(Number(op.grandTotal || 0));
+            cur.paidAmount += Math.round(Number(op.paidAmount || 0));
+            cur.overpayment += Math.round(Number(op.overpayment || 0));
+            partnerMap.set(key, cur);
+        });
+
+        const summaryList = Array.from(partnerMap.values()).sort((a, b) => b.overpayment - a.overpayment);
+        const summaryRows = summaryList.map((s, idx) => ({
+            'No': idx + 1,
+            'Kategori': s.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)",
+            'Nama Mitra': s.partner,
+            'Jumlah Dokumen': s.count,
+            'Total Tagihan': s.grandTotal,
+            'Total Dibayar': s.paidAmount,
+            'Total Kelebihan Bayar': s.overpayment,
+        }));
+        summaryRows.push({
+            'No': '' as any,
+            'Kategori': 'GRAND TOTAL',
+            'Nama Mitra': `${summaryList.length} Mitra`,
+            'Jumlah Dokumen': summaryList.reduce((acc, s) => acc + s.count, 0),
+            'Total Tagihan': summaryList.reduce((acc, s) => acc + s.grandTotal, 0),
+            'Total Dibayar': summaryList.reduce((acc, s) => acc + s.paidAmount, 0),
+            'Total Kelebihan Bayar': summaryList.reduce((acc, s) => acc + s.overpayment, 0),
+        });
+
+        const arList = filteredOverpayments.filter((o: any) => o.type === "SALE");
+        const apList = filteredOverpayments.filter((o: any) => o.type === "PURCHASE");
+
+        const sheets: { name: string; data: any[] }[] = [
+            { name: "Ringkasan Per Mitra", data: summaryRows },
+            { name: "Detail Semua", data: buildRows(filteredOverpayments) },
+        ];
+        if (arList.length > 0) sheets.push({ name: "Pelanggan (AR)", data: buildRows(arList) });
+        if (apList.length > 0) sheets.push({ name: "Supplier (AP)", data: buildRows(apList) });
+
+        const filterSuffix = overpaymentFilter === "SALE" ? "_Pelanggan_AR" : overpaymentFilter === "PURCHASE" ? "_Supplier_AP" : "";
+        exportMultiSheetToExcel(sheets, `Laporan_Kelebihan_Bayar${filterSuffix}`);
+    };
+
     const handleExport = () => {
+        if (activeTab === "overpayments") {
+            handleExportOverpayments();
+            return;
+        }
         if (activeTab === "ledger") {
             const data = filteredLedger.map(tx => ({
                 'Bulan': format(new Date(tx.date), "MMMM yyyy"),
@@ -915,6 +1005,18 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             }));
             setPreviewData(data);
             setPreviewTitle("Buku Pembantu Piutang (AR)");
+        } else if (activeTab === "overpayments") {
+            const data = filteredOverpayments.map((op: any) => ({
+                'Tanggal': (op.updatedAt || op.date) ? format(new Date(op.updatedAt || op.date), "dd/MM/yyyy") : "-",
+                'Kategori': op.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)",
+                'Mitra': op.partner || "-",
+                'No. Ref': op.ref || "-",
+                'Total Tagihan': Math.round(Number(op.grandTotal || 0)),
+                'Total Dibayar': Math.round(Number(op.paidAmount || 0)),
+                'Kelebihan Bayar': Math.round(Number(op.overpayment || 0)),
+            }));
+            setPreviewData(data);
+            setPreviewTitle("Laporan Data Kelebihan Bayar (Deposit AR & AP)");
         } else if (activeTab === "checker") {
             const data = unverifiedReceipts.map(r => ({
                 'Tanggal': format(new Date(r.createdAt), "dd/MM/yyyy"),
@@ -2123,27 +2225,38 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             </div>
                         </div>
 
-                        {/* Filter Pills */}
-                        <div className="flex flex-wrap items-center gap-2">
-                            {[
-                                { key: "ALL", label: `Semua (${(overpayments || []).length})` },
-                                { key: "SALE", label: `Pelanggan / AR (${(overpayments || []).filter((o: any) => o.type === "SALE").length})` },
-                                { key: "PURCHASE", label: `Supplier / AP (${(overpayments || []).filter((o: any) => o.type === "PURCHASE").length})` },
-                            ].map(f => (
-                                <button
-                                    key={f.key}
-                                    type="button"
-                                    onClick={() => setOverpaymentFilter(f.key as any)}
-                                    className={cn(
-                                        "px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border",
-                                        overpaymentFilter === f.key
-                                            ? "bg-slate-900 text-white border-slate-900 shadow-sm"
-                                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                                    )}
-                                >
-                                    {f.label}
-                                </button>
-                            ))}
+                        {/* Filter Pills & Export Excel Button */}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                {[
+                                    { key: "ALL", label: `Semua (${(overpayments || []).length})` },
+                                    { key: "SALE", label: `Pelanggan / AR (${(overpayments || []).filter((o: any) => o.type === "SALE").length})` },
+                                    { key: "PURCHASE", label: `Supplier / AP (${(overpayments || []).filter((o: any) => o.type === "PURCHASE").length})` },
+                                ].map(f => (
+                                    <button
+                                        key={f.key}
+                                        type="button"
+                                        onClick={() => setOverpaymentFilter(f.key as any)}
+                                        className={cn(
+                                            "px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border",
+                                            overpaymentFilter === f.key
+                                                ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                        )}
+                                    >
+                                        {f.label}
+                                    </button>
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleExportOverpayments}
+                                disabled={filteredOverpayments.length === 0}
+                                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[10px] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2 disabled:opacity-50"
+                            >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>Export Excel Kelebihan Bayar</span>
+                            </button>
                         </div>
 
                         {/* Overpayments Table */}
