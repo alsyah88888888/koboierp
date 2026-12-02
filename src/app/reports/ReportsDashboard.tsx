@@ -1017,6 +1017,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
             const totalJual = Number(row['TOTAL JUAL'] || 0);
             const totalBeli = Number(row['TOTAL BELI'] || 0);
             const ops       = Number(row['OPS'] || 0);
+            const feeTkbm   = Number(row['FEE, TKBM'] || 0);
 
             // Collect No. Pembelian (LPB) from NOMOR LPB field
             const noLPB     = (row['NOMOR LPB'] || '').toString().trim();
@@ -1028,7 +1029,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
             if (!grouped.has(faktur)) {
                 grouped.set(faktur, {
                     faktur, buyer, sales,
-                    totalJual: 0, totalBeli: 0, ops: 0,
+                    totalJual: 0, totalBeli: 0, ops: 0, feeTkbm: 0,
                     lpbSet: new Set<string>(),
                     prSet: new Set<string>(),
                 });
@@ -1037,12 +1038,13 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
             g.totalJual += totalJual;
             g.totalBeli += totalBeli;
             g.ops       += ops;
+            g.feeTkbm   += feeTkbm;
             if (noLPB && noLPB !== '-' && noLPB !== '') g.lpbSet.add(noLPB);
             prMatches.forEach((p: string) => g.prSet.add(p));
         }
 
         return [...grouped.values()].map((g: any, i: number) => {
-            const netMargin = g.totalJual - g.totalBeli - g.ops;
+            const netMargin = g.totalJual - g.totalBeli - g.ops - g.feeTkbm;
             const marginPct = g.totalJual > 0 ? ((netMargin / g.totalJual) * 100).toFixed(1) + '%' : '0%';
             return {
                 'No'                  : i + 1,
@@ -1054,6 +1056,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                 'Total Pembelian'     : g.totalBeli,
                 'No. Operasional (PR)': g.prSet.size > 0 ? [...g.prSet].join(', ') : '-',
                 'Total Operasional'   : g.ops,
+                'Fee, TKBM'           : g.feeTkbm,
                 'Net Margin'          : netMargin,
                 'Net Margin %'        : marginPct,
             };
@@ -1175,6 +1178,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                     'Harga Beli /Pcs': row['HARGA BELI'] || 0,
                     'Total Beli (HPP)': row['TOTAL BELI'] || 0,
                     'Ops': row['OPS'] || 0,
+                    'Fee, TKBM': row['FEE, TKBM'] || 0,
                     'Detail Ops': row['DETAIL OPS'] || '-',
                     'Buyer': row['NAMA PEMBELI'] || '-',
                     'Sales Jual': row.SALES || '-',
@@ -1270,6 +1274,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                     'Harga Beli /Pcs': row['HARGA BELI'] || 0,
                     'Total Beli (HPP)': row['TOTAL BELI'] || 0,
                     'Ops': row['OPS'] || 0,
+                    'Fee, TKBM': row['FEE, TKBM'] || 0,
                     'Detail Ops': row['DETAIL OPS'] || '-',
                     'Buyer': row['NAMA PEMBELI'] || '-',
                     'Sales Jual': row.SALES || '-',
@@ -1408,6 +1413,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                     'Harga Beli /Pcs': row['HARGA BELI'] || 0,
                     'Total Beli (HPP)': row['TOTAL BELI'] || 0,
                     'Ops': row['OPS'] || 0,
+                    'Fee, TKBM': row['FEE, TKBM'] || 0,
                     'Detail Ops': row['DETAIL OPS'] || '-',
                     'Buyer': row['NAMA PEMBELI'] || '-',
                     'Sales Jual': row.SALES || '-',
@@ -1538,7 +1544,8 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                     'Qty Beli': r['QTY BELI'],
                     'Harga Beli /Pcs': r['HARGA BELI'] || 0,
                     'Total Beli (HPP)': r['TOTAL BELI'],
-                    'Ops': r.OPS,
+                    'Ops': r.OPS || 0,
+                    'Fee, TKBM': r['FEE, TKBM'] || 0,
                     'Detail Ops': r['DETAIL OPS'] || '-',
                     'Buyer': r['NAMA PEMBELI'],
                     'Sales Jual': r.SALES || '-',
@@ -2135,7 +2142,7 @@ function DailyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, s
                         const marginPct = totalJual > 0 ? (totalMargin / totalJual * 100) : 0;
                         return `${formatCurrency(totalMargin)} (${marginPct.toFixed(1)}%)`;
                     })() : '...'}
-                    headers={['No.', 'Barcode', 'Nama Item', 'Supplier', 'Sales Beli', 'No. LPB', 'Tgl Beli', 'Qty Beli', 'Harga Beli /Pcs', 'Total Beli (HPP)', 'Ops', 'Detail Ops', 'Buyer', 'Sales Jual', 'No. PO', 'No. Penjualan', 'No. Faktur Penjualan', 'No. Surat Jalan', 'Tgl Jual', 'Qty Jual', 'Harga Jual /Pcs', 'Total Jual (Net)', 'Margin', 'Margin %', 'Aksi']}
+                    headers={['No.', 'Barcode', 'Nama Item', 'Supplier', 'Sales Beli', 'No. LPB', 'Tgl Beli', 'Qty Beli', 'Harga Beli /Pcs', 'Total Beli (HPP)', 'Ops', 'Fee, TKBM', 'Detail Ops', 'Buyer', 'Sales Jual', 'No. PO', 'No. Penjualan', 'No. Faktur Penjualan', 'No. Surat Jalan', 'Tgl Jual', 'Qty Jual', 'Harga Jual /Pcs', 'Total Jual (Net)', 'Margin', 'Margin %', 'Aksi']}
                     rows={d.dailyTraceability.map((row: any) => [
                         <span className="font-bold">{row.NO}</span>,
                         row.BARCODE,
@@ -2147,7 +2154,8 @@ function DailyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, s
                         <span className="tabular-nums font-bold text-slate-700">{row['QTY BELI']}</span>,
                         <span className="tabular-nums text-slate-500">{isClient ? formatCurrency(row['HARGA BELI'] || 0) : '...'}</span>,
                         <span className="tabular-nums font-bold text-rose-600">{isClient ? formatCurrency(row['TOTAL BELI']) : '...'}</span>,
-                        <span className="tabular-nums font-bold text-amber-600">{isClient ? formatCurrency(row.OPS) : '...'}</span>,
+                        <span className="tabular-nums font-bold text-amber-600">{isClient ? formatCurrency(row.OPS || 0) : '...'}</span>,
+                        <span className="tabular-nums font-bold text-indigo-600">{isClient ? formatCurrency(row['FEE, TKBM'] || 0) : '...'}</span>,
                         <span className="text-[10px] text-slate-400 max-w-[200px] block leading-tight truncate" title={row['DETAIL OPS']}>{row['DETAIL OPS'] || '-'}</span>,
                         <span className="truncate max-w-[130px] block" title={row['NAMA PEMBELI']}>{row['NAMA PEMBELI']}</span>,
                         row.SALES || '-',
@@ -2474,7 +2482,7 @@ function WeeklyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, 
                         filename: 'traceability-mingguan',
                         data: data.details.weeklyTraceability
                     }}
-                    headers={['No.', 'Barcode', 'Nama Item', 'Supplier', 'Sales Beli', 'No. LPB', 'Tgl Beli', 'Qty Beli', 'Harga Beli /Pcs', 'Total Beli (HPP)', 'Ops', 'Detail Ops', 'Buyer', 'Sales Jual', 'No. PO', 'No. Penjualan', 'No. Faktur Penjualan', 'No. Surat Jalan', 'Tgl Jual', 'Qty Jual', 'Harga Jual /Pcs', 'Total Jual (Net)', 'Margin', 'Margin %', 'Aksi']}
+                    headers={['No.', 'Barcode', 'Nama Item', 'Supplier', 'Sales Beli', 'No. LPB', 'Tgl Beli', 'Qty Beli', 'Harga Beli /Pcs', 'Total Beli (HPP)', 'Ops', 'Fee, TKBM', 'Detail Ops', 'Buyer', 'Sales Jual', 'No. PO', 'No. Penjualan', 'No. Faktur Penjualan', 'No. Surat Jalan', 'Tgl Jual', 'Qty Jual', 'Harga Jual /Pcs', 'Total Jual (Net)', 'Margin', 'Margin %', 'Aksi']}
                     rows={data.details.weeklyTraceability.map((row: any) => [
                         <span className="font-bold">{row.NO}</span>,
                         row.BARCODE,
@@ -2487,6 +2495,7 @@ function WeeklyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, 
                         <span className="tabular-nums text-slate-500">{isClient ? formatCurrency(row['HARGA BELI'] || 0) : '...'}</span>,
                         <span className="tabular-nums text-rose-600">{isClient ? formatCurrency(row['TOTAL BELI']) : '...'}</span>,
                         <span className="tabular-nums text-amber-600">{isClient ? formatCurrency(row.OPS || 0) : '...'}</span>,
+                        <span className="tabular-nums text-indigo-600">{isClient ? formatCurrency(row['FEE, TKBM'] || 0) : '...'}</span>,
                         <span className="text-[10px] text-slate-400 max-w-[200px] block leading-tight truncate" title={row['DETAIL OPS']}>{row['DETAIL OPS'] || '-'}</span>,
                         <span className="font-semibold truncate max-w-[130px] block" title={row['NAMA PEMBELI']}>{row['NAMA PEMBELI']}</span>,
                         row.SALES,
@@ -3013,7 +3022,7 @@ function MonthlyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix,
                         filename: 'traceability-bulanan',
                         data: data.details.monthlyTraceability
                     }}
-                    headers={['No.', 'Barcode', 'Nama Item', 'Supplier', 'Sales Beli', 'No. LPB', 'Tgl Beli', 'Qty Beli', 'Harga Beli /Pcs', 'Total Beli (HPP)', 'Ops', 'Detail Ops', 'Buyer', 'Sales Jual', 'No. PO', 'No. Penjualan', 'No. Faktur Penjualan', 'No. Surat Jalan', 'Tgl Jual', 'Qty Jual', 'Harga Jual /Pcs', 'Total Jual (Net)', 'Margin', 'Margin %', 'Aksi']}
+                    headers={['No.', 'Barcode', 'Nama Item', 'Supplier', 'Sales Beli', 'No. LPB', 'Tgl Beli', 'Qty Beli', 'Harga Beli /Pcs', 'Total Beli (HPP)', 'Ops', 'Fee, TKBM', 'Detail Ops', 'Buyer', 'Sales Jual', 'No. PO', 'No. Penjualan', 'No. Faktur Penjualan', 'No. Surat Jalan', 'Tgl Jual', 'Qty Jual', 'Harga Jual /Pcs', 'Total Jual (Net)', 'Margin', 'Margin %', 'Aksi']}
                     rows={data.details.monthlyTraceability.map((row: any) => [
                         <span className="font-bold">{row.NO}</span>,
                         row.BARCODE,
@@ -3025,7 +3034,8 @@ function MonthlyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix,
                         <span className="tabular-nums font-bold">{row['QTY BELI']}</span>,
                         <span className="tabular-nums text-slate-500">{isClient ? formatCurrency(row['HARGA BELI'] || 0) : '...'}</span>,
                         <span className="tabular-nums font-black text-emerald-600">{isClient ? formatCurrency(row['TOTAL BELI']) : '...'}</span>,
-                        <span className="tabular-nums text-slate-500">{isClient ? formatCurrency(row.OPS) : '...'}</span>,
+                        <span className="tabular-nums text-slate-500">{isClient ? formatCurrency(row.OPS || 0) : '...'}</span>,
+                        <span className="tabular-nums font-bold text-indigo-600">{isClient ? formatCurrency(row['FEE, TKBM'] || 0) : '...'}</span>,
                         <span className="text-[10px] text-slate-500 truncate max-w-[150px] block" title={row['DETAIL OPS'] || '-'}>{row['DETAIL OPS'] || '-'}</span>,
                         <span className="truncate max-w-[120px] block font-bold" title={row['NAMA PEMBELI']}>{row['NAMA PEMBELI']}</span>,
                         <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{row.SALES}</span>,

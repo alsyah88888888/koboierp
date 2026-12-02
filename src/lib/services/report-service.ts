@@ -251,7 +251,9 @@ export async function calculateProductTraceabilityInternal(startDate: Date, endD
         const rawLinkedOps = await fetchOpsForDeliveries(prisma, invoiceNumbers);
 
         const opsMapByDelivery = new Map<string, number>();
+        const feeTkbmMapByDelivery = new Map<string, number>();
         const opsDetailsByDeliveryArr = new Map<string, string[]>();
+        const isFeeOrTkbmText = (text: string) => /\b(fee|tkbm)\b/i.test(text || '');
 
         rawLinkedOps.forEach((t: any) => {
             const dn = t._sourceDeliveryNumber as string | undefined;
@@ -260,12 +262,18 @@ export async function calculateProductTraceabilityInternal(startDate: Date, endD
             if (!isExpense) return; // match the same filter splitOpsExpenses() uses for the summary total
 
             const amt = Math.abs(Number(t.amount || 0));
-            opsMapByDelivery.set(dn, (opsMapByDelivery.get(dn) || 0) + amt);
+            const isFeeTkbm = isFeeOrTkbmText(t.description || '');
+            if (isFeeTkbm) {
+                feeTkbmMapByDelivery.set(dn, (feeTkbmMapByDelivery.get(dn) || 0) + amt);
+            } else {
+                opsMapByDelivery.set(dn, (opsMapByDelivery.get(dn) || 0) + amt);
+            }
 
             const prMatch = (t.description || '').match(/(KB-PR-\d{8}-\d{3})/) || (t.referenceNumber || '').match(/(KB-PR-\d{8}-\d{3})/);
             if (prMatch) {
                 const prCode = prMatch[1];
-                const detailStr = `${prCode} (${t.bank || '-'}) Rp${amt.toLocaleString('id-ID')}`;
+                const tag = isFeeTkbm ? ' [Fee/TKBM]' : '';
+                const detailStr = `${prCode}${tag} (${t.bank || '-'}) Rp${amt.toLocaleString('id-ID')}`;
                 if (!opsDetailsByDeliveryArr.has(dn)) opsDetailsByDeliveryArr.set(dn, []);
                 if (!opsDetailsByDeliveryArr.get(dn)!.includes(detailStr)) {
                     opsDetailsByDeliveryArr.get(dn)!.push(detailStr);
@@ -417,8 +425,10 @@ export async function calculateProductTraceabilityInternal(startDate: Date, endD
             const sdTotalQty = sd.items.reduce((sum: number, item: any) => sum + item.quantity, 0);
             const refNum     = sd.invoiceNumber || sd.deliveryNumber;
             const invoiceOps = opsMapByDelivery.get(sd.deliveryNumber) ?? 0;
+            const invoiceFeeTkbm = feeTkbmMapByDelivery.get(sd.deliveryNumber) ?? 0;
 
             let remainingInvoiceOps = invoiceOps;
+            let remainingInvoiceFeeTkbm = invoiceFeeTkbm;
             let remainingSdQty = sdTotalQty;
 
             // ── MERGE items with same productId and Lot within this delivery ──
@@ -607,11 +617,13 @@ export async function calculateProductTraceabilityInternal(startDate: Date, endD
                 const ppn = Math.round(exactPpnJual);
 
                 const rowOps = remainingSdQty > 0 ? Math.round(remainingInvoiceOps * (qty / remainingSdQty)) : 0;
+                const rowFeeTkbm = remainingSdQty > 0 ? Math.round(remainingInvoiceFeeTkbm * (qty / remainingSdQty)) : 0;
                 remainingInvoiceOps -= rowOps;
+                remainingInvoiceFeeTkbm -= rowFeeTkbm;
                 remainingSdQty -= qty;
 
-                // Margin: Total Jual vs Total Beli (keduanya diskon nota sudah didistribusikan)
-                const margin    = totalJual - totalBeli - rowOps;
+                // Margin: Total Jual vs Total Beli - Ops - Fee/TKBM (keduanya diskon nota sudah didistribusikan)
+                const margin    = totalJual - totalBeli - rowOps - rowFeeTkbm;
                 const marginPct = totalJual > 0 ? (margin / totalJual * 100) : 0;
 
                 rowNo++;
@@ -630,6 +642,7 @@ export async function calculateProductTraceabilityInternal(startDate: Date, endD
                     'QTY BELI'         : qty,
                     'HARGA BELI'       : hppEffective,
                     'OPS'              : rowOps,
+                    'FEE, TKBM'        : rowFeeTkbm,
                     'TOTAL BELI'       : totalBeli,
                     'F. PAJAK'         : fmtDate(grInfo.taxInvoiceDate),
                     'NO. FAKTUR'       : grInfo.formNumber || grNumber || '-',
@@ -687,6 +700,7 @@ export async function calculateProductTraceabilityInternal(startDate: Date, endD
                 existing['DPP'] += row['DPP'];
                 existing['PPH'] += row['PPH'];
                 existing['OPS'] += row['OPS'];
+                existing['FEE, TKBM'] = (existing['FEE, TKBM'] || 0) + (row['FEE, TKBM'] || 0);
                 existing['TOTAL'] += row['TOTAL'];
                 existing['MARGIN'] += row['MARGIN'];
                 
@@ -1183,6 +1197,7 @@ export async function getBatchTraceabilityService(filters: {
                 'QTY BELI'           : initialQty,
                 'TOTAL BELI'         : Math.round(initialQty * hpp),
                 'OPS'                : 0,
+                'FEE, TKBM'          : 0,
             };
 
             if (lot.allocations.length === 0) {
