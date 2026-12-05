@@ -725,3 +725,79 @@ export async function getAvailableLotsForProductAction(productId: string, includ
         return { error: err.message || "Failed to fetch available lots." };
     }
 }
+
+export async function getShipmentTrackingsAction(params?: { search?: string; status?: string; limit?: number }) {
+    try {
+        const { getAuthOptions } = require("@/lib/auth");
+        const { getServerSession } = require("next-auth");
+        const { getShipmentTrackingsService } = require("@/lib/services/delivery-tracking-service");
+
+        const session = (await getServerSession(getAuthOptions())) as any;
+        if (!session?.user?.id) throw new Error("Unauthorized");
+
+        return await getShipmentTrackingsService(params);
+    } catch (err: any) {
+        console.error("[getShipmentTrackingsAction] ERROR:", err);
+        return { shipments: [], counts: { ALL: 0, ISSUED: 0, PREPARING: 0, ON_DELIVERY: 0, ARRIVED: 0, DELIVERED: 0, DELAYED: 0 }, error: err.message };
+    }
+}
+
+export async function addDeliveryTrackingEventAction(data: {
+    deliveryId: string;
+    status: "ISSUED" | "PREPARING" | "ON_DELIVERY" | "ARRIVED" | "DELIVERED" | "DELAYED";
+    title?: string;
+    location?: string;
+    actorName?: string;
+    notes?: string;
+    eventTime?: string | Date;
+}) {
+    try {
+        const { getAuthOptions } = require("@/lib/auth");
+        const { getServerSession } = require("next-auth");
+        const { addDeliveryTrackingEventService } = require("@/lib/services/delivery-tracking-service");
+
+        const session = (await getServerSession(getAuthOptions())) as any;
+        if (!session?.user?.id) throw new Error("Unauthorized");
+
+        const role = (session?.user?.role || "").toUpperCase();
+        const perms: string[] = Array.isArray(session?.user?.permissions) ? session.user.permissions : [];
+        if (role !== "ADMIN" && role !== "WAREHOUSE" && !perms.includes("DELIVERY")) {
+            throw new Error("Hanya Admin atau Gudang (Warehouse) yang dapat memperbarui status pengiriman.");
+        }
+
+        const res = await addDeliveryTrackingEventService(data, session.user.id);
+        const { logAction } = require("@/lib/audit");
+        await logAction({
+            userId: session.user.id,
+            action: "UPDATE_DELIVERY_TRACKING",
+            resource: "SalesDelivery",
+            resourceId: data.deliveryId,
+            details: { status: data.status, location: data.location, actorName: data.actorName, notes: data.notes, eventTime: data.eventTime }
+        });
+        return res;
+    } catch (err: any) {
+        console.error("[addDeliveryTrackingEventAction] ERROR:", err);
+        return { error: err.message || "Gagal memperbarui status pengiriman." };
+    }
+}
+
+export async function deleteDeliveryTrackingEventAction(eventId: string) {
+    try {
+        const { getAuthOptions } = require("@/lib/auth");
+        const { getServerSession } = require("next-auth");
+        const { deleteDeliveryTrackingEventService } = require("@/lib/services/delivery-tracking-service");
+
+        const session = (await getServerSession(getAuthOptions())) as any;
+        if (!session?.user?.id) throw new Error("Unauthorized");
+
+        const role = (session?.user?.role || "").toUpperCase();
+        if (role !== "ADMIN" && role !== "WAREHOUSE") {
+            throw new Error("Hanya Admin atau Gudang yang dapat menghapus checkpoint pengiriman.");
+        }
+
+        return await deleteDeliveryTrackingEventService(eventId);
+    } catch (err: any) {
+        console.error("[deleteDeliveryTrackingEventAction] ERROR:", err);
+        return { error: err.message || "Gagal menghapus checkpoint." };
+    }
+}

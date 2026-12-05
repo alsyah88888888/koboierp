@@ -33,8 +33,9 @@ model User {
   salesOrders       SalesOrder[]         @relation("SOCreatedBy")
   salesReturns      SalesReturn[]        @relation("SRCreatedBy")
   sessions          Session[]
-  vendors           Vendor[]             @relation("VendorCreatedBy")
+  vendors           Vendor[]                @relation("VendorCreatedBy")
   auditLogs         AuditLog[]
+  trackingEvents    DeliveryTrackingEvent[] @relation("TrackingCreatedBy")
 }
 
 model Account {
@@ -392,16 +393,37 @@ model SalesDelivery {
   orderId          String?
   taxInvoiceNumber String?
   taxInvoiceDate   DateTime?
-  createdBy        User?               @relation("SDCreatedBy", fields: [createdById], references: [id])
-  order            SalesOrder?         @relation(fields: [orderId], references: [id])
-  warehouse        Warehouse           @relation(fields: [warehouseId], references: [id])
+  deliveryStatus   String                  @default("ISSUED") // ISSUED, PREPARING, ON_DELIVERY, ARRIVED, DELIVERED, DELAYED
+  createdBy        User?                   @relation("SDCreatedBy", fields: [createdById], references: [id])
+  order            SalesOrder?             @relation(fields: [orderId], references: [id])
+  warehouse        Warehouse               @relation(fields: [warehouseId], references: [id])
   items            SalesDeliveryItem[]
   returns          SalesReturn[]
+  trackingEvents   DeliveryTrackingEvent[]
 
   @@index([deliveryNumber])
   @@index([createdAt])
   @@index([date])
   @@index([paymentStatus])
+  @@index([deliveryStatus])
+}
+
+model DeliveryTrackingEvent {
+  id          String        @id @default(cuid())
+  deliveryId  String
+  status      String        // ISSUED, PREPARING, ON_DELIVERY, ARRIVED, DELIVERED, DELAYED
+  title       String
+  location    String?
+  actorName   String?
+  notes       String?
+  eventTime   DateTime      @default(now())
+  createdById String?
+  createdAt   DateTime      @default(now())
+  delivery    SalesDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  createdBy   User?         @relation("TrackingCreatedBy", fields: [createdById], references: [id])
+
+  @@index([deliveryId])
+  @@index([eventTime])
 }
 
 model SalesDeliveryItem {

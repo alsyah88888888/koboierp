@@ -5,6 +5,7 @@ import { getDailyShippingScheduleAction } from "@/actions/warehouse";
 import { formatCurrency, serializeDecimal } from "@/lib/utils";
 import { AdminDashboard } from "./AdminDashboard";
 import { getTraceabilitySummaryService } from "@/lib/services/system-service";
+import { getShipmentTrackingsService } from "@/lib/services/delivery-tracking-service";
 import {
   Wallet,
   ShoppingCart,
@@ -44,18 +45,23 @@ export default async function DashboardPage() {
   let traceabilityData: any = null;
   let cmsItems: any[] = [];
   let todayShipping: any[] = [];
+  let shipmentTrackings: { shipments: any[]; counts: Record<string, number> } = {
+    shipments: [],
+    counts: { ALL: 0, ISSUED: 0, PREPARING: 0, ON_DELIVERY: 0, ARRIVED: 0, DELIVERED: 0, DELAYED: 0 }
+  };
 
   const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
 
   try {
-    const [summaryRes, reportRes, productsRes, recentJournal, traceRes, cmsRes, shipRes] = await Promise.all([
+    const [summaryRes, reportRes, productsRes, recentJournal, traceRes, cmsRes, shipRes, trackingRes] = await Promise.all([
       getDashboardSummaryAction().then((res: any) => serializeDecimal(res)).catch((e: any) => { console.error("Summary Error:", e); return summary; }),
       getDailyReportAction().then((res: any) => serializeDecimal(res)).catch((e: any) => { console.error("Report Error:", e); return dailyReport; }),
       prisma.product.findMany({ include: { stocks: true } }).then((res: any) => serializeDecimal(res)).catch(() => []),
       prisma.journalEntry.findMany({ take: 5, orderBy: { date: 'desc' } }).then((res: any) => serializeDecimal(res)).catch(() => []),
       getTraceabilitySummaryService().catch((e: any) => { console.error("Traceability Error:", e); return null; }),
       getCmsContentsAction().catch((e: any) => { console.error("CMS Contents Error:", e); return []; }),
-      getDailyShippingScheduleAction(todayStr).catch(() => [])
+      getDailyShippingScheduleAction(todayStr).catch(() => []),
+      getShipmentTrackingsService({ limit: 35 }).catch((e: any) => { console.error("Shipment Tracking Error:", e); return shipmentTrackings; })
     ]);
 
     summary = summaryRes || summary;
@@ -64,6 +70,7 @@ export default async function DashboardPage() {
     products = productsRes || [];
     cmsItems = cmsRes || [];
     todayShipping = shipRes || [];
+    shipmentTrackings = trackingRes || shipmentTrackings;
 
     // 4. Group Inventory by Category & Check Low Stock
     const categoryMap: any = {};
@@ -169,5 +176,6 @@ export default async function DashboardPage() {
     traceabilityData={traceabilityData}
     cmsItems={cmsItems}
     todayShipping={todayShipping}
+    shipmentTrackings={shipmentTrackings}
   />;
 }

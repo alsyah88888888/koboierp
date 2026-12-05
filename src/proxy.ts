@@ -55,6 +55,15 @@ export async function callAction(actionName: string, ...args: any[]) {
         case "getAvailableLotsForProductAction":
             const { getAvailableLotsForProductAction } = await import("@/actions/sales");
             return await getAvailableLotsForProductAction(...args as [string, string?]);
+        case "getShipmentTrackings":
+            const { getShipmentTrackingsAction } = await import("@/actions/sales");
+            return await getShipmentTrackingsAction(...args as [any?]);
+        case "addDeliveryTrackingEvent":
+            const { addDeliveryTrackingEventAction } = await import("@/actions/sales");
+            return await addDeliveryTrackingEventAction(...args as [any]);
+        case "deleteDeliveryTrackingEvent":
+            const { deleteDeliveryTrackingEventAction } = await import("@/actions/sales");
+            return await deleteDeliveryTrackingEventAction(...args as [string]);
 
         // FINANCE
         case "createFinanceTransaction":

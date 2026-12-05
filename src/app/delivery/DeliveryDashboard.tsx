@@ -12,6 +12,7 @@ import Link from "next/link";
 import { exportToExcel } from "@/lib/excel";
 import { VoidReasonModal } from "@/components/VoidReasonModal";
 import WarehouseMappingInfoModal from "@/components/WarehouseMappingInfoModal";
+import { ShipmentTrackingModal, STAGE_CONFIG, type DeliveryStage } from "@/components/dashboard/ShipmentTrackingPanel";
 
 interface DeliveryDashboardProps {
     initialDeliveries: any[];
@@ -42,6 +43,9 @@ export default function DeliveryDashboard({
     const [isClient, setIsClient] = useState(false);
     const [showVoidModal, setShowVoidModal] = useState(false);
     const [voidId, setVoidId] = useState<string | null>(null);
+    const [trackingDeliveryNumber, setTrackingDeliveryNumber] = useState<string | null>(null);
+    const [statusOverrides, setStatusOverrides] = useState<Record<string, DeliveryStage>>({});
+    const canUpdateTracking = isAdmin || userRole === "WAREHOUSE";
 
     const [selectedDate, setSelectedDate] = useState<string>("");
     const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1);
@@ -335,11 +339,31 @@ export default function DeliveryDashboard({
                                         )}
                                     >
                                         <td data-label="No. SJ" className="font-mono text-primary font-bold md:pl-6">
-                                            <div className="flex items-center gap-2">
-                                                <span className={cn(d.isVoid && "line-through text-slate-400")}>{d.deliveryNumber}</span>
-                                                {d.isVoid && (
-                                                    <span className="bg-rose-100 text-rose-600 text-[8px] px-1.5 py-0.5 rounded-md font-black uppercase tracking-tighter">BATAL</span>
-                                                )}
+                                            <div className="flex flex-col gap-1">
+                                                <div className="flex items-center gap-2">
+                                                    <span className={cn(d.isVoid && "line-through text-slate-400")}>{d.deliveryNumber}</span>
+                                                    {d.isVoid && (
+                                                        <span className="bg-rose-100 text-rose-600 text-[8px] px-1.5 py-0.5 rounded-md font-black uppercase tracking-tighter">BATAL</span>
+                                                    )}
+                                                </div>
+                                                {!d.isVoid && (() => {
+                                                    const st = (statusOverrides[d.id] || d.deliveryStatus || "ISSUED") as DeliveryStage;
+                                                    const meta = STAGE_CONFIG[st] || STAGE_CONFIG.ISSUED;
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setTrackingDeliveryNumber(d.deliveryNumber)}
+                                                            className={cn(
+                                                                "w-fit inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border hover:opacity-80 transition-opacity",
+                                                                meta.badgeClass
+                                                            )}
+                                                            title="Klik untuk lihat / update timeline status pengiriman"
+                                                        >
+                                                            <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} />
+                                                            {meta.shortLabel}
+                                                        </button>
+                                                    );
+                                                })()}
                                             </div>
                                         </td>
                                         <td data-label="Invoice / PO">
@@ -372,6 +396,16 @@ export default function DeliveryDashboard({
                                         </td>
                                         <td data-label="Aksi" className="md:pr-6">
                                             <div className="flex items-center justify-end md:justify-center gap-1">
+                                                {!d.isVoid && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setTrackingDeliveryNumber(d.deliveryNumber)}
+                                                        className="p-2 text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-xl transition-all"
+                                                        title="Lacak / Update Status Pengiriman"
+                                                    >
+                                                        <Truck className="h-4 w-4" />
+                                                    </button>
+                                                )}
                                                 <Link href={`/sales/print/sj/${d.id}`} className="p-2 text-slate-400 hover:text-primary hover:bg-slate-100 rounded-xl transition-all" title="Cetak Surat Jalan">
                                                     <Printer className="h-4 w-4" />
                                                 </Link>
@@ -429,6 +463,18 @@ export default function DeliveryDashboard({
                 isOpen={showMappingInfoModal}
                 onClose={() => setShowMappingInfoModal(false)}
             />
+
+            {/* Shipment Tracking Timeline Modal */}
+            {trackingDeliveryNumber && (
+                <ShipmentTrackingModal
+                    deliveryNumber={trackingDeliveryNumber}
+                    canUpdate={canUpdateTracking}
+                    onClose={() => setTrackingDeliveryNumber(null)}
+                    onUpdated={(updated) => {
+                        setStatusOverrides((prev) => ({ ...prev, [updated.id]: updated.deliveryStatus }));
+                    }}
+                />
+            )}
         </div>
     );
 }

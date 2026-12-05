@@ -50,6 +50,7 @@ import * as XLSX from 'xlsx';
 import { formatCurrency, cn } from "@/lib/utils";
 import { RoleGuideline } from "@/components/RoleGuideline";
 import { DailyOperationsCommandCenter } from "@/components/dashboard/DailyOperationsCommandCenter";
+import { ShipmentTrackingPanel } from "@/components/dashboard/ShipmentTrackingPanel";
 import Link from "next/link";
 
 
@@ -79,7 +80,8 @@ export function AdminDashboard({
     totalHutangPending = 0,
     traceabilityData,
     cmsItems = [],
-    todayShipping = []
+    todayShipping = [],
+    shipmentTrackings = { shipments: [], counts: { ALL: 0, ISSUED: 0, PREPARING: 0, ON_DELIVERY: 0, ARRIVED: 0, DELIVERED: 0, DELAYED: 0 } }
 }: any) {
     const [isClient, setIsClient] = useState(false);
 
@@ -204,6 +206,13 @@ export function AdminDashboard({
                 role={role}
                 traceabilityData={traceabilityData}
                 cmsItems={cmsItems}
+            />
+
+            {/* LACAK STATUS PENGIRIMAN BARANG (TIMELINE RESI) */}
+            <ShipmentTrackingPanel
+                initialShipments={shipmentTrackings?.shipments || []}
+                initialCounts={shipmentTrackings?.counts || {}}
+                role={role}
             />
 
             {/* ═══════ SO STATUS — PALING ATAS ═══════ */}
