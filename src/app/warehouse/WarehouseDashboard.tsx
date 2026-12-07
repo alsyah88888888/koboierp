@@ -136,12 +136,12 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
         const set = new Set<string>(["BC", "PF", "OWEN"]);
         initialProducts.forEach((p: any) => {
             (p.stocks || []).forEach((s: any) => {
-                const sp = String(s.salesPerson || "").trim();
+                const sp = String(s.salesPerson || "").trim().toUpperCase();
                 if (sp && sp !== "-") set.add(sp);
             });
         });
         (unverifiedReceipts || []).forEach((r: any) => {
-            const sp = String(r?.salesPerson || "").trim();
+            const sp = String(r?.salesPerson || "").trim().toUpperCase();
             if (sp && sp !== "-") set.add(sp);
         });
         return Array.from(set).sort();
@@ -156,8 +156,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                 if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) continue;
                 if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) continue;
                 if (salesFilter !== "ALL") {
-                    const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                    if (sp !== salesFilter) continue;
+                    const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                    if (sp !== salesFilter.trim().toUpperCase()) continue;
                 }
                 total += Number(s.quantity || 0);
             }
@@ -370,8 +370,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
             // 5. Sales Filter
             if (salesFilter !== "ALL") {
                 const hasSales = allStocks.some((s: any) => {
-                    const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                    return sp === salesFilter;
+                    const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                    return sp === salesFilter.trim().toUpperCase();
                 });
                 if (!hasSales) return false;
             }
@@ -383,8 +383,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                     if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) return false;
                     if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) return false;
                     if (salesFilter !== "ALL") {
-                        const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                        if (sp !== salesFilter) return false;
+                        const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                        if (sp !== salesFilter.trim().toUpperCase()) return false;
                     }
                     return true;
                 });
@@ -409,8 +409,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                     if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) return false;
                     if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) return false;
                     if (salesFilter !== "ALL") {
-                        const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                        if (sp !== salesFilter) return false;
+                        const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                        if (sp !== salesFilter.trim().toUpperCase()) return false;
                     }
                     const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
                     if (locationFilter === "IN_WAREHOUSE") return loc.readyInWarehouseQty > 0;
@@ -483,8 +483,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                         if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) return false;
                         if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) return false;
                         if (salesFilter !== "ALL") {
-                            const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                            if (sp !== salesFilter) return false;
+                            const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                            if (sp !== salesFilter.trim().toUpperCase()) return false;
                         }
                         if (locationFilter !== "ALL") {
                             const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
@@ -599,8 +599,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                         if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) return false;
                         if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) return false;
                         if (salesFilter !== "ALL") {
-                            const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                            if (sp !== salesFilter) return false;
+                            const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                            if (sp !== salesFilter.trim().toUpperCase()) return false;
                         }
                         if (statusFilter === "MINUS") return Number(s.quantity || 0) < 0;
                         if (statusFilter === "OUT_OF_STOCK") return Number(s.quantity || 0) === 0;
@@ -1631,8 +1631,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                     if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) return false;
                                                     if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) return false;
                                                     if (salesFilter !== "ALL") {
-                                                        const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                                                        if (sp !== salesFilter) return false;
+                                                        const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                                                        if (sp !== salesFilter.trim().toUpperCase()) return false;
                                                     }
                                                     if (locationFilter !== "ALL") {
                                                         const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
@@ -1835,8 +1835,8 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                             if (warehouseFilter !== "ALL" && s.warehouseId !== warehouseFilter) return false;
                                             if (vendorFilter !== "ALL" && String(s.vendorName || "CIBINONG").trim().toLowerCase() !== vendorFilter.trim().toLowerCase()) return false;
                                             if (salesFilter !== "ALL") {
-                                                const sp = s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson;
-                                                if (sp !== salesFilter) return false;
+                                                const sp = String(s.salesPerson || getStockMetadata(p.id, s.warehouseId, s.vendorName).salesPerson || "-").trim().toUpperCase();
+                                                if (sp !== salesFilter.trim().toUpperCase()) return false;
                                             }
                                             if (locationFilter !== "ALL") {
                                                 const loc = getStockLocation(p.id, s.warehouseId, s.vendorName, Number(s.quantity || 0));
