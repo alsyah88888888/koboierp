@@ -209,9 +209,16 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
             const vKey = String(r.receivedFrom || "CIBINONG").trim().toLowerCase();
             for (const it of (r.items || [])) {
                 if (!it || !it.productId) continue;
+                // Only count unverified LPB items whose lot still has remaining unsold stock.
+                // Sold-out dropship/direct-ship LPBs (lot.remainingQty === 0) must NOT attach their LPB ref to older stocks.
+                const remainingQty = (it.lot !== undefined && it.lot !== null)
+                    ? Math.max(0, Number(it.lot.remainingQty || 0))
+                    : Number(it.quantity || 0);
+                if (remainingQty <= 0) continue;
+
                 const key = `${it.productId}_${r.warehouseId}_${vKey}`;
                 const cur = map.get(key) || { qty: 0, lpbNumbers: [] as string[], supplierName: String(r.receivedFrom || "SUPPLIER") };
-                cur.qty += Number(it.quantity || 0);
+                cur.qty += remainingQty;
                 if (r.receiptNumber && !cur.lpbNumbers.includes(r.receiptNumber)) {
                     cur.lpbNumbers.push(r.receiptNumber);
                 }

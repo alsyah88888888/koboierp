@@ -27,7 +27,12 @@ export default async function WarehousePage() {
         prisma.goodsReceipt.findMany({
             where: { isVoid: false, isVerified: false },
             include: { 
-                items: { include: { product: { select: { id: true, sku: true, name: true, uom: true, barcode: true } } } },
+                items: {
+                    include: {
+                        product: { select: { id: true, sku: true, name: true, uom: true, barcode: true } },
+                        lot: { select: { remainingQty: true } }
+                    }
+                },
                 warehouse: { select: { id: true, name: true } }
             },
             orderBy: { createdAt: 'desc' }
