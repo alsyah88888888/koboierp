@@ -128,6 +128,12 @@ export async function createGoodsReceiptService(data: any, userId: string) {
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
 
+    const cleanSalesPerson = String(data.salesPerson || "").trim().toUpperCase();
+    if (!cleanSalesPerson || cleanSalesPerson === "-") {
+        throw new Error("Sales / PIC (BC, PF, atau OWEN) wajib dipilih sebelum menyimpan LPB.");
+    }
+    data.salesPerson = cleanSalesPerson;
+
     const txDate = data.date || new Date();
     const day = String(txDate.getDate()).padStart(2, '0');
     const month = String(txDate.getMonth() + 1).padStart(2, '0');
@@ -354,6 +360,12 @@ export async function createGoodsReceiptService(data: any, userId: string) {
 export async function updateGoodsReceiptService(id: string, data: any, userId: string) {
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
+
+    const cleanSalesPerson = String(data.salesPerson || "").trim().toUpperCase();
+    if (!cleanSalesPerson || cleanSalesPerson === "-") {
+        throw new Error("Sales / PIC (BC, PF, atau OWEN) wajib dipilih sebelum menyimpan LPB.");
+    }
+    data.salesPerson = cleanSalesPerson;
 
     return await prisma.$transaction(async (tx: any) => {
         const oldReceipt = await tx.goodsReceipt.findUnique({

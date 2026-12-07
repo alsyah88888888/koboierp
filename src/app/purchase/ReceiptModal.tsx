@@ -201,6 +201,10 @@ export function ReceiptModal({ isOpen, onClose, initialData, warehouses, vendors
         setError("");
 
         try {
+            if (!salesPerson || !String(salesPerson).trim()) {
+                throw new Error("Sales / PIC (BC, PF, atau OWEN) wajib dipilih sebelum menyimpan LPB.");
+            }
+
             // Validation: Ensure all items have a productId
             const invalidItems = items.filter(item => !item.productId);
             if (invalidItems.length > 0) {
@@ -360,14 +364,19 @@ export function ReceiptModal({ isOpen, onClose, initialData, warehouses, vendors
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Warehouse & PIC</label>
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Warehouse & PIC (Wajib)</label>
                                     <div className="flex gap-1">
                                         <select value={warehouseId} onChange={e => setWarehouseId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 px-2 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-primary" required>
                                             <option value="">Gudang</option>
                                             {Array.isArray(warehouses) && warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
                                         </select>
-                                        <select value={salesPerson} onChange={e => setSalesPerson(e.target.value)} className="w-full bg-slate-50 border border-slate-200 px-2 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-primary">
-                                            <option value="">PIC</option>
+                                        <select
+                                            value={salesPerson}
+                                            onChange={e => setSalesPerson(e.target.value)}
+                                            className={`w-full bg-slate-50 border px-2 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-primary ${!salesPerson ? 'border-rose-300 text-rose-700' : 'border-slate-200'}`}
+                                            required
+                                        >
+                                            <option value="">-- Pilih PIC (Wajib) --</option>
                                             <option value="BC">BC</option>
                                             <option value="PF">PF</option>
                                             <option value="OWEN">OWEN</option>
