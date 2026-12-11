@@ -49,6 +49,13 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
     const [showExportModal, setShowExportModal] = useState(false);
     const [exportType, setExportType] = useState<"SJ" | "INVOICE" | "PI">("INVOICE");
     const [salesFilter, setSalesFilter] = useState<string>("ALL");
+    const [sjLimit, setSjLimit] = useState(50);
+    const [poLimit, setPoLimit] = useState(50);
+
+    useEffect(() => {
+        setSjLimit(50);
+        setPoLimit(50);
+    }, [searchTerm, selectedDate, selectedMonth, selectedYear, salesFilter, activeTab]);
 
     useEffect(() => {
         setIsClient(true);
@@ -1095,7 +1102,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                                 </tr>
                             </thead>
                             <tbody>
-                                {Array.isArray(groupedDeliveries) && groupedDeliveries.map((group: any) => (
+                                {Array.isArray(groupedDeliveries) && groupedDeliveries.slice(0, sjLimit).map((group: any) => (
                                     <Fragment key={group.id}>
                                         <tr 
                                             onClick={() => toggleGroup(group.id)}
@@ -1304,7 +1311,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                                 </tr>
                             </thead>
                             <tbody>
-                                {Array.isArray(filteredOrders) && filteredOrders.map((o: any) => (
+                                {Array.isArray(filteredOrders) && filteredOrders.slice(0, poLimit).map((o: any) => (
                                     <tr key={o.id}>
                                         <td data-label="No. SO" className="font-mono text-indigo-700 font-bold md:pl-6">
                                             {o.orderNumber}
@@ -1374,6 +1381,52 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                         </table>
                     )}
                 </div>
+                {activeTab === "SJ" && groupedDeliveries.length > sjLimit && (
+                    <div className="p-4 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold text-slate-500">
+                            Menampilkan {Math.min(sjLimit, groupedDeliveries.length)} dari {groupedDeliveries.length} faktur penjualan
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setSjLimit(l => l + 50)}
+                                className="px-4 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-black text-slate-700 transition-all"
+                            >
+                                Tampilkan +50
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSjLimit(groupedDeliveries.length)}
+                                className="px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-black text-white transition-all"
+                            >
+                                Tampilkan Semua ({groupedDeliveries.length})
+                            </button>
+                        </div>
+                    </div>
+                )}
+                {activeTab === "PO" && filteredOrders.length > poLimit && (
+                    <div className="p-4 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold text-slate-500">
+                            Menampilkan {Math.min(poLimit, filteredOrders.length)} dari {filteredOrders.length} PI / SO
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setPoLimit(l => l + 50)}
+                                className="px-4 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-black text-slate-700 transition-all"
+                            >
+                                Tampilkan +50
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPoLimit(filteredOrders.length)}
+                                className="px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-black text-white transition-all"
+                            >
+                                Tampilkan Semua ({filteredOrders.length})
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
             {/* Modals outside animation container to escape stacking context */}
