@@ -48,13 +48,25 @@ export const SalesOrderSchema = z.object({
 export const GoodsReceiptSchema = z.object({
     receiptNumber: z.string().optional(),
     receivedFrom: z.string().min(1),
+    formNumber: z.string().optional().nullable(),
     warehouseId: z.string().min(1),
+    salesPerson: z.string().trim().min(1, "Sales / PIC (BC, PF, atau OWEN) wajib dipilih sebelum menyimpan LPB."),
     date: z.date().optional().or(z.string().transform(val => new Date(val))),
+    notes: z.string().optional().nullable(),
+    hasTaxOrDisc: z.boolean().optional(),
+    taxInvoiceNumber: z.string().optional().nullable(),
+    taxInvoiceDate: z.date().optional().nullable().or(z.string().transform(val => new Date(val))),
+    totalDiscount: z.coerce.number().optional(),
+    taxRate: z.coerce.number().optional(),
+    isTaxCreditable: z.boolean().optional(),
+    cashbacks: z.array(z.any()).optional(),
+    purchaseRequestId: z.string().optional().nullable(),
     items: z.array(z.object({
         productId: z.string().min(1),
         quantity: z.coerce.number().positive(),
         purchasePrice: z.coerce.number().min(0),
+        discount: z.coerce.number().optional(),
         uom: z.string().optional(),
     })).min(1),
-});
+}).passthrough();
 
