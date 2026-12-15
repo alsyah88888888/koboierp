@@ -39,24 +39,102 @@ export default async function DeliveryPage() {
         rawSystemSettings
     ] = await Promise.all([
         prisma.product.findMany({
-            include: { stocks: true },
+            select: {
+                id: true, sku: true, name: true, barcode: true, uom: true, category: true, salesPrice: true, purchasePrice: true,
+                stocks: {
+                    where: { quantity: { not: 0 } },
+                    select: { id: true, productId: true, warehouseId: true, vendorName: true, quantity: true }
+                }
+            },
             orderBy: { sku: 'asc' }
         }).catch(() => []),
-        prisma.warehouse.findMany().catch(() => []),
+        prisma.warehouse.findMany({
+            select: { id: true, name: true }
+        }).catch(() => []),
         prisma.salesDelivery.findMany({
             where: userFilter,
-            include: { warehouse: true, items: { include: { product: true } } },
+            take: 800,
+            select: {
+                id: true,
+                deliveryNumber: true,
+                invoiceNumber: true,
+                poNumber: true,
+                buyerName: true,
+                recipient: true,
+                salesPerson: true,
+                date: true,
+                createdAt: true,
+                warehouseId: true,
+                paymentStatus: true,
+                deliveryStatus: true,
+                subtotal: true,
+                totalDiscount: true,
+                taxRate: true,
+                taxAmount: true,
+                grandTotal: true,
+                paidAmount: true,
+                isVoid: true,
+                voidReason: true,
+                vehicleNumber: true,
+                orderId: true,
+                taxInvoiceNumber: true,
+                taxInvoiceDate: true,
+                warehouse: { select: { id: true, name: true } },
+                items: {
+                    select: {
+                        id: true,
+                        productId: true,
+                        orderItemId: true,
+                        quantity: true,
+                        salesPrice: true,
+                        discount: true,
+                        uom: true,
+                        vendorName: true,
+                        product: { select: { id: true, sku: true, name: true, uom: true } }
+                    }
+                }
+            },
             orderBy: { createdAt: 'desc' },
-            
         }).catch(() => []),
         prisma.customer.findMany({
+            select: { id: true, name: true, address: true, phone: true, email: true, npwp: true },
             orderBy: { name: 'asc' }
         }).catch(() => []),
         (prisma as any).salesOrder.findMany({
             where: {},
-            include: { items: { include: { product: true } }, deliveries: true },
+            take: 600,
+            select: {
+                id: true,
+                orderNumber: true,
+                proformaNumber: true,
+                poNumber: true,
+                invoiceNumber: true,
+                status: true,
+                recipient: true,
+                buyerName: true,
+                salesPerson: true,
+                date: true,
+                warehouseId: true,
+                subtotal: true,
+                totalDiscount: true,
+                taxRate: true,
+                taxAmount: true,
+                grandTotal: true,
+                items: {
+                    select: {
+                        id: true,
+                        productId: true,
+                        quantity: true,
+                        shippedQuantity: true,
+                        salesPrice: true,
+                        discount: true,
+                        uom: true,
+                        vendorName: true,
+                        product: { select: { id: true, sku: true, name: true, uom: true } }
+                    }
+                }
+            },
             orderBy: { date: 'desc' },
-            
         }).catch(() => []),
         prisma.systemSetting.findUnique({ where: { id: "global" } }).catch(() => null)
     ]);

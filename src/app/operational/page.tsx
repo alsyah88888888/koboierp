@@ -30,31 +30,70 @@ export default async function OperationalPage() {
                 category: { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER"] },
                 ...(session?.user?.email === 'chici@kolaborasi.id' ? { salesPerson: 'BC' } : {})
             },
+            take: 800,
+            select: {
+                id: true,
+                transactionType: true,
+                bank: true,
+                date: true,
+                referenceNumber: true,
+                description: true,
+                amount: true,
+                category: true,
+                salesPerson: true,
+                invoiceNumber: true,
+                receiptNumber: true,
+                createdAt: true
+            },
             orderBy: { date: 'desc' },
-            
         }),
         prisma.financeAccount.findMany({
+            select: { id: true, code: true, name: true, type: true },
             orderBy: { code: 'asc' }
         }),
         prisma.salesDelivery.findMany({
-            include: { items: true },
+            take: 1000,
+            select: {
+                id: true,
+                deliveryNumber: true,
+                invoiceNumber: true,
+                salesPerson: true,
+                date: true,
+                createdAt: true,
+                isVoid: true,
+                items: { select: { quantity: true, salesPrice: true } }
+            },
             orderBy: { createdAt: 'desc' },
-            
         }).catch(() => []),
         prisma.goodsReceipt.findMany({
             where: { isVerified: true },
-            include: { items: true },
+            take: 1000,
+            select: {
+                id: true,
+                receiptNumber: true,
+                salesPerson: true,
+                date: true,
+                createdAt: true,
+                isVoid: true,
+                items: { select: { quantity: true, purchasePrice: true } }
+            },
             orderBy: { createdAt: 'desc' },
-            
         }).catch(() => [])
     ]);
 
     // Fetch journals separately and merge to maintain relation data
     const transactionIds = transactions.map((t: any) => t.id);
-    const journals = await prisma.journalEntry.findMany({
+    const journals = transactionIds.length > 0 ? await prisma.journalEntry.findMany({
         where: { transactionId: { in: transactionIds } },
-        include: { account: true }
-    });
+        select: {
+            id: true,
+            transactionId: true,
+            accountId: true,
+            type: true,
+            amount: true,
+            account: { select: { id: true, code: true, name: true } }
+        }
+    }) : [];
 
     // Index journals by transactionId in O(N) instead of O(N*M) nested filter
     const journalsByTxId = new Map<string, any[]>();

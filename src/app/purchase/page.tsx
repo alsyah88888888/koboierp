@@ -34,30 +34,86 @@ export default async function PurchasePage() {
     ] = await Promise.all([
         prisma.product.findMany({
             select: { 
-                id: true, sku: true, name: true, uom: true, barcode: true,
+                id: true, sku: true, name: true, uom: true, barcode: true, purchasePrice: true,
                 stocks: {
+                    where: { quantity: { not: 0 } },
                     select: { quantity: true, warehouseId: true, vendorName: true }
                 }
             },
             orderBy: { sku: 'asc' }
         }).catch(() => []),
-        prisma.warehouse.findMany().catch(() => []),
+        prisma.warehouse.findMany({
+            select: { id: true, name: true }
+        }).catch(() => []),
         prisma.vendor.findMany({
+            select: { id: true, name: true, address: true, phone: true, email: true, npwp: true },
             orderBy: { name: 'asc' }
         }).catch(() => []),
         prisma.goodsReceipt.findMany({
             where: receiptFilter,
-            include: {
-                warehouse: true,
+            take: 800,
+            select: {
+                id: true,
+                receiptNumber: true,
+                receivedFrom: true,
+                formNumber: true,
+                date: true,
+                taxInvoiceDate: true,
+                taxInvoiceNumber: true,
+                salesPerson: true,
+                warehouseId: true,
+                isVerified: true,
+                paymentStatus: true,
+                subtotal: true,
+                totalDiscount: true,
+                taxRate: true,
+                taxAmount: true,
+                isTaxCreditable: true,
+                grandTotal: true,
+                paidAmount: true,
+                createdAt: true,
+                isVoid: true,
+                voidReason: true,
+                notes: true,
+                cashbacks: true,
+                warehouse: { select: { id: true, name: true } },
                 items: {
-                    include: { product: true }
+                    select: {
+                        id: true,
+                        productId: true,
+                        quantity: true,
+                        purchasePrice: true,
+                        discount: true,
+                        uom: true,
+                        product: { select: { id: true, sku: true, name: true, uom: true, barcode: true } }
+                    }
                 }
             },
             orderBy: { createdAt: 'desc' }
         }).catch(() => []),
         prisma.purchaseReturn.findMany({
             where: returnFilter,
-            include: { receipt: true, items: { include: { product: true } } },
+            take: 250,
+            select: {
+                id: true,
+                returnNumber: true,
+                receiptId: true,
+                date: true,
+                status: true,
+                notes: true,
+                createdAt: true,
+                isVoid: true,
+                receipt: { select: { id: true, receiptNumber: true, receivedFrom: true } },
+                items: {
+                    select: {
+                        id: true,
+                        productId: true,
+                        quantity: true,
+                        reason: true,
+                        product: { select: { id: true, sku: true, name: true, uom: true } }
+                    }
+                }
+            },
             orderBy: { createdAt: 'desc' }
         }).catch(() => []),
         (prisma as any).purchaseRequest.findMany({
@@ -65,7 +121,37 @@ export default async function PurchasePage() {
                 category: 'PEMBELIAN',
                 vendorName: { not: null }
             },
-            include: { requestedBy: true, items: { include: { product: true } }, approvedBy: true, verifiedBy: true },
+            take: 600,
+            select: {
+                id: true,
+                number: true,
+                date: true,
+                status: true,
+                notes: true,
+                category: true,
+                salesPerson: true,
+                vendorName: true,
+                warehouseId: true,
+                taxRate: true,
+                totalDiscount: true,
+                goodsReceiptId: true,
+                createdAt: true,
+                requestedBy: { select: { id: true, name: true } },
+                approvedBy: { select: { id: true, name: true } },
+                verifiedBy: { select: { id: true, name: true } },
+                items: {
+                    select: {
+                        id: true,
+                        itemName: true,
+                        quantity: true,
+                        estimatedPrice: true,
+                        productId: true,
+                        discount: true,
+                        uom: true,
+                        product: { select: { id: true, sku: true, name: true, uom: true } }
+                    }
+                }
+            },
             orderBy: { createdAt: 'desc' }
         }).catch(() => []),
         prisma.financeAccount.findMany({

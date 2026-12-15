@@ -50,6 +50,11 @@ export default function DeliveryDashboard({
     const [selectedDate, setSelectedDate] = useState<string>("");
     const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+    const [displayLimit, setDisplayLimit] = useState(50);
+
+    useEffect(() => {
+        setDisplayLimit(50);
+    }, [searchTerm, selectedDate, selectedMonth, selectedYear]);
 
     useEffect(() => {
         setIsClient(true);
@@ -330,7 +335,7 @@ export default function DeliveryDashboard({
                                     </td>
                                 </tr>
                             ) : (
-                                filteredDeliveries.map((d: any) => (
+                                filteredDeliveries.slice(0, displayLimit).map((d: any) => (
                                     <tr 
                                         key={d.id} 
                                         className={cn(
@@ -430,6 +435,29 @@ export default function DeliveryDashboard({
                         </tbody>
                     </table>
                 </div>
+                {filteredDeliveries.length > displayLimit && (
+                    <div className="p-4 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-[11px] font-bold text-slate-500">
+                            Menampilkan {Math.min(displayLimit, filteredDeliveries.length)} dari {filteredDeliveries.length} Surat Jalan
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setDisplayLimit(l => l + 50)}
+                                className="px-4 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-black text-slate-700 transition-all"
+                            >
+                                Tampilkan +50
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setDisplayLimit(filteredDeliveries.length)}
+                                className="px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-black text-white transition-all"
+                            >
+                                Tampilkan Semua ({filteredDeliveries.length})
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Sales Modal for Creating/Editing Deliveries */}

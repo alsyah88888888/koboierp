@@ -56,7 +56,12 @@ export default async function DashboardPage() {
     const [summaryRes, reportRes, productsRes, recentJournal, traceRes, cmsRes, shipRes, trackingRes] = await Promise.all([
       getDashboardSummaryAction().then((res: any) => serializeDecimal(res)).catch((e: any) => { console.error("Summary Error:", e); return summary; }),
       getDailyReportAction().then((res: any) => serializeDecimal(res)).catch((e: any) => { console.error("Report Error:", e); return dailyReport; }),
-      prisma.product.findMany({ include: { stocks: true } }).then((res: any) => serializeDecimal(res)).catch(() => []),
+      prisma.product.findMany({
+        select: {
+          id: true, sku: true, name: true, category: true, lowStockThreshold: true,
+          stocks: { where: { quantity: { not: 0 } }, select: { quantity: true } }
+        }
+      }).then((res: any) => serializeDecimal(res)).catch(() => []),
       prisma.journalEntry.findMany({ take: 5, orderBy: { date: 'desc' } }).then((res: any) => serializeDecimal(res)).catch(() => []),
       getTraceabilitySummaryService().catch((e: any) => { console.error("Traceability Error:", e); return null; }),
       getCmsContentsAction().catch((e: any) => { console.error("CMS Contents Error:", e); return []; }),
