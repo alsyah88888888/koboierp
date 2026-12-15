@@ -375,25 +375,27 @@ export async function updateGoodsReceiptService(id: string, data: any, userId: s
 
         if (!oldReceipt) throw new Error("Receipt not found");
 
-        // 1. Revert Old Stock (Always needed for Option A update)
-        for (const item of oldReceipt.items) {
-            const vendorName = oldReceipt.receivedFrom || "CIBINONG";
-            await tx.stock.upsert({
-                where: {
-                    productId_warehouseId_vendorName: {
+        // 1. Revert Old Stock ONLY if stock was previously posted
+        if (oldReceipt.stockPosted !== false) {
+            for (const item of oldReceipt.items) {
+                const vendorName = oldReceipt.receivedFrom || "CIBINONG";
+                await tx.stock.upsert({
+                    where: {
+                        productId_warehouseId_vendorName: {
+                            productId: item.productId,
+                            warehouseId: oldReceipt.warehouseId,
+                            vendorName: vendorName
+                        }
+                    },
+                    create: {
                         productId: item.productId,
                         warehouseId: oldReceipt.warehouseId,
-                        vendorName: vendorName
-                    }
-                },
-                create: {
-                    productId: item.productId,
-                    warehouseId: oldReceipt.warehouseId,
-                    vendorName: vendorName,
-                    quantity: -item.quantity
-                },
-                update: { quantity: { decrement: item.quantity } }
-            });
+                        vendorName: vendorName,
+                        quantity: -item.quantity
+                    },
+                    update: { quantity: { decrement: item.quantity } }
+                });
+            }
         }
 
         // Clean up previous StockMovements for this receipt so updating does not leave ghost movements
@@ -505,6 +507,7 @@ export async function updateGoodsReceiptService(id: string, data: any, userId: s
                 isTaxCreditable: data.isTaxCreditable !== undefined ? data.isTaxCreditable : true,
                 grandTotal: grandTotal,
                 cashbacks: data.cashbacks || [],
+                stockPosted: true,
                 items: {
                     create: data.items.map((item: any) => ({
                         productId: item.productId,

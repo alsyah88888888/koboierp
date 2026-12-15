@@ -135,6 +135,10 @@ export function CheckerBoard({ unverifiedReceipts }: { unverifiedReceipts: any[]
         setIsVerifying(true);
         try {
             const res = await callAction("verifyGoodsReceipt", selectedReceipt.id, session?.user?.name || "Warehouse Admin", checkedItems);
+            if (res?.error || !res?.success) {
+                alert(res?.error || "Gagal verifikasi penerimaan barang.");
+                return;
+            }
             if (res.success) {
 
                 // Build summary of what was received

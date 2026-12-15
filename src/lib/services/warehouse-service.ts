@@ -315,47 +315,80 @@ export async function verifyGoodsReceiptService(receiptId: string, verifiedBy: s
                     }
                 });
 
-                await tx.stockMovement.create({
-                    data: {
+                const existingMove = await tx.stockMovement.findFirst({
+                    where: {
                         productId: item.productId,
                         warehouseId: receipt.warehouseId,
-                        vendorName: vendorName,
-                        quantity: actualQty,
                         type: "PURCHASE",
                         reference: receipt.receiptNumber
-                    }
+                    },
+                    select: { id: true }
                 });
-
-                // Create ProductLot for verified goods
-                const sku = (item.product?.sku || "PROD").replace(/[^A-Z0-9]/gi, "").toUpperCase();
-                const grDateStr = txDate.toISOString().slice(0, 10).replace(/-/g, "");
-                const prefix = `LOT-${sku}-${grDateStr}-`;
-                const latestLot = await tx.productLot.findFirst({
-                    where: { lotNumber: { startsWith: prefix } },
-                    orderBy: { lotNumber: "desc" }
-                });
-                let lotSeq = 1;
-                if (latestLot) {
-                    const parts = latestLot.lotNumber.split("-");
-                    const lastNum = parseInt(parts[parts.length - 1]);
-                    if (!isNaN(lastNum)) lotSeq = lastNum + 1;
+                if (!existingMove) {
+                    await tx.stockMovement.create({
+                        data: {
+                            productId: item.productId,
+                            warehouseId: receipt.warehouseId,
+                            vendorName: vendorName,
+                            quantity: actualQty,
+                            type: "PURCHASE",
+                            reference: receipt.receiptNumber
+                        }
+                    });
                 }
-                const lotNumber = `${prefix}${String(lotSeq).padStart(3, "0")}`;
 
-                await tx.productLot.create({
-                    data: {
-                        lotNumber,
-                        productId: item.productId,
-                        grItemId: item.id,
-                        supplierName: vendorName,
-                        purchasePrice: item.purchasePrice,
-                        landedCost: item.purchasePrice,
-                        grNumber: receipt.receiptNumber,
-                        grDate: txDate,
-                        initialQty: actualQty,
-                        remainingQty: actualQty
-                    }
+                // Create or update ProductLot for verified goods (avoid P2002 if lot already exists for grItemId)
+                const existingLot = await tx.productLot.findUnique({
+                    where: { grItemId: item.id },
+                    select: { id: true, initialQty: true, remainingQty: true }
                 });
+
+                if (existingLot) {
+                    const allocatedQty = Math.max(0, Number(existingLot.initialQty || 0) - Number(existingLot.remainingQty || 0));
+                    await tx.productLot.update({
+                        where: { id: existingLot.id },
+                        data: {
+                            supplierName: vendorName,
+                            purchasePrice: item.purchasePrice,
+                            landedCost: item.purchasePrice,
+                            grNumber: receipt.receiptNumber,
+                            grDate: txDate,
+                            initialQty: actualQty,
+                            remainingQty: Math.max(0, actualQty - allocatedQty),
+                            isVoided: false
+                        }
+                    });
+                } else {
+                    const sku = (item.product?.sku || "PROD").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+                    const grDateStr = txDate.toISOString().slice(0, 10).replace(/-/g, "");
+                    const prefix = `LOT-${sku}-${grDateStr}-`;
+                    const latestLot = await tx.productLot.findFirst({
+                        where: { lotNumber: { startsWith: prefix } },
+                        orderBy: { lotNumber: "desc" }
+                    });
+                    let lotSeq = 1;
+                    if (latestLot) {
+                        const parts = latestLot.lotNumber.split("-");
+                        const lastNum = parseInt(parts[parts.length - 1]);
+                        if (!isNaN(lastNum)) lotSeq = lastNum + 1;
+                    }
+                    const lotNumber = `${prefix}${String(lotSeq).padStart(3, "0")}`;
+
+                    await tx.productLot.create({
+                        data: {
+                            lotNumber,
+                            productId: item.productId,
+                            grItemId: item.id,
+                            supplierName: vendorName,
+                            purchasePrice: item.purchasePrice,
+                            landedCost: item.purchasePrice,
+                            grNumber: receipt.receiptNumber,
+                            grDate: txDate,
+                            initialQty: actualQty,
+                            remainingQty: actualQty
+                        }
+                    });
+                }
             }
         }
 

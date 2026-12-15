@@ -122,8 +122,13 @@ export async function submitGoodsReceiptVerificationAction(data: any) {
 }
 
 export async function verifyGoodsReceiptAction(receiptId: string, verifiedBy: string, checkedItems: Record<string, number>) {
-    const { verifyGoodsReceiptService } = require("@/lib/services/warehouse-service");
-    return await verifyGoodsReceiptService(receiptId, verifiedBy, checkedItems);
+    try {
+        const { verifyGoodsReceiptService } = require("@/lib/services/warehouse-service");
+        return await verifyGoodsReceiptService(receiptId, verifiedBy, checkedItems);
+    } catch (err: any) {
+        console.error("[verifyGoodsReceiptAction] ERROR:", err);
+        return { success: false, error: err?.message || "Gagal memverifikasi penerimaan barang." };
+    }
 }
 
 export async function voidGoodsReceiptAction(id: string, reason: string) {
