@@ -1,6 +1,7 @@
 import { getPrisma } from "@/lib/prisma";
 import SalesDashboard from "@/app/sales/SalesDashboard";
 import { serializeDecimal } from "@/lib/utils";
+import { querySalesData } from "@/lib/queries/sales-purchase";
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -20,15 +21,16 @@ export default async function SalesPage() {
 
     const isAdmin = session?.user?.role?.toUpperCase() === "ADMIN";
 
-    const userFilter = {};
-    
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
+
     const [
         rawProducts,
         rawWarehouses,
-        rawDeliveries,
+        salesData,
         rawCustomers,
         rawSalesReturns,
-        rawSalesOrders,
         rawSystemSettings
     ] = await Promise.all([
         prisma.product.findMany({
@@ -57,52 +59,7 @@ export default async function SalesPage() {
         prisma.warehouse.findMany({
             select: { id: true, name: true }
         }).catch(() => []),
-        prisma.salesDelivery.findMany({
-            where: userFilter,
-            take: 800,
-            select: {
-                id: true,
-                deliveryNumber: true,
-                invoiceNumber: true,
-                poNumber: true,
-                buyerName: true,
-                recipient: true,
-                salesPerson: true,
-                date: true,
-                createdAt: true,
-                warehouseId: true,
-                paymentStatus: true,
-                subtotal: true,
-                totalDiscount: true,
-                taxRate: true,
-                taxAmount: true,
-                grandTotal: true,
-                paidAmount: true,
-                isVoid: true,
-                voidReason: true,
-                vehicleNumber: true,
-                orderId: true,
-                taxInvoiceNumber: true,
-                taxInvoiceDate: true,
-                warehouse: { select: { id: true, name: true } },
-                order: { select: { id: true, orderNumber: true, proformaNumber: true, date: true } },
-                items: {
-                    select: {
-                        id: true,
-                        productId: true,
-                        orderItemId: true,
-                        quantity: true,
-                        salesPrice: true,
-                        discount: true,
-                        uom: true,
-                        vendorName: true,
-                        product: { select: { id: true, sku: true, name: true, uom: true } },
-                        lotAllocations: { take: 1, select: { lotId: true } }
-                    }
-                }
-            },
-            orderBy: { createdAt: 'desc' }
-        }).catch(() => []),
+        querySalesData({ month: currentMonth, year: currentYear }),
         prisma.customer.findMany({
             select: { id: true, name: true, address: true, phone: true, email: true, npwp: true },
             orderBy: { name: 'asc' }
@@ -132,53 +89,15 @@ export default async function SalesPage() {
             },
             orderBy: { createdAt: 'desc' }
         }).catch(() => []),
-        (prisma as any).salesOrder.findMany({
-            where: {},
-            take: 600,
-            select: {
-                id: true,
-                orderNumber: true,
-                proformaNumber: true,
-                poNumber: true,
-                invoiceNumber: true,
-                status: true,
-                recipient: true,
-                buyerName: true,
-                salesPerson: true,
-                date: true,
-                warehouseId: true,
-                subtotal: true,
-                totalDiscount: true,
-                taxRate: true,
-                taxAmount: true,
-                grandTotal: true,
-                revision: true,
-                revisionNote: true,
-                items: {
-                    select: {
-                        id: true,
-                        productId: true,
-                        quantity: true,
-                        shippedQuantity: true,
-                        salesPrice: true,
-                        discount: true,
-                        uom: true,
-                        vendorName: true,
-                        product: { select: { id: true, sku: true, name: true, uom: true } }
-                    }
-                }
-            },
-            orderBy: { date: 'desc' }
-        }).catch(() => []),
         prisma.systemSetting.findUnique({ where: { id: "global" } }).catch(() => null)
     ]);
 
     const products = serializeDecimal(rawProducts);
     const warehouses = serializeDecimal(rawWarehouses);
-    const deliveries = serializeDecimal(rawDeliveries);
+    const deliveries = salesData.deliveries;
     const serializedCustomers = serializeDecimal(rawCustomers);
     const salesReturns = serializeDecimal(rawSalesReturns);
-    const salesOrders = serializeDecimal(rawSalesOrders);
+    const salesOrders = salesData.salesOrders;
     const systemSettings = serializeDecimal(rawSystemSettings);
 
     return (

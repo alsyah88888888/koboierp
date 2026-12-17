@@ -1,6 +1,7 @@
 import { getPrisma } from "@/lib/prisma";
 import { PurchaseDashboard } from "./PurchaseDashboard";
 import { serializeDecimal } from "@/lib/utils";
+import { queryPurchaseData } from "@/lib/queries/sales-purchase";
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -20,14 +21,16 @@ export default async function PurchasePage() {
 
     const isAdmin = session?.user?.role?.toUpperCase() === "ADMIN";
     
-    const receiptFilter = {};
     const returnFilter = {};
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
     
     const [
         rawProducts,
         rawWarehouses,
         rawVendors,
-        rawReceipts,
+        purchaseData,
         rawReturns,
         rawPurchaseRequests,
         rawCoa
@@ -49,48 +52,7 @@ export default async function PurchasePage() {
             select: { id: true, name: true, address: true, phone: true, email: true, npwp: true },
             orderBy: { name: 'asc' }
         }).catch(() => []),
-        prisma.goodsReceipt.findMany({
-            where: receiptFilter,
-            take: 800,
-            select: {
-                id: true,
-                receiptNumber: true,
-                receivedFrom: true,
-                formNumber: true,
-                date: true,
-                taxInvoiceDate: true,
-                taxInvoiceNumber: true,
-                salesPerson: true,
-                warehouseId: true,
-                isVerified: true,
-                paymentStatus: true,
-                subtotal: true,
-                totalDiscount: true,
-                taxRate: true,
-                taxAmount: true,
-                isTaxCreditable: true,
-                grandTotal: true,
-                paidAmount: true,
-                createdAt: true,
-                isVoid: true,
-                voidReason: true,
-                notes: true,
-                cashbacks: true,
-                warehouse: { select: { id: true, name: true } },
-                items: {
-                    select: {
-                        id: true,
-                        productId: true,
-                        quantity: true,
-                        purchasePrice: true,
-                        discount: true,
-                        uom: true,
-                        product: { select: { id: true, sku: true, name: true, uom: true, barcode: true } }
-                    }
-                }
-            },
-            orderBy: { createdAt: 'desc' }
-        }).catch(() => []),
+        queryPurchaseData({ month: currentMonth, year: currentYear }),
         prisma.purchaseReturn.findMany({
             where: returnFilter,
             take: 250,
@@ -162,7 +124,7 @@ export default async function PurchasePage() {
     const products = serializeDecimal(rawProducts);
     const warehouses = serializeDecimal(rawWarehouses);
     const vendors = serializeDecimal(rawVendors);
-    const receipts = serializeDecimal(rawReceipts);
+    const receipts = purchaseData.receipts;
     const returns = serializeDecimal(rawReturns);
     const purchaseRequests = serializeDecimal(rawPurchaseRequests);
     const coa = serializeDecimal(rawCoa);

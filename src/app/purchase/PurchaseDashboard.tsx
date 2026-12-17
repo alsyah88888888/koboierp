@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, Search, Trash2, Edit2, Eye, Download, FileText, ChevronRight, PackagePlus, History, ShoppingCart, ClipboardList, Box, CheckCircle2, Clock, RotateCcw } from "lucide-react";
 import { ReportPreviewModal } from "@/components/ReportPreviewModal";
 import { format } from "date-fns";
@@ -117,12 +117,68 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
     const [selectedDate, setSelectedDate] = useState<string>("");
     const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+    const [receipts, setReceipts] = useState<any[]>(initialReceipts);
+    const [isLoadingPeriod, setIsLoadingPeriod] = useState(false);
+    const [searchAllPeriods, setSearchAllPeriods] = useState(false);
+    const [debouncedSearch, setDebouncedSearch] = useState("");
+    const isInitialMount = useRef(true);
 
-    const filteredReceipts = initialReceipts.filter(r => {
+    useEffect(() => {
+        setReceipts(initialReceipts);
+    }, [initialReceipts]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 350);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
+    useEffect(() => {
+        if (isInitialMount.current) {
+            isInitialMount.current = false;
+            return;
+        }
+        if (searchAllPeriods && debouncedSearch.length < 2) {
+            return;
+        }
+
+        const controller = new AbortController();
+        const params = new URLSearchParams();
+        if (searchAllPeriods && debouncedSearch.length >= 2) {
+            params.set("allPeriods", "1");
+            params.set("search", debouncedSearch);
+        } else {
+            if (selectedDate) {
+                params.set("date", selectedDate);
+            } else {
+                params.set("month", String(selectedMonth));
+                params.set("year", String(selectedYear));
+            }
+        }
+
+        setIsLoadingPeriod(true);
+        fetch(`/api/purchase/list?${params.toString()}`, { signal: controller.signal })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (data) {
+                    setReceipts(data.receipts || []);
+                }
+            })
+            .catch((err) => {
+                if (err?.name !== "AbortError") console.error("Failed to fetch purchase data:", err);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setIsLoadingPeriod(false);
+            });
+
+        return () => controller.abort();
+    }, [selectedMonth, selectedYear, selectedDate, searchAllPeriods, debouncedSearch]);
+
+    const filteredReceipts = receipts.filter(r => {
         const rDate = new Date(r.date || r.createdAt);
-        const matchesMonth = selectedDate ? true : (rDate.getMonth() + 1) === selectedMonth;
-        const matchesYear = selectedDate ? true : rDate.getFullYear() === selectedYear;
-        const matchesDate = selectedDate ? format(rDate, 'yyyy-MM-dd') === selectedDate : true;
+        const bypassDate = searchAllPeriods && debouncedSearch.length >= 2;
+        const matchesMonth = bypassDate || selectedDate ? true : (rDate.getMonth() + 1) === selectedMonth;
+        const matchesYear = bypassDate || selectedDate ? true : rDate.getFullYear() === selectedYear;
+        const matchesDate = bypassDate ? true : (selectedDate ? format(rDate, 'yyyy-MM-dd') === selectedDate : true);
         const matchesSearch = r.receiptNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                              r.receivedFrom?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                              r.formNumber?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -137,7 +193,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
     // Header Summary Metrics (Following Month & Year / Date Filter for LPB, Active for Pengajuan PO & Stock)
     const headerMetrics = useMemo(() => {
         // 1. Pembelian (LPB) for selected period (excluding VOID)
-        const periodReceipts = (initialReceipts || []).filter((r: any) => {
+        const periodReceipts = (receipts || []).filter((r: any) => {
             if (r.isVoid) return false;
             const rDate = new Date(r.date || r.createdAt);
             const matchesMonth = selectedDate ? true : (rDate.getMonth() + 1) === selectedMonth;
@@ -222,7 +278,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
 
         // 3. Stok Fisik Gudang Saat Ini (Inventory Ready)
         const latestPriceByProduct = new Map<string, number>();
-        const sortedReceiptsByDate = [...(initialReceipts || [])]
+        const sortedReceiptsByDate = [...(receipts || [])]
             .filter((r: any) => !r.isVoid)
             .sort((a: any, b: any) => new Date(b.date || b.createdAt).getTime() - new Date(a.date || a.createdAt).getTime());
 
@@ -262,7 +318,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
             stockTotalQty,
             stockAssetValue: Math.round(stockAssetValue)
         };
-    }, [initialReceipts, initialReturns, initialRequests, products, selectedDate, selectedMonth, selectedYear]);
+    }, [receipts, initialReturns, initialRequests, products, selectedDate, selectedMonth, selectedYear]);
 
     const handleExport = () => {
         const exportData: any[] = [];
@@ -688,14 +744,32 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
                                 ))}
                             </select>
                         </div>
-                        <div className="relative w-full md:w-80">
-                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                            <input
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                                placeholder={activeTab === "LPB" ? "Cari No. Form, Supplier, atau No. SJ..." : activeTab === "REQUEST" ? "Cari PR / Pemohon..." : "Cari No. Retur atau Vendor..."}
-                                className="erp-input pl-12 h-12"
-                            />
+                        <div className="flex items-center gap-2 w-full md:w-auto">
+                            <div className="relative w-full md:w-72">
+                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                                <input
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    placeholder={searchAllPeriods ? "Cari di semua bulan (min 2 huruf)..." : (activeTab === "LPB" ? "Cari No. Form, Supplier, atau No. SJ..." : activeTab === "REQUEST" ? "Cari PR / Pemohon..." : "Cari No. Retur atau Vendor...")}
+                                    className="erp-input pl-12 h-12"
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSearchAllPeriods(v => !v)}
+                                title="Aktifkan untuk mencari transaksi lintas semua bulan"
+                                className={cn(
+                                    "px-3 h-12 rounded-2xl text-[10px] font-black uppercase tracking-wider border-2 transition-all shrink-0",
+                                    searchAllPeriods
+                                        ? "bg-primary text-white border-primary"
+                                        : "bg-slate-50 text-slate-500 border-slate-100 hover:border-slate-200"
+                                )}
+                            >
+                                Semua Bulan
+                            </button>
+                            {isLoadingPeriod && (
+                                <span className="text-[10px] font-bold text-primary animate-pulse shrink-0">Memuat...</span>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -923,7 +997,7 @@ export function PurchaseDashboard({ initialReceipts, initialReturns, initialRequ
 
             {showReturnModal && (
                 <ReturnModal
-                    receipts={initialReceipts}
+                    receipts={receipts}
                     initialData={editData}
                     onClose={() => {
                         setShowReturnModal(false);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { Plus, Clock, FileText, Search, Truck, Trash2, Eye, Edit2, BarChart3, TrendingUp, TrendingDown, Users, Download, Wallet, XCircle, Undo2, ChevronRight, Printer, X } from "lucide-react";
 import { format } from "date-fns";
 import SalesModal from "@/app/sales/SalesModal";
@@ -51,6 +51,67 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
     const [salesFilter, setSalesFilter] = useState<string>("ALL");
     const [sjLimit, setSjLimit] = useState(50);
     const [poLimit, setPoLimit] = useState(50);
+    const [deliveries, setDeliveries] = useState<any[]>(initialDeliveries);
+    const [salesOrders, setSalesOrders] = useState<any[]>(initialSalesOrders);
+    const [isLoadingPeriod, setIsLoadingPeriod] = useState(false);
+    const [searchAllPeriods, setSearchAllPeriods] = useState(false);
+    const [debouncedSearch, setDebouncedSearch] = useState("");
+    const isInitialMount = useRef(true);
+
+    useEffect(() => {
+        setDeliveries(initialDeliveries);
+    }, [initialDeliveries]);
+
+    useEffect(() => {
+        setSalesOrders(initialSalesOrders);
+    }, [initialSalesOrders]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 350);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
+    useEffect(() => {
+        if (isInitialMount.current) {
+            isInitialMount.current = false;
+            return;
+        }
+        if (searchAllPeriods && debouncedSearch.length < 2) {
+            return;
+        }
+
+        const controller = new AbortController();
+        const params = new URLSearchParams();
+        if (searchAllPeriods && debouncedSearch.length >= 2) {
+            params.set("allPeriods", "1");
+            params.set("search", debouncedSearch);
+        } else {
+            if (selectedDate) {
+                params.set("date", selectedDate);
+            } else {
+                params.set("month", String(selectedMonth));
+                params.set("year", String(selectedYear));
+            }
+        }
+
+        setIsLoadingPeriod(true);
+        fetch(`/api/sales/list?${params.toString()}`, { signal: controller.signal })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (data) {
+                    setDeliveries(data.deliveries || []);
+                    setSalesOrders(data.salesOrders || []);
+                }
+            })
+            .catch((err) => {
+                if (err?.name !== "AbortError") console.error("Failed to fetch sales data:", err);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setIsLoadingPeriod(false);
+            });
+
+        return () => controller.abort();
+    }, [selectedMonth, selectedYear, selectedDate, searchAllPeriods, debouncedSearch]);
 
     useEffect(() => {
         setSjLimit(50);
@@ -61,7 +122,8 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
         setIsClient(true);
     }, []);
 
-    const deliveriesForSelectedMonth = initialDeliveries.filter(d => {
+    const deliveriesForSelectedMonth = deliveries.filter(d => {
+        if (searchAllPeriods && debouncedSearch.length >= 2) return true;
         const dDate = new Date(d.createdAt);
         return (dDate.getMonth() + 1) === selectedMonth && dDate.getFullYear() === selectedYear;
     });
@@ -206,11 +268,12 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
 
 
 
-    const filteredDeliveries = initialDeliveries.filter(d => {
+    const filteredDeliveries = deliveries.filter(d => {
         const dDate = new Date(d.createdAt);
-        const matchesMonth = selectedDate ? true : (dDate.getMonth() + 1) === selectedMonth;
-        const matchesYear = selectedDate ? true : dDate.getFullYear() === selectedYear;
-        const matchesDate = selectedDate ? format(dDate, 'yyyy-MM-dd') === selectedDate : true;
+        const bypassDate = searchAllPeriods && debouncedSearch.length >= 2;
+        const matchesMonth = bypassDate || selectedDate ? true : (dDate.getMonth() + 1) === selectedMonth;
+        const matchesYear = bypassDate || selectedDate ? true : dDate.getFullYear() === selectedYear;
+        const matchesDate = bypassDate ? true : (selectedDate ? format(dDate, 'yyyy-MM-dd') === selectedDate : true);
         const matchesSales = salesFilter === "ALL" || (d.salesPerson || "").toUpperCase() === salesFilter.toUpperCase();
         const piNum = d.order?.proformaNumber || (d.order?.orderNumber?.startsWith("KB-PI-") ? d.order.orderNumber : null);
         const matchesSearch = d.deliveryNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -279,11 +342,12 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
         return matchesMonth && matchesYear && matchesDate && matchesSales && matchesSearch;
     });
     
-    const filteredOrders = initialSalesOrders.filter(o => {
+    const filteredOrders = salesOrders.filter(o => {
         const oDate = new Date(o.date || o.createdAt);
-        const matchesMonth = selectedDate ? true : (oDate.getMonth() + 1) === selectedMonth;
-        const matchesYear = selectedDate ? true : oDate.getFullYear() === selectedYear;
-        const matchesDate = selectedDate ? format(oDate, 'yyyy-MM-dd') === selectedDate : true;
+        const bypassDate = searchAllPeriods && debouncedSearch.length >= 2;
+        const matchesMonth = bypassDate || selectedDate ? true : (oDate.getMonth() + 1) === selectedMonth;
+        const matchesYear = bypassDate || selectedDate ? true : oDate.getFullYear() === selectedYear;
+        const matchesDate = bypassDate ? true : (selectedDate ? format(oDate, 'yyyy-MM-dd') === selectedDate : true);
         const matchesSales = salesFilter === "ALL" || (o.salesPerson || "").toUpperCase() === salesFilter.toUpperCase();
         const matchesSearch = o.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
                              o.buyerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -985,7 +1049,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                         <FileText className="h-4 w-4 text-amber-600 opacity-20" />
                     </div>
                     <h3 className="text-3xl font-black mt-1 text-amber-600">
-                        {isClient ? initialSalesOrders.filter(o => {
+                        {isClient ? salesOrders.filter(o => {
                             const oDate = new Date(o.date);
                             return (oDate.getMonth() + 1) === selectedMonth && oDate.getFullYear() === selectedYear && o.status === "DRAFT";
                         }).length : "0"}
@@ -997,7 +1061,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                         <FileText className="h-4 w-4 text-indigo-600 opacity-20" />
                     </div>
                     <h3 className="text-3xl font-black mt-1 text-indigo-600">
-                        {isClient ? initialSalesOrders.filter(o => {
+                        {isClient ? salesOrders.filter(o => {
                             const oDate = new Date(o.date);
                             return (oDate.getMonth() + 1) === selectedMonth && oDate.getFullYear() === selectedYear && o.status === "CONFIRMED";
                         }).length : "0"}
@@ -1073,14 +1137,32 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                                 <option value="OWEN">Sales OWEN</option>
                             </select>
                         </div>
-                        <div className="relative w-full md:w-80 group">
-                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-primary transition-colors" />
-                            <input
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                                placeholder="Cari No. SJ / Buyer / Penerima..."
-                                className="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl text-sm font-bold focus:outline-none focus:border-primary focus:bg-white transition-all ring-primary/5 focus:ring-4"
-                            />
+                        <div className="flex items-center gap-2 w-full md:w-auto">
+                            <div className="relative w-full md:w-72 group">
+                                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-primary transition-colors" />
+                                <input
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    placeholder={searchAllPeriods ? "Cari di semua bulan (min 2 huruf)..." : "Cari No. SJ / Buyer / Penerima..."}
+                                    className="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl text-sm font-bold focus:outline-none focus:border-primary focus:bg-white transition-all ring-primary/5 focus:ring-4"
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSearchAllPeriods(v => !v)}
+                                title="Aktifkan untuk mencari transaksi lintas semua bulan"
+                                className={cn(
+                                    "px-3 py-3 rounded-2xl text-[10px] font-black uppercase tracking-wider border-2 transition-all shrink-0",
+                                    searchAllPeriods
+                                        ? "bg-primary text-white border-primary"
+                                        : "bg-slate-50 text-slate-500 border-slate-100 hover:border-slate-200"
+                                )}
+                            >
+                                Semua Bulan
+                            </button>
+                            {isLoadingPeriod && (
+                                <span className="text-[10px] font-bold text-primary animate-pulse shrink-0">Memuat...</span>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1435,7 +1517,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
                     products={products}
                     warehouses={warehouses}
                     customers={customers}
-                    orders={initialSalesOrders}
+                    orders={salesOrders}
                     initialData={editData}
                     onClose={() => {
                         setShowSalesModal(false);
@@ -1446,7 +1528,7 @@ export default function SalesDashboard({ initialDeliveries, initialReceipts = []
 
             {showReturnModal && (
                 <SalesReturnModal
-                    deliveries={initialDeliveries}
+                    deliveries={deliveries}
                     initialData={editData}
                     onClose={() => {
                         setShowReturnModal(false);
