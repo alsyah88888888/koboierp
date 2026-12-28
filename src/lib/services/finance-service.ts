@@ -118,7 +118,21 @@ export async function transferFundService(
             throw new Error("Akun tidak ditemukan.");
         }
 
-        // 2. Create Journal Entries
+        // 2. Create Finance Transaction first so journals link cleanly via transactionId
+        const trfTx = await tx.financeTransaction.create({
+            data: {
+                transactionType: "TRANSFER",
+                bank: `${fromAcc.name} -> ${toAcc.name}`,
+                date: date,
+                referenceNumber: `TRF-${Date.now()}`,
+                description: `Pindah Dana: ${description}`,
+                amount: amount,
+                category: "TRANSFER",
+                createdById: userId
+            }
+        });
+
+        // 3. Create Journal Entries
         // Debit to Destination (Uang Masuk)
         await tx.journalEntry.create({
             data: {
@@ -126,6 +140,7 @@ export async function transferFundService(
                 amount: amount,
                 type: "DEBIT",
                 accountId: toAcc.id,
+                transactionId: trfTx.id,
                 date: date,
                 createdById: userId
             }
@@ -138,21 +153,8 @@ export async function transferFundService(
                 amount: amount,
                 type: "CREDIT",
                 accountId: fromAcc.id,
+                transactionId: trfTx.id,
                 date: date,
-                createdById: userId
-            }
-        });
-
-        // 3. Create Finance Transaction for traceability in Bank Mutations
-        await tx.financeTransaction.create({
-            data: {
-                transactionType: "TRANSFER",
-                bank: `${fromAcc.name} -> ${toAcc.name}`,
-                date: date,
-                referenceNumber: `TRF-${Date.now()}`,
-                description: `Pindah Dana: ${description}`,
-                amount: amount,
-                category: "TRANSFER",
                 createdById: userId
             }
         });
@@ -272,9 +274,12 @@ export async function updatePaymentStatusService(
             });
 
             const invAccount = await tx.financeAccount.findUnique({ where: { code: '104' } });
-            const bankAccount = bankAccountId 
+            if ((status === "PAID" || status === "PARTIAL") && !bankAccountId) {
+                throw new Error("Rekening Kas/Bank wajib dipilih sebelum memproses pembayaran pembelian.");
+            }
+            const bankAccount = bankAccountId
                 ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
-                : await tx.financeAccount.findUnique({ where: { code: '102' } });
+                : null;
             const apAccount = await tx.financeAccount.findUnique({ where: { code: '201' } });
             const taxAccount = await ensureInputVatAccount(tx);
             const discAccount = await tx.financeAccount.findUnique({ where: { code: '502' } });
@@ -402,9 +407,12 @@ export async function updatePaymentStatusService(
             });
 
             const arAccount = await tx.financeAccount.findUnique({ where: { code: '105' } });
-            const bankAccount = bankAccountId 
+            if ((status === "PAID" || status === "PARTIAL") && !bankAccountId) {
+                throw new Error("Rekening Kas/Bank wajib dipilih sebelum memproses penerimaan pembayaran penjualan.");
+            }
+            const bankAccount = bankAccountId
                 ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
-                : await tx.financeAccount.findUnique({ where: { code: '102' } });
+                : null;
             const salesAccount = await tx.financeAccount.findUnique({ where: { code: '401' } });
             const taxAccountRef = await tx.financeAccount.findUnique({ where: { code: '202' } });
             const discountAccount = await tx.financeAccount.findUnique({ where: { code: '402' } });
@@ -919,9 +927,12 @@ export async function editSettledPaymentService(
                 }
 
                 const arAccount = await tx.financeAccount.findUnique({ where: { code: '105' } });
-                const bankAccount = bankAccountId 
+                if (toReceive > 0 && !bankAccountId) {
+                    throw new Error("Rekening Kas/Bank wajib dipilih untuk mengubah pembayaran penjualan.");
+                }
+                const bankAccount = bankAccountId
                     ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
-                    : await tx.financeAccount.findUnique({ where: { code: '102' } });
+                    : null;
                 const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "SALE") : null;
 
                 if (bankAccount && arAccount && toReceive > 0) {
@@ -1061,9 +1072,12 @@ export async function editSettledPaymentService(
                 }
 
                 const apAccount = await tx.financeAccount.findUnique({ where: { code: '201' } });
-                const bankAccount = bankAccountId 
+                if (toPay > 0 && !bankAccountId) {
+                    throw new Error("Rekening Kas/Bank wajib dipilih untuk mengubah pembayaran pembelian.");
+                }
+                const bankAccount = bankAccountId
                     ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
-                    : await tx.financeAccount.findUnique({ where: { code: '102' } });
+                    : null;
                 const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "PURCHASE") : null;
 
                 if (apAccount && bankAccount && toPay > 0) {

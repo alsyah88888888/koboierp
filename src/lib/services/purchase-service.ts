@@ -924,14 +924,31 @@ export async function executePurchaseRequestService(id: string, paymentData: any
             throw new Error("Pengajuan harus diverifikasi Finance terlebih dahulu");
         }
 
+        if (!paymentData?.bankAccountId || !paymentData?.accountId) {
+            throw new Error("Akun biaya dan sumber dana Kas/Bank wajib dipilih.");
+        }
+
+        const [expenseAcc, bankAcc] = await Promise.all([
+            tx.financeAccount.findUnique({ where: { id: paymentData.accountId } }),
+            tx.financeAccount.findUnique({ where: { id: paymentData.bankAccountId } })
+        ]);
+        if (!expenseAcc || !bankAcc) {
+            throw new Error("Akun biaya atau rekening Kas/Bank tidak ditemukan.");
+        }
+        if (bankAcc.code === "102" || bankAcc.code === "103" || bankAcc.code === "110") {
+            throw new Error("Silakan pilih salah satu rekening Kas/Bank aktif (101, 106, 107, 108, 109).");
+        }
+
         const totalAmount = pr.items.reduce((acc: number, item: any) => acc + (item.quantity * Number(item.estimatedPrice)), 0);
+        const execDate = pr.date || new Date();
+        const bankLabel = (!paymentData.bank || paymentData.bank === "BANK") ? bankAcc.name : paymentData.bank;
 
         // 1. Create Finance Transaction
         const transaction = await tx.financeTransaction.create({
             data: {
                 transactionType: "PAYMENT",
-                bank: paymentData.bank,
-                date: pr.date || new Date(),
+                bank: bankLabel,
+                date: execDate,
                 referenceNumber: pr.number,
                 description: `Payment for PR: ${pr.number} - ${pr.notes || ""}`,
                 amount: totalAmount,
@@ -952,7 +969,7 @@ export async function executePurchaseRequestService(id: string, paymentData: any
                 type: "DEBIT",
                 accountId: paymentData.accountId,
                 transactionId: transaction.id,
-                date: new Date(),
+                date: execDate,
                 createdById: userId
             }
         });
@@ -960,12 +977,12 @@ export async function executePurchaseRequestService(id: string, paymentData: any
         // Credit Bank
         await tx.journalEntry.create({
             data: {
-                description: `Payment ${pr.number}: ${paymentData.bank}`,
+                description: `Payment ${pr.number}: ${bankLabel}`,
                 amount: totalAmount,
                 type: "CREDIT",
                 accountId: paymentData.bankAccountId,
                 transactionId: transaction.id,
-                date: new Date(),
+                date: execDate,
                 createdById: userId
             }
         });

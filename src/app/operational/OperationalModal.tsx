@@ -18,7 +18,7 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
         transactionType: "PAYMENT" as "PAYMENT" | "RECEIPT" | "TRANSFER",
-        bank: "Bank BCA",
+        bank: "",
         date: new Date().toISOString().split('T')[0],
         referenceNumber: "",
         description: "",
@@ -95,7 +95,7 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
         } else if (isOpen) {
             setFormData({
                 transactionType: "PAYMENT",
-                bank: "Bank BCA",
+                bank: "",
                 date: new Date().toISOString().split('T')[0],
                 referenceNumber: "",
                 description: "",
@@ -158,7 +158,7 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
         : [];
     const bankAccounts = Array.isArray(coa) ? coa.filter(a => 
         a.type === "ASSET" && 
-        ["101", "102", "103", "106", "107", "108", "109", "110"].some(prefix => a.code.startsWith(prefix))
+        ["101", "106", "107", "108", "109"].some(prefix => a.code.startsWith(prefix))
     ).sort((a, b) => a.code.localeCompare(b.code)) : [];
 
     const handleSubmit = async (e: React.FormEvent) => {

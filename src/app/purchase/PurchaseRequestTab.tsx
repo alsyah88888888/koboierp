@@ -27,10 +27,14 @@ export function PurchaseRequestTab({
     const [expandedPr, setExpandedPr] = useState<string | null>(null);
 
     const [paymentData, setPaymentData] = useState({
-        bank: "BANK",
+        bank: "",
         accountId: "",
         bankAccountId: ""
     });
+
+    const activeCashBankAccounts = coa.filter((a: any) =>
+        a.type === "ASSET" && ["101", "106", "107", "108", "109"].includes(a.code)
+    );
 
     const handleExecute = async (id: string) => {
         if (!paymentData.accountId || !paymentData.bankAccountId) {
@@ -386,10 +390,12 @@ export function PurchaseRequestTab({
                                                             value={paymentData.bank}
                                                             onChange={e => setPaymentData({...paymentData, bank: e.target.value})}
                                                         >
-                                                            <option value="BANK">Transfer Bank</option>
+                                                            <option value="">Otomatis Sesuai Rekening</option>
                                                             <option value="CASH">Tunai / Cash</option>
-                                                            <option value="OVO">OVO</option>
-                                                            <option value="GOPAY">GOPAY</option>
+                                                            <option value="Bank BCA PKP (6825671718)">BCA PKP (718)</option>
+                                                            <option value="Bank BCA Non PKP (5475036678)">BCA 678</option>
+                                                            <option value="Bank BCA Non PKP (5720867461)">BCA 461</option>
+                                                            <option value="Maybank PKP - Sisa Plafon OD (2736001269)">Maybank OD (269)</option>
                                                         </select>
                                                         <select 
                                                             className="w-full text-xs p-2 rounded-lg border border-indigo-200"
@@ -404,10 +410,18 @@ export function PurchaseRequestTab({
                                                         <select 
                                                             className="w-full text-xs p-2 rounded-lg border border-indigo-200"
                                                             value={paymentData.bankAccountId}
-                                                            onChange={e => setPaymentData({...paymentData, bankAccountId: e.target.value})}
+                                                            onChange={e => {
+                                                                const selectedId = e.target.value;
+                                                                const acc = activeCashBankAccounts.find((a: any) => a.id === selectedId);
+                                                                setPaymentData({
+                                                                    ...paymentData,
+                                                                    bankAccountId: selectedId,
+                                                                    bank: acc ? acc.name : paymentData.bank
+                                                                });
+                                                            }}
                                                         >
                                                             <option value="">Pilih Sumber Dana (Kas/Bank)</option>
-                                                            {coa.filter((a: any) => a.type === "ASSET").map((a: any) => (
+                                                            {activeCashBankAccounts.map((a: any) => (
                                                                 <option key={a.id} value={a.id}>{a.code} - {a.name}</option>
                                                             ))}
                                                         </select>

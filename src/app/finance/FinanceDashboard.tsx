@@ -332,7 +332,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         alreadyPaid: number,
         supplierName?: string,
         refNumber?: string,
-        defaultMode: "BANK" | "OVERPAYMENT" = "BANK"
+        defaultMode: "BANK" | "OVERPAYMENT" = "BANK",
+        initialAmount?: number,
+        initialStatus: "AUTO" | "PAID" | "PARTIAL" = "AUTO"
     ) => {
         const remaining = Math.max(0, total - alreadyPaid);
         const dep = getPartnerOverpayment(type, supplierName, refNumber);
@@ -340,9 +342,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
         setPaymentSourceMode(useOverpay ? "OVERPAYMENT" : "BANK");
         setSelectedOverpaySourceRef("AUTO");
-        setPaymentAmount(useOverpay ? String(Math.round(Math.min(remaining, dep.total))) : "");
+        setSelectedBankId("");
+        setPaymentAmount(
+            useOverpay
+                ? String(Math.round(Math.min(remaining, dep.total)))
+                : (initialAmount !== undefined ? String(Math.round(initialAmount)) : "")
+        );
         setPaymentDate(format(new Date(), "yyyy-MM-dd"));
-        setPaymentStatusChoice("AUTO");
+        setPaymentStatusChoice(initialStatus);
         setPaymentModal({ open: true, type, id, total, alreadyPaid, supplierName: supplierName || "", refNumber: refNumber || "" });
         setTimeout(() => paymentInputRef.current?.focus(), 200);
     };
@@ -600,7 +607,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
         setEditingTransaction({
             transactionType: mutation.type === "CR" ? "RECEIPT" : "PAYMENT",
-            bank: matchedAccount ? matchedAccount.name : "Bank BCA 678",
+            bank: matchedAccount ? matchedAccount.name : "",
             date: mutation.date ? mutation.date.split("T")[0] : new Date().toISOString().split("T")[0],
             description: mutation.description,
             amount: mutation.amount,
@@ -1865,7 +1872,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     )}
                                                     <button
                                                         disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
-                                                        onClick={() => handleVerifyPayment("PURCHASE", p.id, "PAID")}
+                                                        onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "BANK", Math.max(0, Number(p.total) - Number(p.paidAmount || 0)), "PAID")}
                                                         className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black rounded-xl uppercase tracking-wider transition-all shadow-md shadow-slate-900/10 disabled:opacity-50"
                                                     >
                                                         {loading === p.id ? "..." : (p.paymentStatus === 'PENDING' ? "Lunas Tunai" : "Lunasi Sisa")}
@@ -1950,7 +1957,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             )}
                                             <button
                                                 disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
-                                                onClick={() => handleVerifyPayment("PURCHASE", p.id, "PAID")}
+                                                onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "BANK", Math.max(0, Number(p.total) - Number(p.paidAmount || 0)), "PAID")}
                                                 className="erp-btn-primary !py-2 !text-[9px] !rounded-lg col-span-1"
                                             >
                                                 SETTLE
@@ -2131,7 +2138,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     )}
                                                     <button
                                                         disabled={loading === s.id}
-                                                        onClick={() => handleVerifyPayment("SALE", s.id, "PAID")}
+                                                        onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "BANK", Math.max(0, Number(s.total) - Number(s.paidAmount || 0)), "PAID")}
                                                         className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black rounded-xl uppercase tracking-wider transition-all shadow-md shadow-slate-900/10 disabled:opacity-50"
                                                     >
                                                         {loading === s.id ? "..." : (s.paymentStatus === 'PENDING' ? "Lunas Tunai" : "Lunasi Sisa")}
@@ -2202,7 +2209,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             )}
                                             <button
                                                 disabled={loading === s.id}
-                                                onClick={() => handleVerifyPayment("SALE", s.id, "PAID")}
+                                                onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "BANK", Math.max(0, Number(s.total) - Number(s.paidAmount || 0)), "PAID")}
                                                 className="erp-btn-primary !py-2.5 !text-[10px] !rounded-xl col-span-2"
                                             >
                                                 SETTLE PAYMENT
@@ -3770,7 +3777,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 text-[11px] font-black text-slate-900 uppercase tracking-[0.1em] outline-none focus:border-primary transition-all"
                                         >
                                             <option value="">-- Pilih Rekening / Kas --</option>
-                                            {accounts.filter(a => ['101', '102', '106', '107', '108', '109', '110'].includes(a.code)).map(acc => (
+                                            {accounts.filter(a => ['101', '106', '107', '108', '109'].includes(a.code) || a.id === editBankId).map(acc => (
                                                 <option key={acc.id} value={acc.id}>{acc.name} ({acc.code})</option>
                                             ))}
                                         </select>
@@ -4125,7 +4132,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 text-[11px] font-black text-slate-900 uppercase tracking-[0.1em] outline-none focus:border-primary transition-all"
                                                 >
                                                     <option value="">-- Pilih Rekening / Kas --</option>
-                                                    {accounts.filter(a => ['101', '102', '106', '107', '108', '109', '110'].includes(a.code)).map(acc => (
+                                                    {accounts.filter(a => ['101', '106', '107', '108', '109'].includes(a.code)).map(acc => (
                                                         <option key={acc.id} value={acc.id}>{acc.name} ({acc.code})</option>
                                                     ))}
                                                 </select>

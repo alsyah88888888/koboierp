@@ -89,10 +89,10 @@ export async function callAction(actionName: string, ...args: any[]) {
             return await voidPaymentStatusAction(...args as [any, any]);
         case "updatePaymentStatus":
             const { updatePaymentStatusAction } = await import("@/actions/finance");
-            return await updatePaymentStatusAction(...args as [any, any, any, any, any]);
+            return await updatePaymentStatusAction(...args as [any, any, any, any?, any?, any?]);
         case "editSettledPayment":
             const { editSettledPaymentAction } = await import("@/actions/finance");
-            return await editSettledPaymentAction(...args as [any, any, any, any, any]);
+            return await editSettledPaymentAction(...args as [any, any, any, any, any?, any?]);
         case "applyOverpaymentToBill":
             const { applyOverpaymentToBillAction } = await import("@/actions/finance");
             return await applyOverpaymentToBillAction(...args as [any, any, any, any?, any?]);
