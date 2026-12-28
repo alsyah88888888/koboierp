@@ -17,7 +17,7 @@ interface OperationalModalProps {
 export function OperationalModal({ isOpen, onClose, coa, transaction }: OperationalModalProps) {
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
-        transactionType: "PAYMENT" as "PAYMENT" | "RECEIPT",
+        transactionType: "PAYMENT" as "PAYMENT" | "RECEIPT" | "TRANSFER",
         bank: "Bank BCA",
         date: new Date().toISOString().split('T')[0],
         referenceNumber: "",
@@ -148,8 +148,14 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
 
     if (!isOpen) return null;
 
-    // Filter COA for Expense and Bank accounts
-    const expenseAccounts = Array.isArray(coa) ? coa.filter(a => a.type === "EXPENSE" || a.type === "REVENUE") : [];
+    // Filter COA for Expense/Income and Bank accounts
+    const expenseAccounts = Array.isArray(coa)
+        ? coa.filter(a =>
+            formData.transactionType === "RECEIPT"
+                ? (a.type === "INCOME" || a.type === "REVENUE")
+                : (a.type === "EXPENSE" || a.type === "INCOME" || a.type === "REVENUE" || a.code === "201" || a.code === "104")
+        )
+        : [];
     const bankAccounts = Array.isArray(coa) ? coa.filter(a => 
         a.type === "ASSET" && 
         ["101", "102", "103", "106", "107", "108", "109", "110"].some(prefix => a.code.startsWith(prefix))
@@ -158,14 +164,27 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!formData.accountId || !formData.bankAccountId || !formData.amount || !formData.description) {
-            toast.error("Please fill all required fields");
+            toast.error("Mohon lengkapi semua kolom wajib");
+            return;
+        }
+        if (formData.transactionType === "TRANSFER" && formData.bankAccountId === formData.accountId) {
+            toast.error("Rekening asal dan tujuan tidak boleh sama");
             return;
         }
 
         setLoading(true);
         try {
             let res;
-            if (transaction?.id) {
+            if (formData.transactionType === "TRANSFER" && !transaction?.id) {
+                res = await callAction(
+                    "transferFund",
+                    formData.bankAccountId,
+                    formData.accountId,
+                    parseFloat(formData.amount),
+                    formData.description,
+                    new Date(formData.date + 'T12:00:00Z')
+                );
+            } else if (transaction?.id) {
                 res = await callAction("updateFinanceTransaction", transaction.id, {
                     ...formData,
                     amount: parseFloat(formData.amount),
@@ -179,8 +198,14 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
                 });
             }
 
-            if (res.success) {
-                toast.success(transaction?.id ? "Transaction updated" : "Transaction recorded");
+            if (res?.success !== false) {
+                toast.success(
+                    formData.transactionType === "TRANSFER"
+                        ? "Pemindahan dana berhasil dicatat"
+                        : transaction?.id
+                            ? "Transaksi berhasil diperbarui"
+                            : "Transaksi berhasil dicatat"
+                );
                 onClose();
             }
         } catch (error: any) {
@@ -221,51 +246,62 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
     });
 
     return (
-        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-card w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border animate-in fade-in zoom-in duration-200">
-                <div className="p-6 border-b flex justify-between items-center">
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-card w-full max-w-lg max-h-[90vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden border animate-in fade-in zoom-in duration-200">
+                <div className="px-6 py-4 border-b flex justify-between items-center shrink-0 bg-white">
                     <div>
-                        <h2 className="text-xl font-black uppercase tracking-tighter">
-                            {transaction?.id ? "Edit Transaksi" : "Input Operasional"}
+                        <h2 className="text-lg font-black text-slate-900 tracking-tight uppercase">
+                            {transaction?.id ? "Edit Transaksi Keuangan" : "Financial Record"}
                         </h2>
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-none">
-                            {transaction?.id ? "Ubah Data Transaksi Operasional" : "Catat Pengeluaran/Pemasukan Baru"}
+                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-none mt-1">
+                            {formData.transactionType === "TRANSFER"
+                                ? "Pemindahan Dana Antar Rekening / Kas"
+                                : transaction?.id
+                                    ? "Ubah Data Transaksi Operasional"
+                                    : "Catat Pengeluaran, Pemasukan, atau Mutasi Bank"}
                         </p>
-                        <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                            {transaction?.id ? "Edit Financial Record" : "Financial Record"}
-                        </h2>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-red-50 hover:text-red-500 rounded-full transition-all text-slate-400 group">
+                    <button type="button" onClick={onClose} className="p-2 hover:bg-red-50 hover:text-red-500 rounded-full transition-all text-slate-400 group">
                         <X className="w-5 h-5 text-slate-400" />
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
-                    <div className="flex gap-4">
-                        <div className="space-y-2">
+                <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+                    <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 custom-scrollbar">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="sm:col-span-8 space-y-1.5">
                             <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Tipe Transaksi</label>
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className={`grid ${transaction?.id ? "grid-cols-2" : "grid-cols-3"} gap-1.5`}>
                                 <button
                                     type="button"
-                                    onClick={() => setFormData({ ...formData, transactionType: 'PAYMENT' })}
-                                    className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${formData.transactionType === 'PAYMENT' ? 'bg-red-500 text-white shadow-lg shadow-red-500/20' : 'bg-accent text-slate-500'}`}
+                                    onClick={() => setFormData({ ...formData, transactionType: 'PAYMENT', accountId: '' })}
+                                    className={`py-2 px-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${formData.transactionType === 'PAYMENT' ? 'bg-red-500 text-white shadow-md shadow-red-500/20' : 'bg-accent text-slate-500'}`}
                                 >
                                     Pengeluaran
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setFormData({ ...formData, transactionType: 'RECEIPT' })}
-                                    className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${formData.transactionType === 'RECEIPT' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' : 'bg-accent text-slate-500'}`}
+                                    onClick={() => setFormData({ ...formData, transactionType: 'RECEIPT', accountId: '' })}
+                                    className={`py-2 px-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${formData.transactionType === 'RECEIPT' ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/20' : 'bg-accent text-slate-500'}`}
                                 >
                                     Pemasukan
                                 </button>
+                                {!transaction?.id && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormData({ ...formData, transactionType: 'TRANSFER', accountId: '' })}
+                                        className={`py-2 px-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${formData.transactionType === 'TRANSFER' ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'bg-accent text-slate-500'}`}
+                                    >
+                                        ⇄ Mutasi
+                                    </button>
+                                )}
                             </div>
                         </div>
-                        <div className="space-y-2">
+                        <div className="sm:col-span-4 space-y-1.5">
                             <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Tanggal</label>
                             <input
                                 type="date"
-                                className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-sm font-bold focus:ring-2 focus:ring-primary/20 transition-all"
+                                className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-xs font-bold focus:ring-2 focus:ring-primary/20 transition-all"
                                 value={formData.date}
                                 onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                                 required
@@ -326,40 +362,90 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
                         </div>
                     </div>
 
-                    <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Kategori (Chart of Account)</label>
-                        <select
-                            className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-sm font-bold focus:ring-2 focus:ring-primary/20 transition-all"
-                            value={formData.accountId}
-                            onChange={(e) => setFormData({ ...formData, accountId: e.target.value })}
-                            required
-                        >
-                            <option value="">Pilih Kategori...</option>
-                            {Array.isArray(expenseAccounts) && expenseAccounts.map(acc => (
-                                <option key={acc.id} value={acc.id}>[{acc.code}] {acc.name}</option>
-                            ))}
-                        </select>
-                    </div>
+                    {formData.transactionType === "TRANSFER" ? (
+                        <>
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">1. Dari Rekening / Kas Asal</label>
+                                <select
+                                    className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-sm font-bold focus:ring-2 focus:ring-primary/20 transition-all"
+                                    value={formData.bankAccountId}
+                                    onChange={(e) => {
+                                        const acc = bankAccounts.find(a => a.id === e.target.value);
+                                        setFormData({
+                                            ...formData,
+                                            bankAccountId: e.target.value,
+                                            bank: acc ? acc.name : "",
+                                            accountId: formData.accountId === e.target.value ? "" : formData.accountId
+                                        });
+                                    }}
+                                    required
+                                >
+                                    <option value="">-- PILIH REKENING ASAL --</option>
+                                    {Array.isArray(bankAccounts) && bankAccounts.map(acc => (
+                                        <option key={acc.id} value={acc.id}>
+                                            [{acc.code}] {acc.name.toUpperCase()}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
 
-                    <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Sumber/Tujuan Dana</label>
-                        <select
-                            className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-sm font-bold focus:ring-2 focus:ring-primary/20 transition-all"
-                            value={formData.bankAccountId}
-                            onChange={(e) => {
-                                const acc = bankAccounts.find(a => a.id === e.target.value);
-                                setFormData({ ...formData, bankAccountId: e.target.value, bank: acc ? acc.name : "" });
-                            }}
-                            required
-                        >
-                            <option value="">-- PILIH REKENING / KAS --</option>
-                            {Array.isArray(bankAccounts) && bankAccounts.map(acc => (
-                                <option key={acc.id} value={acc.id}>
-                                    {acc.name.toUpperCase()} ({acc.code})
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">2. Ke Rekening / Kas Tujuan</label>
+                                <select
+                                    className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-sm font-bold focus:ring-2 focus:ring-primary/20 transition-all"
+                                    value={formData.accountId}
+                                    onChange={(e) => setFormData({ ...formData, accountId: e.target.value })}
+                                    required
+                                >
+                                    <option value="">-- PILIH REKENING TUJUAN --</option>
+                                    {Array.isArray(bankAccounts) && bankAccounts
+                                        .filter(acc => acc.id !== formData.bankAccountId)
+                                        .map(acc => (
+                                            <option key={acc.id} value={acc.id}>
+                                                [{acc.code}] {acc.name.toUpperCase()}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Kategori (Chart of Account)</label>
+                                <select
+                                    className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-sm font-bold focus:ring-2 focus:ring-primary/20 transition-all"
+                                    value={formData.accountId}
+                                    onChange={(e) => setFormData({ ...formData, accountId: e.target.value })}
+                                    required
+                                >
+                                    <option value="">Pilih Kategori...</option>
+                                    {Array.isArray(expenseAccounts) && expenseAccounts.map(acc => (
+                                        <option key={acc.id} value={acc.id}>[{acc.code}] {acc.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Sumber/Tujuan Dana</label>
+                                <select
+                                    className="w-full bg-accent/50 border-none rounded-xl py-2 px-3 text-sm font-bold focus:ring-2 focus:ring-primary/20 transition-all"
+                                    value={formData.bankAccountId}
+                                    onChange={(e) => {
+                                        const acc = bankAccounts.find(a => a.id === e.target.value);
+                                        setFormData({ ...formData, bankAccountId: e.target.value, bank: acc ? acc.name : "" });
+                                    }}
+                                    required
+                                >
+                                    <option value="">-- PILIH REKENING / KAS --</option>
+                                    {Array.isArray(bankAccounts) && bankAccounts.map(acc => (
+                                        <option key={acc.id} value={acc.id}>
+                                            {acc.name.toUpperCase()} ({acc.code})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </>
+                    )}
 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
@@ -610,26 +696,42 @@ export function OperationalModal({ isOpen, onClose, coa, transaction }: Operatio
                         </p>
                     </div>
 
-                    <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10">
+                    <div className="p-3 bg-primary/5 rounded-2xl border border-primary/10">
                         <p className="text-[10px] font-bold text-slate-600 leading-relaxed uppercase">
-                            Transaksi ini akan otomatis memotong/menambah saldo rekening yang dipilih dan mencatat jurnal akuntansi yang sesuai.
+                            {formData.transactionType === "TRANSFER"
+                                ? "Pemindahan dana ini akan otomatis mengurangi saldo rekening asal dan menambah saldo rekening tujuan secara seimbang."
+                                : "Transaksi ini akan otomatis memotong/menambah saldo rekening yang dipilih dan mencatat jurnal akuntansi yang sesuai."}
                         </p>
                     </div>
+                    </div>
 
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full bg-primary text-primary-foreground py-3 rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2 mt-4"
-                    >
-                        {loading ? (
-                            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        ) : (
-                            <>
-                                <Save className="w-4 h-4" />
-                                {transaction?.id ? "Simpan Perubahan" : "Simpan Transaksi"}
-                            </>
-                        )}
-                    </button>
+                    <div className="px-6 py-4 border-t bg-white shrink-0 flex items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="px-5 py-3 rounded-2xl border border-slate-200 text-slate-600 font-black text-xs uppercase tracking-widest hover:bg-slate-50 transition-all"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="flex-1 bg-primary text-primary-foreground py-3 rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-[1.01] active:scale-95 transition-all shadow-xl shadow-primary/20 flex items-center justify-center gap-2"
+                        >
+                            {loading ? (
+                                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            ) : (
+                                <>
+                                    <Save className="w-4 h-4" />
+                                    {formData.transactionType === "TRANSFER"
+                                        ? "Proses Mutasi Dana"
+                                        : transaction?.id
+                                            ? "Simpan Perubahan"
+                                            : "Simpan Transaksi"}
+                                </>
+                            )}
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
