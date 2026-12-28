@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { format } from "date-fns";
 import { FileText, Calculator, BarChart3, Scale, Search, Download, TrendingUp, TrendingDown, CheckCircle2, AlertTriangle, Calendar } from "lucide-react";
 import { formatCurrency, cn } from "@/lib/utils";
-import { exportToExcel } from "@/lib/excel";
+import { exportMultiSheetToExcel } from "@/lib/excel";
 
 const MONTH_NAMES = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -83,6 +83,7 @@ export function AccountingDashboard({ initialReport }: { initialReport: any }) {
     const isBalanced = Math.abs(balanceDiff) < 1;
 
     const openingBalance = Number(report?.ledger?.openingBalance || 0);
+    const openingCount = Number(report?.ledger?.openingCount || 0);
     const ledgerJournals: any[] = report?.ledger?.entries || [];
 
     const journalEntries: any[] = report?.journal?.entries || [];
@@ -99,39 +100,280 @@ export function AccountingDashboard({ initialReport }: { initialReport: any }) {
         ? `Tahun_${selectedYear}`
         : `${MONTH_NAMES[selectedMonth - 1] || selectedMonth}_${selectedYear}`;
 
+    const describeAccountSource = (acc: any, scope: "PERIOD" | "CUMULATIVE") => {
+        const scopeText = scope === "PERIOD" ? `periode ${periodLabel}` : `akumulasi s.d. akhir ${periodLabel}`;
+        const cnt = Number(acc.txCount || 0);
+        const formula = acc.type === "ASSET" || acc.type === "EXPENSE" ? "Debit - Kredit" : "Kredit - Debit";
+        const hints: Record<string, string> = {
+            "101": "Kas Tunai / Petty Cash (mutasi kas operasional & penyesuaian saldo kas)",
+            "104": "Persediaan Barang Dagang (LPB pembelian masuk dikurangi HPP FIFO keluar)",
+            "105": "Piutang Usaha / Pelanggan (tagihan penjualan dikurangi pelunasan piutang)",
+            "106": "Mutasi rekening Bank BCA Non PKP 5475036678",
+            "107": "Mutasi rekening Bank BCA Non PKP 5720867461",
+            "108": "Mutasi rekening Bank BCA PKP 6825671718",
+            "109": "Sisa Plafon Overdraft (OD) Maybank PKP 2736001269",
+            "111": "Kelebihan bayar / deposit ke supplier (LPB)",
+            "112": "PPN Masukan 11% dari pembelian barang (LPB)",
+            "201": "Hutang Usaha / Supplier (LPB belum lunas dikurangi pelunasan)",
+            "202": "PPN Keluaran 11% dari penjualan barang (SJ/Faktur)",
+            "205": "Kelebihan bayar / deposit dari pelanggan (AR)",
+            "206": "Pemakaian fasilitas Pinjaman Rekening Koran (OD) Maybank 269",
+            "301": "Modal Disetor pemilik perusahaan",
+            "302": "Laba Ditahan & penyesuaian rekonsiliasi saldo",
+            "401": "Pendapatan Penjualan bersih (DPP sebelum PPN) dari faktur/SJ terkonfirmasi",
+            "402": "Potongan / diskon penjualan kepada pelanggan",
+            "403": "Retur penjualan yang terverifikasi",
+            "501": "Harga Pokok Penjualan (HPP) FIFO otomatis dari LotAllocation Surat Jalan non-VOID",
+            "504": "Biaya angkut / ongkir pembelian",
+            "601": "Biaya operasional harian (BBM, tol, parkir, kirim, TKBM)",
+            "602": "Biaya gaji, upah, dan tunjangan karyawan",
+            "603": "Biaya utilitas (listrik, air, internet/WiFi)",
+            "604": "Biaya pemasaran, promosi, dan fee",
+            "605": "Biaya sewa bangunan / gudang",
+            "606": "Biaya penyusutan aset tetap",
+            "607": "Biaya operasional lain-lain",
+            "608": "Biaya pembelian inventaris",
+        };
+        const base = hints[acc.code] || `Jurnal akun ${acc.code} - ${acc.name}`;
+        return `${base} | Rumus: ${formula} (${scopeText}, ${cnt} baris jurnal)`;
+    };
+
+    const detectJournalSource = (desc: string) => {
+        const d = String(desc || "");
+        if (/HPP Penjualan|Persediaan Keluar/i.test(d)) return "Otomatis FIFO Surat Jalan (SalesDelivery + LotAllocation)";
+        if (/Piutang Penjualan|Pendapatan Penjualan|Penjualan Tunai|PPN Keluaran|Pelunasan Piutang|Terima DP/i.test(d)) return "Modul Penjualan & Pelunasan AR (SalesDelivery)";
+        if (/Persediaan \(|Hutang Pembelian|Pembelian Tunai|PPN Masukan|Pelunasan.*Hutang|DP Hutang/i.test(d)) return "Modul Pembelian & Pelunasan AP (GoodsReceipt / LPB)";
+        if (/Retur/i.test(d)) return "Modul Retur Penjualan / Pembelian";
+        if (/PR:|KB-PR-/i.test(d)) return "Modul Pengajuan & Operasional (PurchaseRequest)";
+        if (/Saldo Awal|Rekonsiliasi/i.test(d)) return "Jurnal Saldo Awal / Rekonsiliasi Akuntansi";
+        return "Transaksi Keuangan / Operasional (FinanceTransaction)";
+    };
+
     const handleExport = () => {
         if (activeTab === "PNL") {
-            const data = [
-                ...revenueAccounts.map((a) => ({ Kategori: "Pendapatan", Kode: a.code, Akun: a.name, Saldo: Math.round(a.balance) })),
-                { Kategori: "TOTAL PENDAPATAN", Kode: "", Akun: "", Saldo: Math.round(totalRevenue) },
-                ...expenseAccounts.map((a) => ({ Kategori: "Beban", Kode: a.code, Akun: a.name, Saldo: Math.round(a.balance) })),
-                { Kategori: "TOTAL BEBAN", Kode: "", Akun: "", Saldo: Math.round(totalExpense) },
-                { Kategori: "LABA/RUGI BERSIH", Kode: "", Akun: periodLabel, Saldo: Math.round(netIncome) },
+            const summaryRows = [
+                ...revenueAccounts.map((a) => ({
+                    Kategori: "Pendapatan",
+                    Kode: a.code,
+                    Akun: a.name,
+                    Total_Debit: Math.round(a.debit || 0),
+                    Total_Kredit: Math.round(a.credit || 0),
+                    Saldo: Math.round(a.balance),
+                    Jumlah_Jurnal: a.txCount || 0,
+                    Sumber_Data_dan_Rumus: describeAccountSource(a, "PERIOD"),
+                })),
+                {
+                    Kategori: "TOTAL PENDAPATAN",
+                    Kode: "-",
+                    Akun: `Subtotal Pendapatan (${periodLabel})`,
+                    Total_Debit: Math.round(revenueAccounts.reduce((s, a) => s + (a.debit || 0), 0)),
+                    Total_Kredit: Math.round(revenueAccounts.reduce((s, a) => s + (a.credit || 0), 0)),
+                    Saldo: Math.round(totalRevenue),
+                    Jumlah_Jurnal: revenueAccounts.reduce((s, a) => s + (a.txCount || 0), 0),
+                    Sumber_Data_dan_Rumus: "Penjumlahan saldo seluruh akun kategori Pendapatan (INCOME)",
+                },
+                ...expenseAccounts.map((a) => ({
+                    Kategori: "Beban",
+                    Kode: a.code,
+                    Akun: a.name,
+                    Total_Debit: Math.round(a.debit || 0),
+                    Total_Kredit: Math.round(a.credit || 0),
+                    Saldo: Math.round(a.balance),
+                    Jumlah_Jurnal: a.txCount || 0,
+                    Sumber_Data_dan_Rumus: describeAccountSource(a, "PERIOD"),
+                })),
+                {
+                    Kategori: "TOTAL BEBAN",
+                    Kode: "-",
+                    Akun: `Subtotal Beban (${periodLabel})`,
+                    Total_Debit: Math.round(expenseAccounts.reduce((s, a) => s + (a.debit || 0), 0)),
+                    Total_Kredit: Math.round(expenseAccounts.reduce((s, a) => s + (a.credit || 0), 0)),
+                    Saldo: Math.round(totalExpense),
+                    Jumlah_Jurnal: expenseAccounts.reduce((s, a) => s + (a.txCount || 0), 0),
+                    Sumber_Data_dan_Rumus: "Penjumlahan saldo seluruh akun kategori Beban (EXPENSE: 501 HPP + 504 + 601-608)",
+                },
+                {
+                    Kategori: "LABA/RUGI BERSIH",
+                    Kode: "=",
+                    Akun: periodLabel,
+                    Total_Debit: "",
+                    Total_Kredit: "",
+                    Saldo: Math.round(netIncome),
+                    Jumlah_Jurnal: "",
+                    Sumber_Data_dan_Rumus: "Rumus: Total Pendapatan - Total Beban (cek rincian transaksi di Sheet Rincian_Sumber_Jurnal)",
+                },
             ];
-            exportToExcel(data, `Laba_Rugi_${periodSlug}`, "Laba_Rugi");
+
+            const pnlDetailRows = journalEntries
+                .filter((j) => j.account?.type === "INCOME" || j.account?.type === "EXPENSE")
+                .map((j) => {
+                    const amt = Math.round(Number(j.amount || 0));
+                    const isInc = j.account?.type === "INCOME";
+                    const netEffect = isInc ? (j.type === "CREDIT" ? amt : -amt) : (j.type === "DEBIT" ? amt : -amt);
+                    return {
+                        Tanggal: format(new Date(j.date), "dd/MM/yyyy HH:mm"),
+                        Kode_Akun: j.account?.code || "",
+                        Nama_Akun: j.account?.name || "",
+                        Kategori: isInc ? "Pendapatan" : "Beban",
+                        Debit: j.type === "DEBIT" ? amt : 0,
+                        Kredit: j.type === "CREDIT" ? amt : 0,
+                        Dampak_Ke_Saldo_Akun: netEffect,
+                        Deskripsi_Dokumen: j.description || "",
+                        Sumber_Modul: detectJournalSource(j.description),
+                    };
+                });
+
+            const notesRows = [
+                { Keterangan: "Perusahaan", Penjelasan: "PT. Kola Borasi Indonesia" },
+                { Keterangan: "Jenis Laporan", Penjelasan: `Laporan Laba Rugi (${periodLabel})` },
+                { Keterangan: "Sumber Data Utama", Penjelasan: "Tabel JournalEntry di database ERP (agregasi penuh tanpa pemotongan baris)" },
+                { Keterangan: "Perlakuan PPN", Penjelasan: "Pendapatan (401) mencatat nilai DPP sebelum PPN sesuai standar akuntansi; PPN dipisah ke akun 202 (PPN Keluaran) dan 112 (PPN Masukan)." },
+                { Keterangan: "Perhitungan HPP (501)", Penjelasan: "Dihitung otomatis berbasis FIFO (LotAllocation) dari setiap Surat Jalan penjualan aktif (non-VOID)." },
+                { Keterangan: "Cara Audit / Cek Silang", Penjelasan: "Buka Sheet 'Rincian_Sumber_Jurnal', filter berdasarkan Kode_Akun, lalu jumlahkan kolom Dampak_Ke_Saldo_Akun — hasilnya sama persis dengan kolom Saldo di Sheet 1." },
+            ];
+
+            exportMultiSheetToExcel(
+                [
+                    { name: "Ringkasan_Laba_Rugi", data: summaryRows },
+                    { name: "Rincian_Sumber_Jurnal", data: pnlDetailRows.length > 0 ? pnlDetailRows : [{ Info: "Tidak ada jurnal Pendapatan/Beban pada periode ini." }] },
+                    { name: "Penjelasan_Sumber", data: notesRows },
+                ],
+                `Laba_Rugi_${periodSlug}`
+            );
         } else if (activeTab === "BALANCE") {
-            const data = [
-                ...assetAccounts.map((a) => ({ Kategori: "Aset", Kode: a.code, Akun: a.name, Saldo: Math.round(a.balance) })),
-                { Kategori: "TOTAL ASET", Kode: "", Akun: `s.d. ${periodLabel}`, Saldo: Math.round(totalAsset) },
-                ...liabilityAccounts.map((a) => ({ Kategori: "Kewajiban", Kode: a.code, Akun: a.name, Saldo: Math.round(a.balance) })),
-                { Kategori: "TOTAL KEWAJIBAN", Kode: "", Akun: "", Saldo: Math.round(totalLiability) },
-                ...equityAccounts.map((a) => ({ Kategori: "Ekuitas", Kode: a.code, Akun: a.name, Saldo: Math.round(a.balance) })),
-                { Kategori: "Ekuitas", Kode: "-", Akun: "Laba Berjalan (Akumulasi)", Saldo: Math.round(cumulativeNetIncome) },
-                { Kategori: "TOTAL EKUITAS", Kode: "", Akun: "", Saldo: Math.round(totalEquity) },
-                { Kategori: "TOTAL KEWAJIBAN & EKUITAS", Kode: "", Akun: "", Saldo: Math.round(totalLiability + totalEquity) },
-                { Kategori: "SELISIH NERACA", Kode: "", Akun: isBalanced ? "BALANCE" : "TIDAK BALANCE", Saldo: Math.round(balanceDiff) },
+            const summaryRows = [
+                ...assetAccounts.map((a) => ({
+                    Kategori: "Aset",
+                    Kode: a.code,
+                    Akun: a.name,
+                    Akumulasi_Debit: Math.round(a.debit || 0),
+                    Akumulasi_Kredit: Math.round(a.credit || 0),
+                    Saldo_Akhir: Math.round(a.balance),
+                    Jumlah_Jurnal: a.txCount || 0,
+                    Sumber_Data_dan_Rumus: describeAccountSource(a, "CUMULATIVE"),
+                })),
+                {
+                    Kategori: "TOTAL ASET",
+                    Kode: "-",
+                    Akun: `Posisi s.d. akhir ${periodLabel}`,
+                    Akumulasi_Debit: Math.round(assetAccounts.reduce((s, a) => s + (a.debit || 0), 0)),
+                    Akumulasi_Kredit: Math.round(assetAccounts.reduce((s, a) => s + (a.credit || 0), 0)),
+                    Saldo_Akhir: Math.round(totalAsset),
+                    Jumlah_Jurnal: assetAccounts.reduce((s, a) => s + (a.txCount || 0), 0),
+                    Sumber_Data_dan_Rumus: "Penjumlahan seluruh saldo akun Aset (101-121)",
+                },
+                ...liabilityAccounts.map((a) => ({
+                    Kategori: "Kewajiban",
+                    Kode: a.code,
+                    Akun: a.name,
+                    Akumulasi_Debit: Math.round(a.debit || 0),
+                    Akumulasi_Kredit: Math.round(a.credit || 0),
+                    Saldo_Akhir: Math.round(a.balance),
+                    Jumlah_Jurnal: a.txCount || 0,
+                    Sumber_Data_dan_Rumus: describeAccountSource(a, "CUMULATIVE"),
+                })),
+                {
+                    Kategori: "TOTAL KEWAJIBAN",
+                    Kode: "-",
+                    Akun: `Posisi s.d. akhir ${periodLabel}`,
+                    Akumulasi_Debit: Math.round(liabilityAccounts.reduce((s, a) => s + (a.debit || 0), 0)),
+                    Akumulasi_Kredit: Math.round(liabilityAccounts.reduce((s, a) => s + (a.credit || 0), 0)),
+                    Saldo_Akhir: Math.round(totalLiability),
+                    Jumlah_Jurnal: liabilityAccounts.reduce((s, a) => s + (a.txCount || 0), 0),
+                    Sumber_Data_dan_Rumus: "Penjumlahan seluruh saldo akun Kewajiban (201-206)",
+                },
+                ...equityAccounts.map((a) => ({
+                    Kategori: "Ekuitas",
+                    Kode: a.code,
+                    Akun: a.name,
+                    Akumulasi_Debit: Math.round(a.debit || 0),
+                    Akumulasi_Kredit: Math.round(a.credit || 0),
+                    Saldo_Akhir: Math.round(a.balance),
+                    Jumlah_Jurnal: a.txCount || 0,
+                    Sumber_Data_dan_Rumus: describeAccountSource(a, "CUMULATIVE"),
+                })),
+                {
+                    Kategori: "Ekuitas",
+                    Kode: "LABA",
+                    Akun: `Laba Berjalan (Akumulasi s.d. ${periodLabel})`,
+                    Akumulasi_Debit: "",
+                    Akumulasi_Kredit: "",
+                    Saldo_Akhir: Math.round(cumulativeNetIncome),
+                    Jumlah_Jurnal: "",
+                    Sumber_Data_dan_Rumus: `Akumulasi (Total Pendapatan - Total Beban) seluruh jurnal s.d. akhir ${periodLabel}`,
+                },
+                {
+                    Kategori: "TOTAL EKUITAS",
+                    Kode: "-",
+                    Akun: "",
+                    Akumulasi_Debit: "",
+                    Akumulasi_Kredit: "",
+                    Saldo_Akhir: Math.round(totalEquity),
+                    Jumlah_Jurnal: "",
+                    Sumber_Data_dan_Rumus: "Rumus: Total Modal & Laba Ditahan + Laba Berjalan Akumulasi",
+                },
+                {
+                    Kategori: "TOTAL KEWAJIBAN & EKUITAS",
+                    Kode: "=",
+                    Akun: "",
+                    Akumulasi_Debit: "",
+                    Akumulasi_Kredit: "",
+                    Saldo_Akhir: Math.round(totalLiability + totalEquity),
+                    Jumlah_Jurnal: "",
+                    Sumber_Data_dan_Rumus: "Rumus: Total Kewajiban + Total Ekuitas (harus sama dengan Total Aset)",
+                },
+                {
+                    Kategori: "SELISIH NERACA",
+                    Kode: isBalanced ? "OK" : "CEK",
+                    Akun: isBalanced ? "BALANCE (SEIMBANG 100%)" : "TIDAK BALANCE",
+                    Akumulasi_Debit: "",
+                    Akumulasi_Kredit: "",
+                    Saldo_Akhir: Math.round(balanceDiff),
+                    Jumlah_Jurnal: "",
+                    Sumber_Data_dan_Rumus: "Rumus: Total Aset - (Total Kewajiban + Total Ekuitas)",
+                },
             ];
-            exportToExcel(data, `Neraca_${periodSlug}`, "Neraca");
+
+            const periodMutationRows = journalEntries.map((j) => ({
+                Tanggal: format(new Date(j.date), "dd/MM/yyyy HH:mm"),
+                Kode_Akun: j.account?.code || "",
+                Nama_Akun: j.account?.name || "",
+                Tipe_Akun: j.account?.type || "",
+                Debit: j.type === "DEBIT" ? Math.round(Number(j.amount || 0)) : 0,
+                Kredit: j.type === "CREDIT" ? Math.round(Number(j.amount || 0)) : 0,
+                Deskripsi_Dokumen: j.description || "",
+                Sumber_Modul: detectJournalSource(j.description),
+            }));
+
+            const notesRows = [
+                { Keterangan: "Perusahaan", Penjelasan: "PT. Kola Borasi Indonesia" },
+                { Keterangan: "Jenis Laporan", Penjelasan: `Neraca Keuangan (Posisi Akumulatif s.d. akhir ${periodLabel})` },
+                { Keterangan: "Prinsip Neraca", Penjelasan: "Berbeda dengan Laba Rugi (1 periode), Neraca menghitung akumulasi seluruh jurnal dari awal berdiri hingga akhir periode terpilih." },
+                { Keterangan: "Persamaan Akuntansi", Penjelasan: "Total Aset = Total Kewajiban + Total Ekuitas + Laba Berjalan Akumulasi." },
+                { Keterangan: "Status Keseimbangan", Penjelasan: isBalanced ? "BALANCE (Selisih = Rp 0)" : `Selisih Rp ${Math.round(balanceDiff).toLocaleString("id-ID")}` },
+            ];
+
+            exportMultiSheetToExcel(
+                [
+                    { name: "Ringkasan_Neraca", data: summaryRows },
+                    { name: "Mutasi_Jurnal_Periode", data: periodMutationRows.length > 0 ? periodMutationRows : [{ Info: "Tidak ada mutasi jurnal pada periode ini." }] },
+                    { name: "Penjelasan_Sumber", data: notesRows },
+                ],
+                `Neraca_${periodSlug}`
+            );
         } else if (activeTab === "LEDGER") {
             let runningBal = openingBalance;
             const isDebitIncrease = selectedAccount?.type === "ASSET" || selectedAccount?.type === "EXPENSE";
-            const data = [
+            const ledgerRows = [
                 {
                     Tanggal: `Saldo Awal (< ${periodLabel})`,
-                    Deskripsi: `Saldo Awal ${selectedAccount?.code || ""} - ${selectedAccount?.name || ""}`,
+                    Kode_Akun: selectedAccount?.code || "",
+                    Nama_Akun: selectedAccount?.name || "",
+                    Deskripsi: `Akumulasi ${openingCount} baris jurnal sebelum ${periodLabel}`,
                     Debit: 0,
                     Kredit: 0,
-                    Saldo: Math.round(openingBalance),
+                    Saldo_Berjalan: Math.round(openingBalance),
+                    Sumber_Modul: "Akumulasi Jurnal Periode Sebelumnya (JournalEntry)",
                 },
                 ...ledgerJournals.map((j) => {
                     const amt = Number(j.amount);
@@ -140,25 +382,97 @@ export function AccountingDashboard({ initialReport }: { initialReport: any }) {
 
                     return {
                         Tanggal: format(new Date(j.date), "dd/MM/yyyy HH:mm"),
+                        Kode_Akun: selectedAccount?.code || "",
+                        Nama_Akun: selectedAccount?.name || "",
                         Deskripsi: j.description || "",
                         Debit: j.type === "DEBIT" ? Math.round(amt) : 0,
                         Kredit: j.type === "CREDIT" ? Math.round(amt) : 0,
-                        Saldo: Math.round(runningBal),
+                        Saldo_Berjalan: Math.round(runningBal),
+                        Sumber_Modul: detectJournalSource(j.description),
                     };
                 }),
+                {
+                    Tanggal: `Saldo Akhir (${periodLabel})`,
+                    Kode_Akun: selectedAccount?.code || "",
+                    Nama_Akun: selectedAccount?.name || "",
+                    Deskripsi: `Saldo Awal + ${ledgerJournals.length} mutasi pada ${periodLabel}`,
+                    Debit: Math.round(ledgerJournals.filter((j) => j.type === "DEBIT").reduce((s, j) => s + Number(j.amount || 0), 0)),
+                    Kredit: Math.round(ledgerJournals.filter((j) => j.type === "CREDIT").reduce((s, j) => s + Number(j.amount || 0), 0)),
+                    Saldo_Berjalan: Math.round(runningBal),
+                    Sumber_Modul: isDebitIncrease ? "Rumus: Saldo Awal + Total Debit - Total Kredit" : "Rumus: Saldo Awal + Total Kredit - Total Debit",
+                },
             ];
-            exportToExcel(data, `Buku_Besar_${selectedAccount?.code || "Akun"}_${periodSlug}`, "Buku_Besar");
+
+            exportMultiSheetToExcel(
+                [
+                    { name: "Buku_Besar", data: ledgerRows },
+                    {
+                        name: "Penjelasan_Sumber",
+                        data: [
+                            { Keterangan: "Akun COA", Penjelasan: `${selectedAccount?.code || ""} - ${selectedAccount?.name || ""} (${selectedAccount?.type || ""})` },
+                            { Keterangan: "Periode", Penjelasan: periodLabel },
+                            { Keterangan: "Saldo Awal", Penjelasan: `Dihitung otomatis dari ${openingCount} baris jurnal sebelum ${periodLabel}` },
+                            { Keterangan: "Aturan Saldo Normal", Penjelasan: isDebitIncrease ? "Akun Aset/Beban bertambah di DEBIT dan berkurang di KREDIT." : "Akun Kewajiban/Ekuitas/Pendapatan bertambah di KREDIT dan berkurang di DEBIT." },
+                        ],
+                    },
+                ],
+                `Buku_Besar_${selectedAccount?.code || "Akun"}_${periodSlug}`
+            );
         } else {
-            const data = journalEntries.map((j) => ({
-                Tanggal: format(new Date(j.date), "dd/MM/yyyy HH:mm"),
-                Kode_Akun: j.account?.code || "",
-                Akun: j.account?.name || "",
-                Tipe: j.type,
-                Debit: j.type === "DEBIT" ? Math.round(Number(j.amount)) : 0,
-                Kredit: j.type === "CREDIT" ? Math.round(Number(j.amount)) : 0,
-                Deskripsi: j.description || "",
-            }));
-            exportToExcel(data, `Jurnal_Umum_${periodSlug}`, "Jurnal_Umum");
+            const journalRows = [
+                ...journalEntries.map((j) => ({
+                    Tanggal: format(new Date(j.date), "dd/MM/yyyy HH:mm"),
+                    Kode_Akun: j.account?.code || "",
+                    Nama_Akun: j.account?.name || "",
+                    Tipe_Akun: j.account?.type || "",
+                    Posisi: j.type,
+                    Debit: j.type === "DEBIT" ? Math.round(Number(j.amount)) : 0,
+                    Kredit: j.type === "CREDIT" ? Math.round(Number(j.amount)) : 0,
+                    Deskripsi: j.description || "",
+                    Sumber_Modul: detectJournalSource(j.description),
+                })),
+                {
+                    Tanggal: "TOTAL",
+                    Kode_Akun: "-",
+                    Nama_Akun: `Total ${periodJournalCount} Baris Jurnal (${periodLabel})`,
+                    Tipe_Akun: isJournalBalanced ? "BALANCE" : "SELISIH",
+                    Posisi: "-",
+                    Debit: Math.round(periodTotalDebit),
+                    Kredit: Math.round(periodTotalCredit),
+                    Deskripsi: `Selisih (Debit - Kredit): Rp ${Math.round(journalDiff).toLocaleString("id-ID")}`,
+                    Sumber_Modul: "Verifikasi Double-Entry Accounting",
+                },
+            ];
+
+            const byAccountMap = new Map<string, { code: string; name: string; type: string; debit: number; credit: number; count: number }>();
+            for (const j of journalEntries) {
+                const code = j.account?.code || "-";
+                const cur = byAccountMap.get(code) || { code, name: j.account?.name || "", type: j.account?.type || "", debit: 0, credit: 0, count: 0 };
+                const amt = Number(j.amount || 0);
+                if (j.type === "DEBIT") cur.debit += amt;
+                else cur.credit += amt;
+                cur.count += 1;
+                byAccountMap.set(code, cur);
+            }
+            const rollupRows = Array.from(byAccountMap.values())
+                .sort((a, b) => a.code.localeCompare(b.code))
+                .map((r) => ({
+                    Kode_Akun: r.code,
+                    Nama_Akun: r.name,
+                    Tipe_Akun: r.type,
+                    Jumlah_Baris: r.count,
+                    Total_Debit: Math.round(r.debit),
+                    Total_Kredit: Math.round(r.credit),
+                    Mutasi_Bersih: Math.round(r.type === "ASSET" || r.type === "EXPENSE" ? r.debit - r.credit : r.credit - r.debit),
+                }));
+
+            exportMultiSheetToExcel(
+                [
+                    { name: "Jurnal_Umum", data: journalRows },
+                    { name: "Rekap_Per_Akun", data: rollupRows.length > 0 ? rollupRows : [{ Info: "Tidak ada data." }] },
+                ],
+                `Jurnal_Umum_${periodSlug}`
+            );
         }
     };
 
