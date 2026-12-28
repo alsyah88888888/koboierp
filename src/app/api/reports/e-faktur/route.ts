@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getPrisma } from '@/lib/prisma';
+import { getServerSession } from 'next-auth/next';
+import { getAuthOptions } from '@/lib/auth';
 
 export async function GET(request: Request) {
+    const session = await getServerSession(getAuthOptions());
+    if (!session) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     try {
         const { searchParams } = new URL(request.url);
         const type = searchParams.get('type'); // 'masukan' | 'keluaran'

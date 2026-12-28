@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPrisma } from "@/lib/prisma";
+import { getServerSession } from "next-auth/next";
+import { getAuthOptions } from "@/lib/auth";
 
 
 /**
@@ -8,11 +10,16 @@ import { getPrisma } from "@/lib/prisma";
  * vendor.balance should = SUM(grandTotal - paidAmount) where paymentStatus != 'PAID'
  */
 export async function GET() {
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session || !["ADMIN", "FINANCE"].includes(session?.user?.role?.toUpperCase())) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const prisma = getPrisma();
     try {
 
-        // 1. Get all receipts grouped by vendor name
+        // 1. Get all non-void receipts grouped by vendor name
         const receipts = await prisma.goodsReceipt.findMany({
+            where: { isVoid: false },
             select: {
                 receivedFrom: true,
                 grandTotal: true,

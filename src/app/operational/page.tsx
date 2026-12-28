@@ -52,7 +52,8 @@ export default async function OperationalPage() {
             orderBy: { code: 'asc' }
         }),
         prisma.salesDelivery.findMany({
-            take: 1000,
+            where: { isVoid: false },
+            take: 1200,
             select: {
                 id: true,
                 deliveryNumber: true,
@@ -64,10 +65,22 @@ export default async function OperationalPage() {
                 items: { select: { quantity: true, salesPrice: true } }
             },
             orderBy: { createdAt: 'desc' },
-        }).catch(() => []),
+        }).then((rows) => rows.map((d: any) => {
+            let totalQty = 0;
+            let totalVal = 0;
+            for (const it of d.items || []) {
+                const q = Number(it.quantity || 0);
+                totalQty += q;
+                totalVal += q * Number(it.salesPrice || 0);
+            }
+            return {
+                ...d,
+                items: totalQty > 0 ? [{ quantity: totalQty, salesPrice: totalVal / totalQty }] : []
+            };
+        })).catch(() => []),
         prisma.goodsReceipt.findMany({
-            where: { isVerified: true },
-            take: 1000,
+            where: { isVerified: true, isVoid: false },
+            take: 1200,
             select: {
                 id: true,
                 receiptNumber: true,
@@ -78,7 +91,19 @@ export default async function OperationalPage() {
                 items: { select: { quantity: true, purchasePrice: true } }
             },
             orderBy: { createdAt: 'desc' },
-        }).catch(() => [])
+        }).then((rows) => rows.map((r: any) => {
+            let totalQty = 0;
+            let totalVal = 0;
+            for (const it of r.items || []) {
+                const q = Number(it.quantity || 0);
+                totalQty += q;
+                totalVal += q * Number(it.purchasePrice || 0);
+            }
+            return {
+                ...r,
+                items: totalQty > 0 ? [{ quantity: totalQty, purchasePrice: totalVal / totalQty }] : []
+            };
+        })).catch(() => [])
     ]);
 
     // Fetch journals separately and merge to maintain relation data

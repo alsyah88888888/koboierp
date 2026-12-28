@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { serializeDecimal } from "@/lib/utils";
 
 /**
  * FINANCE ACTIONS
@@ -127,7 +128,10 @@ export async function getAccountingDataAction() {
         })
     ]);
 
-    return { journals, accounts };
+    return {
+        journals: serializeDecimal(journals),
+        accounts: serializeDecimal(accounts)
+    };
 }
 
 export async function getFinanceTransactionsAction() {
@@ -141,16 +145,24 @@ export async function getFinanceTransactionsAction() {
 
     const userFilter = {};
 
-    return await prisma.financeTransaction.findMany({
+    const rows = await prisma.financeTransaction.findMany({
         where: userFilter,
         orderBy: { date: 'desc' },
         take: 200 
     });
+    return serializeDecimal(rows);
 }
 
 export async function deleteFinanceTransactionAction(id: string) {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
+
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id || !["ADMIN", "FINANCE"].includes(session?.user?.role?.toUpperCase())) {
+        throw new Error("Unauthorized");
+    }
 
     return await prisma.$transaction(async (tx: any) => {
         const oldTx = await tx.financeTransaction.findUnique({
@@ -199,14 +211,22 @@ export async function deleteFinanceTransactionAction(id: string) {
 }
 
 export async function deleteJournalEntryAction(id: string) {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
+
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id || !["ADMIN", "FINANCE"].includes(session?.user?.role?.toUpperCase())) {
+        throw new Error("Unauthorized");
+    }
 
     await prisma.journalEntry.delete({
         where: { id }
     });
 
     revalidatePath("/finance");
+    revalidatePath("/accounting");
     revalidatePath("/");
 
     return { success: true };
@@ -224,6 +244,7 @@ export async function createJournalEntryAction(data: {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
     await prisma.journalEntry.create({
         data: {
             description: data.description,

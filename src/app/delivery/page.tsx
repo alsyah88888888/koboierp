@@ -22,8 +22,8 @@ export default async function DeliveryPage() {
     const userRole = session?.user?.role?.toUpperCase() || "";
     const userPermissions: string[] = session?.user?.permissions || [];
 
-    // Access check: ADMIN, WAREHOUSE, PURCHASE, SALES, or users with DELIVERY permission can access Surat Jalan
-    const allowedRoles = ["ADMIN", "WAREHOUSE", "SALES", "PURCHASE"];
+    // Access check: ADMIN, WAREHOUSE, PURCHASE, SALES, DRIVER, or users with DELIVERY permission can access Surat Jalan
+    const allowedRoles = ["ADMIN", "WAREHOUSE", "SALES", "PURCHASE", "DRIVER"];
     if (!allowedRoles.includes(userRole) && !userPermissions.includes("DELIVERY")) {
         redirect("/");
     }

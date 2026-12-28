@@ -10,7 +10,7 @@ export default async function AuditPage() {
     const session = await getServerSession(getAuthOptions()) as any;
     
     // Only Admin can view Audit Logs
-    if (!session || session.user?.role !== "ADMIN") {
+    if (!session || session.user?.role?.toUpperCase() !== "ADMIN") {
         redirect("/");
     }
 

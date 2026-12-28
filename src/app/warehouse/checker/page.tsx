@@ -69,6 +69,7 @@ export default function WarehouseCheckerPage() {
                 receiptId: selectedReceipt.id,
                 verifiedBy: session?.user?.name || "Warehouse Staff",
                 items: items.map(i => ({
+                    id: i.id,
                     productId: i.productId,
                     expectedQuantity: i.quantity,
                     actualQuantity: i.actualQuantity,

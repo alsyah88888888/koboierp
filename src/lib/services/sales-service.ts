@@ -46,6 +46,29 @@ function isHistoricalLotNumber(lotNumber: string): boolean {
  * Strictly server-side logic for sales operations.
  */
 
+function prioritizeCandidateLots(lots: any[], targetSalesPerson?: string | null, targetVendor?: string | null) {
+    const targetSp = String(targetSalesPerson || "").trim().toUpperCase();
+    const targetVn = String(targetVendor || "").trim().toUpperCase();
+    if (!targetSp && !targetVn) return lots;
+
+    return [...lots].sort((a, b) => {
+        const aSp = String(a?.grItem?.receipt?.salesPerson || "").trim().toUpperCase();
+        const bSp = String(b?.grItem?.receipt?.salesPerson || "").trim().toUpperCase();
+        const aVn = String(a?.supplierName || "").trim().toUpperCase();
+        const bVn = String(b?.supplierName || "").trim().toUpperCase();
+
+        const aSpMatch = targetSp && aSp === targetSp ? 1 : 0;
+        const bSpMatch = targetSp && bSp === targetSp ? 1 : 0;
+        if (aSpMatch !== bSpMatch) return bSpMatch - aSpMatch;
+
+        const aVnMatch = targetVn && aVn === targetVn ? 1 : 0;
+        const bVnMatch = targetVn && bVn === targetVn ? 1 : 0;
+        if (aVnMatch !== bVnMatch) return bVnMatch - aVnMatch;
+
+        return new Date(a.grDate || a.createdAt || 0).getTime() - new Date(b.grDate || b.createdAt || 0).getTime();
+    });
+}
+
 async function clearDeliveryHppJournal(tx: any, deliveryNumber: string) {
     if (!deliveryNumber) return;
     await tx.journalEntry.deleteMany({
@@ -468,9 +491,16 @@ export async function createSalesDeliveryService(data: any, userId: string) {
                             }
                         }
                     },
+                    include: {
+                        grItem: { select: { receipt: { select: { salesPerson: true } } } }
+                    },
                     orderBy: { grDate: 'asc' }
                 });
-                const availableLots = candidateLots.filter((l: any) => !isHistoricalLotNumber(l.lotNumber));
+                const availableLots = prioritizeCandidateLots(
+                    candidateLots.filter((l: any) => !isHistoricalLotNumber(l.lotNumber)),
+                    createdDelivery.salesPerson,
+                    sdItem.vendorName
+                );
 
                 for (const lot of availableLots) {
                     if (remaining <= 0) break;
@@ -824,9 +854,16 @@ export async function updateSalesDeliveryService(id: string, data: any, userId: 
                             }
                         }
                     },
+                    include: {
+                        grItem: { select: { receipt: { select: { salesPerson: true } } } }
+                    },
                     orderBy: { grDate: 'asc' }
                 });
-                const availableLots = candidateLots.filter((l: any) => !isHistoricalLotNumber(l.lotNumber));
+                const availableLots = prioritizeCandidateLots(
+                    candidateLots.filter((l: any) => !isHistoricalLotNumber(l.lotNumber)),
+                    updatedDelivery.salesPerson,
+                    sdItem.vendorName
+                );
                 for (const lot of availableLots) {
                     if (remaining <= 0) break;
                     let consume = Math.min(remaining, lot.remainingQty);

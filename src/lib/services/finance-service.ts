@@ -49,8 +49,10 @@ async function ensureInputVatAccount(tx: any) {
 }
 
 async function syncCustomerBalanceAfterPayment(tx: any, buyerName: string) {
+    const cleanName = String(buyerName || "").trim();
+    if (!cleanName) return;
     const deliveries = await tx.salesDelivery.findMany({
-        where: { buyerName: buyerName, isVoid: false },
+        where: { buyerName: { equals: cleanName, mode: "insensitive" }, isVoid: false },
         select: { grandTotal: true, paidAmount: true, paymentStatus: true }
     });
     const correctBalance = deliveries.reduce((sum: number, r: any) => {
@@ -59,15 +61,19 @@ async function syncCustomerBalanceAfterPayment(tx: any, buyerName: string) {
         }
         return sum;
     }, 0);
-    const customer = await tx.customer.findFirst({ where: { name: buyerName } });
+    const customer = await tx.customer.findFirst({
+        where: { name: { equals: cleanName, mode: "insensitive" } }
+    });
     if (customer) {
-        await tx.customer.update({ where: { id: customer.id }, data: { balance: correctBalance } });
+        await tx.customer.update({ where: { id: customer.id }, data: { balance: Math.round(correctBalance) } });
     }
 }
 
 async function syncVendorBalanceAfterPayment(tx: any, vendorName: string) {
+    const cleanName = String(vendorName || "").trim();
+    if (!cleanName) return;
     const receipts = await tx.goodsReceipt.findMany({
-        where: { receivedFrom: vendorName, isVoid: false },
+        where: { receivedFrom: { equals: cleanName, mode: "insensitive" }, isVoid: false },
         select: { grandTotal: true, paidAmount: true, paymentStatus: true }
     });
     const correctBalance = receipts.reduce((sum: number, r: any) => {
@@ -76,9 +82,11 @@ async function syncVendorBalanceAfterPayment(tx: any, vendorName: string) {
         }
         return sum;
     }, 0);
-    const vendor = await tx.vendor.findFirst({ where: { name: vendorName } });
+    const vendor = await tx.vendor.findFirst({
+        where: { name: { equals: cleanName, mode: "insensitive" } }
+    });
     if (vendor) {
-        await tx.vendor.update({ where: { id: vendor.id }, data: { balance: correctBalance } });
+        await tx.vendor.update({ where: { id: vendor.id }, data: { balance: Math.round(correctBalance) } });
     }
 }
 

@@ -1,7 +1,13 @@
 import { getPrisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth/next";
+import { getAuthOptions } from "@/lib/auth";
 
 export async function GET() {
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session || session?.user?.role?.toUpperCase() !== "ADMIN") {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     try {
         const prisma = getPrisma();
         const errors: any[] = [];

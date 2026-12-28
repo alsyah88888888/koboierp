@@ -205,8 +205,13 @@ export async function createPurchaseOrderAction(data: any) {
 
 export async function deletePurchaseRequestAction(id: string) {
     try {
+        const { getAuthOptions } = require("@/lib/auth");
+        const { getServerSession } = require("next-auth");
         const { getPrisma } = require("@/lib/prisma");
         const prisma = getPrisma();
+
+        const session = (await getServerSession(getAuthOptions())) as any;
+        if (!session?.user?.id) throw new Error("Unauthorized");
 
         return await prisma.$transaction(async (tx: any) => {
             const pr = await tx.purchaseRequest.findUnique({
@@ -319,20 +324,30 @@ export async function updatePurchaseRequestStatusAction(id: string, status: stri
 }
 
 export async function getPurchaseRequestSummaryAction() {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
     const { getPurchaseRequestSummaryService } = require("@/lib/services/purchase-service");
     return await getPurchaseRequestSummaryService();
 }
 
 export async function getPurchaseRequestsAction() {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
     const { getPrisma } = require("@/lib/prisma");
+    const { serializeDecimal } = require("@/lib/utils");
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
     const prisma = getPrisma();
-    return await prisma.purchaseRequest.findMany({
+    const rows = await prisma.purchaseRequest.findMany({
         include: { 
-            requestedBy: true,
+            requestedBy: { select: { id: true, name: true, role: true } },
             items: true 
         },
         orderBy: { createdAt: 'desc' }
     });
+    return serializeDecimal(rows);
 }
 
 export async function executePurchaseRequestAction(id: string, paymentData: any) {

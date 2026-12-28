@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { serializeDecimal } from "@/lib/utils";
 
 export async function importBankMutationsAction(bank: string, rows: any[]) {
     const { getAuthOptions } = require("@/lib/auth");
@@ -75,7 +76,7 @@ export async function getBankMutationsAction(bank?: string, isReconciled?: boole
         }
     });
 
-    return mutations;
+    return serializeDecimal(mutations);
 }
 
 export async function reconcileMutationAction(mutationId: string, transactionId: string) {

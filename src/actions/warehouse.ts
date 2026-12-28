@@ -98,31 +98,56 @@ export async function getProductTrackingAction(productId: string) {
     return await getProductTrackingService(productId, session.user.id, session.user.prefix || null, isAdmin);
 }
 export async function getGoodsReceiptsAction() {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
     const { getPrisma } = require("@/lib/prisma");
+    const { serializeDecimal } = require("@/lib/utils");
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
+
     const prisma = getPrisma();
-    return await prisma.goodsReceipt.findMany({
-        where: { isVerified: false },
+    const rows = await prisma.goodsReceipt.findMany({
+        where: { isVerified: false, isVoid: false },
         include: { items: { include: { product: true } } },
         orderBy: { createdAt: 'desc' }
     });
+    return serializeDecimal(rows);
 }
 
 export async function submitGoodsReceiptVerificationAction(data: any) {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
+    const { getPrisma } = require("@/lib/prisma");
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
+
     const { verifyGoodsReceiptService } = require("@/lib/services/warehouse-service");
-    // Flatten items for verifyGoodsReceiptService which expects Record<string, number>
-    const checkedItems: Record<string, number> = {};
-    data.items.forEach((item: any) => {
-        // Find the item in the original receipt to get its ID
-        // Note: verifyGoodsReceiptService expects receiptItem ID, not productId
-        checkedItems[item.productId] = item.actualQuantity; // This is a bit dirty, better map it correctly
+    const prisma = getPrisma();
+    const receipt = await prisma.goodsReceipt.findUnique({
+        where: { id: data.receiptId },
+        include: { items: true }
     });
-    
-    // Better: update verifyGoodsReceiptAction or call service directly with mapped data
-    return await verifyGoodsReceiptService(data.receiptId, data.verifiedBy, checkedItems);
+
+    const checkedItems: Record<string, number> = {};
+    (data.items || []).forEach((item: any) => {
+        if (item.id) {
+            checkedItems[item.id] = Number(item.actualQuantity || 0);
+        } else {
+            const matched = receipt?.items?.find((ri: any) => ri.productId === item.productId);
+            if (matched) checkedItems[matched.id] = Number(item.actualQuantity || 0);
+        }
+    });
+
+    return await verifyGoodsReceiptService(data.receiptId, data.verifiedBy || session.user.name || "Warehouse Staff", checkedItems);
 }
 
 export async function verifyGoodsReceiptAction(receiptId: string, verifiedBy: string, checkedItems: Record<string, number>) {
     try {
+        const { getAuthOptions } = require("@/lib/auth");
+        const { getServerSession } = require("next-auth");
+        const session = (await getServerSession(getAuthOptions())) as any;
+        if (!session?.user?.id) throw new Error("Unauthorized");
+
         const { verifyGoodsReceiptService } = require("@/lib/services/warehouse-service");
         return await verifyGoodsReceiptService(receiptId, verifiedBy, checkedItems);
     } catch (err: any) {
@@ -132,16 +157,31 @@ export async function verifyGoodsReceiptAction(receiptId: string, verifiedBy: st
 }
 
 export async function voidGoodsReceiptAction(id: string, reason: string) {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
+
     const { voidGoodsReceiptService } = require("@/lib/services/warehouse-service");
     return await voidGoodsReceiptService(id, reason);
 }
 
 export async function bulkVerifyGoodsReceiptAction(verifiedBy: string) {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
+
     const { bulkVerifyGoodsReceiptsService } = require("@/lib/services/warehouse-service");
     return await bulkVerifyGoodsReceiptsService(verifiedBy);
 }
 
 export async function runStockAuditAction() {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
+
     const { runStockAuditService } = require("@/lib/services/warehouse-service");
     return await runStockAuditService();
 }
