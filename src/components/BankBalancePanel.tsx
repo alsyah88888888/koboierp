@@ -3,6 +3,7 @@ import { getAuthOptions } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
 import { canViewBankBalances } from "@/lib/access";
 import { formatCurrency } from "@/lib/utils";
+import BankBalanceWhatsAppButton from "@/components/BankBalanceWhatsAppButton";
 
 const BANK_ROWS = [
     { code: "101", label: "Kas Tunai (Petty Cash)", rekening: "-" },
@@ -45,6 +46,16 @@ export default async function BankBalancePanel() {
     const total = rows.reduce((s, r) => s + r.balance, 0);
     const odUsed = balanceOf("206", true);
     const odAvailable = Math.max(0, OD_LIMIT - odUsed);
+    const updatedAtLabel =
+        new Intl.DateTimeFormat("id-ID", {
+            timeZone: "Asia/Jakarta",
+            day: "2-digit",
+            month: "long",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        }).format(new Date()) + " WIB";
 
     return (
         <div className="erp-card p-6 mb-6 border-emerald-100">
@@ -65,6 +76,15 @@ export default async function BankBalancePanel() {
                         <p className={`text-lg font-black mt-1 ${r.balance < 0 ? "text-rose-600" : "text-slate-900"}`}>{formatCurrency(r.balance)}</p>
                     </div>
                 ))}
+                <BankBalanceWhatsAppButton
+                    rows={rows}
+                    total={total}
+                    odAvailable={odAvailable}
+                    odUsed={odUsed}
+                    odLimit={OD_LIMIT}
+                    reporterName={session?.user?.name || session?.user?.email || null}
+                    updatedAtLabel={updatedAtLabel}
+                />
             </div>
         </div>
     );
