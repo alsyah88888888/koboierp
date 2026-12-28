@@ -46,6 +46,90 @@ function isHistoricalLotNumber(lotNumber: string): boolean {
  * Strictly server-side logic for sales operations.
  */
 
+async function clearDeliveryHppJournal(tx: any, deliveryNumber: string) {
+    if (!deliveryNumber) return;
+    await tx.journalEntry.deleteMany({
+        where: {
+            OR: [
+                { description: { startsWith: `HPP Penjualan: ${deliveryNumber}` } },
+                { description: { startsWith: `Persediaan Keluar (HPP): ${deliveryNumber}` } }
+            ]
+        }
+    });
+}
+
+async function syncDeliveryHppJournal(tx: any, deliveryId: string, userId?: string) {
+    const delivery = await tx.salesDelivery.findUnique({
+        where: { id: deliveryId },
+        select: {
+            id: true,
+            deliveryNumber: true,
+            buyerName: true,
+            date: true,
+            createdAt: true,
+            isVoid: true,
+            items: {
+                select: {
+                    quantity: true,
+                    product: { select: { purchasePrice: true } },
+                    lotAllocations: { select: { qty: true, hppAtTime: true } }
+                }
+            }
+        }
+    });
+    if (!delivery) return;
+
+    await clearDeliveryHppJournal(tx, delivery.deliveryNumber);
+    if (delivery.isVoid) return;
+
+    let totalHpp = 0;
+    for (const item of delivery.items || []) {
+        const allocs = item.lotAllocations || [];
+        let allocatedQty = 0;
+        for (const a of allocs) {
+            const q = Number(a.qty || 0);
+            allocatedQty += q;
+            totalHpp += q * Number(a.hppAtTime || 0);
+        }
+        const unallocatedQty = Math.max(0, Number(item.quantity || 0) - allocatedQty);
+        if (unallocatedQty > 0) {
+            totalHpp += unallocatedQty * Number(item.product?.purchasePrice || 0);
+        }
+    }
+
+    const roundedHpp = Math.round(totalHpp);
+    if (roundedHpp <= 0) return;
+
+    const [hppAccount, invAccount] = await Promise.all([
+        tx.financeAccount.findUnique({ where: { code: "501" } }),
+        tx.financeAccount.findUnique({ where: { code: "104" } })
+    ]);
+    if (!hppAccount || !invAccount) return;
+
+    const entryDate = delivery.date || delivery.createdAt || new Date();
+    const party = delivery.buyerName || "Customer";
+    await tx.journalEntry.createMany({
+        data: [
+            {
+                description: `HPP Penjualan: ${delivery.deliveryNumber} (${party})`,
+                amount: roundedHpp as any,
+                type: "DEBIT",
+                accountId: hppAccount.id,
+                date: entryDate,
+                createdById: userId || null
+            },
+            {
+                description: `Persediaan Keluar (HPP): ${delivery.deliveryNumber} (${party})`,
+                amount: roundedHpp as any,
+                type: "CREDIT",
+                accountId: invAccount.id,
+                date: entryDate,
+                createdById: userId || null
+            }
+        ]
+    });
+}
+
 export async function createSalesDeliveryService(data: any, userId: string) {
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
@@ -409,9 +493,12 @@ export async function createSalesDeliveryService(data: any, userId: string) {
         }
         // ─────────────────────────────────────────────────────────────────
 
+        await syncDeliveryHppJournal(tx, delivery.id, userId);
+
         revalidatePath("/sales");
         revalidatePath("/warehouse");
         revalidatePath("/finance");
+        revalidatePath("/accounting");
         revalidatePath("/reports");
         revalidatePath("/");
 
@@ -758,6 +845,8 @@ export async function updateSalesDeliveryService(id: string, data: any, userId: 
         // ────────────────────────────────────────────────────────────────
         }
 
+        await syncDeliveryHppJournal(tx, id, userId);
+
         return { success: true, deliveryNumber: deliveryNumber };
     }, { timeout: 30000 });
 }
@@ -842,12 +931,14 @@ export async function deleteSalesDeliveryService(id: string) {
             }
         }
 
+        await clearDeliveryHppJournal(tx, delivery.deliveryNumber);
         await tx.salesDeliveryItem.deleteMany({ where: { deliveryId: id } });
         await tx.salesDelivery.delete({ where: { id } });
 
         revalidatePath("/sales");
         revalidatePath("/warehouse");
         revalidatePath("/finance");
+        revalidatePath("/accounting");
         revalidatePath("/");
 
         return { success: true };
