@@ -1,27 +1,26 @@
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-import { getAccountingDataAction } from "@/actions/finance";
+import { queryAccountingReport } from "@/lib/queries/accounting";
 import { AccountingDashboard } from "./AccountingDashboard";
-import { serializeDecimal } from "@/lib/utils";
-
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
 
 export default async function AccountingPage() {
-    // Force dynamic rendering to skip build-time DB check
     await headers();
-    
-    const session = await getServerSession(getAuthOptions()) as any;
+
+    const session = (await getServerSession(getAuthOptions())) as any;
     if (!session) {
         redirect("/login");
     }
-    const { journals, accounts } = await getAccountingDataAction();
-    return (
-        <AccountingDashboard
-            journals={serializeDecimal(journals)}
-            accounts={serializeDecimal(accounts)}
-        />
-    );
+
+    const now = new Date();
+    const initialReport = await queryAccountingReport({
+        mode: "MONTH",
+        month: now.getMonth() + 1,
+        year: now.getFullYear(),
+    });
+
+    return <AccountingDashboard initialReport={initialReport} />;
 }

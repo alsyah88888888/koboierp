@@ -34,6 +34,20 @@ async function ensureOverpaymentAccount(tx: any, type: "PURCHASE" | "SALE") {
     }
 }
 
+async function ensureInputVatAccount(tx: any) {
+    let acc = await tx.financeAccount.findUnique({ where: { code: "112" } });
+    if (!acc) {
+        acc = await tx.financeAccount.create({
+            data: {
+                code: "112",
+                name: "PPN Masukan / Input VAT",
+                type: "ASSET"
+            }
+        });
+    }
+    return acc;
+}
+
 async function syncCustomerBalanceAfterPayment(tx: any, buyerName: string) {
     const deliveries = await tx.salesDelivery.findMany({
         where: { buyerName: buyerName, isVoid: false },
@@ -254,77 +268,85 @@ export async function updatePaymentStatusService(
                 ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
                 : await tx.financeAccount.findUnique({ where: { code: '102' } });
             const apAccount = await tx.financeAccount.findUnique({ where: { code: '201' } });
-            const taxAccount = await tx.financeAccount.findUnique({ where: { code: '106' } });
+            const taxAccount = await ensureInputVatAccount(tx);
             const discAccount = await tx.financeAccount.findUnique({ where: { code: '502' } });
             const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "PURCHASE") : null;
 
             if (previousStatus === "PENDING" && (status === "CREDIT" || status === "PARTIAL")) {
                 if (invAccount && apAccount) {
-                    const subtotal = Math.round(Number(receipt.subtotal || 0));
                     const totalDiscount = Math.round(Number(receipt.totalDiscount || 0));
                     const taxAmount = Math.round(Number(receipt.taxAmount || 0));
                     const finalGrandTotal = Math.round(Number(receipt.grandTotal || 0));
+                    const effectiveDisc = discAccount && totalDiscount > 0 ? totalDiscount : 0;
+                    const effectiveTax = taxAccount && taxAmount > 0 ? taxAmount : 0;
+                    const balancedInv = Math.max(0, finalGrandTotal + effectiveDisc - effectiveTax);
 
                     const txPaymentDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Persediaan (Hutang): ${reference} (${party})`, amount: subtotal as any, type: "DEBIT", accountId: invAccount.id, date: txPaymentDate, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Persediaan (Hutang): ${reference} (${party})`, amount: balancedInv as any, type: "DEBIT", accountId: invAccount.id, date: txPaymentDate, createdById: userId } });
                     await tx.journalEntry.create({ data: { description: `Hutang Pembelian: ${reference} (${party})`, amount: finalGrandTotal as any, type: "CREDIT", accountId: apAccount.id, date: txPaymentDate, createdById: userId } });
 
-                    if (taxAccount && taxAmount > 0) {
-                        await tx.journalEntry.create({ data: { description: `PPN Masukan: ${reference}`, amount: taxAmount as any, type: "DEBIT", accountId: taxAccount.id, date: txPaymentDate, createdById: userId } });
+                    if (effectiveTax > 0) {
+                        await tx.journalEntry.create({ data: { description: `PPN Masukan: ${reference}`, amount: effectiveTax as any, type: "DEBIT", accountId: taxAccount.id, date: txPaymentDate, createdById: userId } });
                     }
-                    if (discAccount && totalDiscount > 0) {
-                        await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${reference}`, amount: totalDiscount as any, type: "CREDIT", accountId: discAccount.id, date: txPaymentDate, createdById: userId } });
+                    if (effectiveDisc > 0 && discAccount) {
+                        await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${reference}`, amount: effectiveDisc as any, type: "CREDIT", accountId: discAccount.id, date: txPaymentDate, createdById: userId } });
                     }
                 }
                 await syncVendorBalanceAfterPayment(tx, party);
 
                 if (status === "PARTIAL" && toPay > 0 && apAccount && bankAccount) {
                     const dpDate = paymentDate || new Date();
+                    const ft = await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: dpDate, referenceNumber: reference, description: `Pembayaran DP Pembelian ke ${party}${overpayNote}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
                     if (appliedToBill > 0) {
-                        await tx.journalEntry.create({ data: { description: `Pembayaran DP Hutang: ${reference} (${party})`, amount: appliedToBill as any, type: "DEBIT", accountId: apAccount.id, date: dpDate, createdById: userId } });
+                        await tx.journalEntry.create({ data: { description: `Pembayaran DP Hutang: ${reference} (${party})`, amount: appliedToBill as any, type: "DEBIT", accountId: apAccount.id, date: dpDate, transactionId: ft.id, createdById: userId } });
                     }
                     if (overpayment > 0 && overpayAccount) {
-                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: dpDate, createdById: userId } });
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: dpDate, transactionId: ft.id, createdById: userId } });
                     }
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar DP): ${reference} (${party})${overpayNote}`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: dpDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: dpDate, referenceNumber: reference, description: `Pembayaran DP Pembelian ke ${party}${overpayNote}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar DP): ${reference} (${party})${overpayNote}`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: dpDate, transactionId: ft.id, createdById: userId } });
                     await syncVendorBalanceAfterPayment(tx, party);
                 }
             } else if (previousStatus === "PENDING" && status === "PAID") {
                 if (invAccount && bankAccount) {
-                    const subtotal = Math.round(Number(receipt.subtotal || 0));
                     const totalDiscount = Math.round(Number(receipt.totalDiscount || 0));
                     const taxAmount = Math.round(Number(receipt.taxAmount || 0));
                     const finalGrandTotal = Math.round(Number(receipt.grandTotal || 0));
                     const actualPaid = toPay > 0 ? toPay : finalGrandTotal;
+                    const effectiveDisc = discAccount && totalDiscount > 0 ? totalDiscount : 0;
+                    const effectiveTax = taxAccount && taxAmount > 0 ? taxAmount : 0;
+                    const balancedInv = Math.max(0, finalGrandTotal + effectiveDisc - effectiveTax);
+                    const shortPay = Math.max(0, finalGrandTotal - actualPaid);
 
                     const payDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Persediaan (Lunas Kas): ${reference} (${party})`, amount: subtotal as any, type: "DEBIT", accountId: invAccount.id, date: payDate, createdById: userId } });
+                    const ft = await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: payDate, referenceNumber: reference, description: `Pembayaran Lunas Pembelian ke ${party}${overpayNote}`, amount: actualPaid as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Persediaan (Lunas Kas): ${reference} (${party})`, amount: balancedInv as any, type: "DEBIT", accountId: invAccount.id, date: payDate, transactionId: ft.id, createdById: userId } });
                     if (overpayment > 0 && overpayAccount) {
-                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: payDate, createdById: userId } });
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: payDate, transactionId: ft.id, createdById: userId } });
                     }
-                    await tx.journalEntry.create({ data: { description: `Pembelian Tunai (Bank): ${reference} (${party})${overpayNote}`, amount: actualPaid as any, type: "CREDIT", accountId: bankAccount.id, date: payDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: payDate, referenceNumber: reference, description: `Pembayaran Lunas Pembelian ke ${party}${overpayNote}`, amount: actualPaid as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Pembelian Tunai (Bank): ${reference} (${party})${overpayNote}`, amount: actualPaid as any, type: "CREDIT", accountId: bankAccount.id, date: payDate, transactionId: ft.id, createdById: userId } });
+                    if (shortPay > 0 && (discAccount || apAccount)) {
+                        await tx.journalEntry.create({ data: { description: `Selisih/Potongan Pembelian: ${reference}`, amount: shortPay as any, type: "CREDIT", accountId: (discAccount || apAccount)!.id, date: payDate, transactionId: ft.id, createdById: userId } });
+                    }
 
-                    if (taxAccount && taxAmount > 0) {
-                        await tx.journalEntry.create({ data: { description: `PPN Masukan: ${reference}`, amount: taxAmount as any, type: "DEBIT", accountId: taxAccount.id, date: payDate, createdById: userId } });
+                    if (effectiveTax > 0) {
+                        await tx.journalEntry.create({ data: { description: `PPN Masukan: ${reference}`, amount: effectiveTax as any, type: "DEBIT", accountId: taxAccount.id, date: payDate, transactionId: ft.id, createdById: userId } });
                     }
-                    if (discAccount && totalDiscount > 0) {
-                        await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${reference}`, amount: totalDiscount as any, type: "CREDIT", accountId: discAccount.id, date: payDate, createdById: userId } });
+                    if (effectiveDisc > 0 && discAccount) {
+                        await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${reference}`, amount: effectiveDisc as any, type: "CREDIT", accountId: discAccount.id, date: payDate, transactionId: ft.id, createdById: userId } });
                     }
                 }
                 await syncVendorBalanceAfterPayment(tx, party);
             } else if ((previousStatus === "CREDIT" || previousStatus === "PARTIAL" || previousStatus === "PAID") && (status === "PAID" || status === "PARTIAL")) {
                 if (apAccount && bankAccount && toPay > 0) {
                     const activePayDate = paymentDate || new Date();
+                    const ft = await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: activePayDate, referenceNumber: reference, description: `Pelunasan Hutang ke ${party}${overpayNote}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
                     if (appliedToBill > 0) {
-                        await tx.journalEntry.create({ data: { description: `Pembayaran ${status === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Hutang: ${reference} (${party})`, amount: appliedToBill as any, type: "DEBIT", accountId: apAccount.id, date: activePayDate, createdById: userId } });
+                        await tx.journalEntry.create({ data: { description: `Pembayaran ${status === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Hutang: ${reference} (${party})`, amount: appliedToBill as any, type: "DEBIT", accountId: apAccount.id, date: activePayDate, transactionId: ft.id, createdById: userId } });
                     }
                     if (overpayment > 0 && overpayAccount) {
-                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: activePayDate, createdById: userId } });
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Supplier: ${reference} (${party})`, amount: overpayment as any, type: "DEBIT", accountId: overpayAccount.id, date: activePayDate, transactionId: ft.id, createdById: userId } });
                     }
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar): ${reference} (${party})${overpayNote}`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: activePayDate, createdById: userId } });
-                    await tx.financeTransaction.create({ data: { transactionType: "EXPENSE", bank: bankAccount.name, date: activePayDate, referenceNumber: reference, description: `Pelunasan Hutang ke ${party}${overpayNote}`, amount: toPay as any, category: "PEMBELIAN", receiptNumber: reference, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Keluar): ${reference} (${party})${overpayNote}`, amount: toPay as any, type: "CREDIT", accountId: bankAccount.id, date: activePayDate, transactionId: ft.id, createdById: userId } });
                 }
                 await syncVendorBalanceAfterPayment(tx, party);
             }
@@ -390,46 +412,58 @@ export async function updatePaymentStatusService(
             if (previousStatus === "PENDING" && (status === "CREDIT" || status === "PARTIAL")) {
                 if (arAccount && salesAccount) {
                     const txRecogDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Piutang Penjualan: ${reference} (${party})`, amount: amount as any, type: "DEBIT", accountId: arAccount.id, date: txRecogDate, createdById: userId } });
-                    await tx.journalEntry.create({ data: { description: `Pendapatan Penjualan: ${reference}`, amount: grossAmount as any, type: "CREDIT", accountId: salesAccount.id, date: txRecogDate, createdById: userId } });
+                    const effectiveDisc = discountAccount && totalAllDiscounts > 0 ? totalAllDiscounts : 0;
+                    const effectiveTax = taxAccountRef && taxAmountValue > 0 ? taxAmountValue : 0;
+                    const balancedSales = Math.max(0, amount + effectiveDisc - effectiveTax);
 
-                    if (discountAccount && totalAllDiscounts > 0) {
-                        await tx.journalEntry.create({ data: { description: `Potongan Penjualan: ${reference}`, amount: totalAllDiscounts as any, type: "DEBIT", accountId: discountAccount.id, date: txRecogDate, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Piutang Penjualan: ${reference} (${party})`, amount: amount as any, type: "DEBIT", accountId: arAccount.id, date: txRecogDate, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Pendapatan Penjualan: ${reference}`, amount: balancedSales as any, type: "CREDIT", accountId: salesAccount.id, date: txRecogDate, createdById: userId } });
+
+                    if (effectiveDisc > 0 && discountAccount) {
+                        await tx.journalEntry.create({ data: { description: `Potongan Penjualan: ${reference}`, amount: effectiveDisc as any, type: "DEBIT", accountId: discountAccount.id, date: txRecogDate, createdById: userId } });
                     }
-                    if (taxAccountRef && taxAmountValue > 0) {
-                        await tx.journalEntry.create({ data: { description: `PPN Keluaran: ${reference}`, amount: taxAmountValue as any, type: "CREDIT", accountId: taxAccountRef.id, date: txRecogDate, createdById: userId } });
+                    if (effectiveTax > 0 && taxAccountRef) {
+                        await tx.journalEntry.create({ data: { description: `PPN Keluaran: ${reference}`, amount: effectiveTax as any, type: "CREDIT", accountId: taxAccountRef.id, date: txRecogDate, createdById: userId } });
                     }
                 }
                 await syncCustomerBalanceAfterPayment(tx, party);
 
                 if (status === "PARTIAL" && toReceive > 0 && arAccount && bankAccount) {
                     const dpRecDate = paymentDate || new Date();
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Terima DP): ${reference} (${party})${overpayNote}`, amount: toReceive as any, type: "DEBIT", accountId: bankAccount.id, date: dpRecDate, createdById: userId } });
+                    const ft = await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: dpRecDate, referenceNumber: reference, description: `Terima DP Penjualan dari ${party}${overpayNote}`, amount: toReceive as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Terima DP): ${reference} (${party})${overpayNote}`, amount: toReceive as any, type: "DEBIT", accountId: bankAccount.id, date: dpRecDate, transactionId: ft.id, createdById: userId } });
                     if (appliedToBill > 0) {
-                        await tx.journalEntry.create({ data: { description: `Penyelesaian Piutang (DP): ${reference} (${party})`, amount: appliedToBill as any, type: "CREDIT", accountId: arAccount.id, date: dpRecDate, createdById: userId } });
+                        await tx.journalEntry.create({ data: { description: `Penyelesaian Piutang (DP): ${reference} (${party})`, amount: appliedToBill as any, type: "CREDIT", accountId: arAccount.id, date: dpRecDate, transactionId: ft.id, createdById: userId } });
                     }
                     if (overpayment > 0 && overpayAccount) {
-                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`, amount: overpayment as any, type: "CREDIT", accountId: overpayAccount.id, date: dpRecDate, createdById: userId } });
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`, amount: overpayment as any, type: "CREDIT", accountId: overpayAccount.id, date: dpRecDate, transactionId: ft.id, createdById: userId } });
                     }
-                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: dpRecDate, referenceNumber: reference, description: `Terima DP Penjualan dari ${party}${overpayNote}`, amount: toReceive as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
                     await syncCustomerBalanceAfterPayment(tx, party);
                 }
             } else if (previousStatus === "PENDING" && status === "PAID") {
                 if (bankAccount && salesAccount) {
                     const fullRecDate = paymentDate || new Date();
                     const actualReceived = toReceive > 0 ? toReceive : amount;
-                    await tx.journalEntry.create({ data: { description: `Kas Bank (Penjualan Tunai): ${reference} (${party})${overpayNote}`, amount: actualReceived as any, type: "DEBIT", accountId: bankAccount.id, date: fullRecDate, createdById: userId } });
-                    await tx.journalEntry.create({ data: { description: `Pendapatan Penjualan: ${reference}`, amount: grossAmount as any, type: "CREDIT", accountId: salesAccount.id, date: fullRecDate, createdById: userId } });
-                    if (overpayment > 0 && overpayAccount) {
-                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`, amount: overpayment as any, type: "CREDIT", accountId: overpayAccount.id, date: fullRecDate, createdById: userId } });
-                    }
-                    await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: fullRecDate, referenceNumber: reference, description: `Penerimaan Lunas Penjualan dari ${party}${overpayNote}`, amount: actualReceived as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
+                    const effectiveDisc = discountAccount && totalAllDiscounts > 0 ? totalAllDiscounts : 0;
+                    const effectiveTax = taxAccountRef && taxAmountValue > 0 ? taxAmountValue : 0;
+                    const balancedSales = Math.max(0, amount + effectiveDisc - effectiveTax);
+                    const shortReceive = Math.max(0, amount - actualReceived);
 
-                    if (discountAccount && totalAllDiscounts > 0) {
-                        await tx.journalEntry.create({ data: { description: `Potongan Penjualan: ${reference}`, amount: totalAllDiscounts as any, type: "DEBIT", accountId: discountAccount.id, date: fullRecDate, createdById: userId } });
+                    const ft = await tx.financeTransaction.create({ data: { transactionType: "INCOME", bank: bankAccount.name, date: fullRecDate, referenceNumber: reference, description: `Penerimaan Lunas Penjualan dari ${party}${overpayNote}`, amount: actualReceived as any, category: "PENJUALAN", receiptNumber: reference, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Kas Bank (Penjualan Tunai): ${reference} (${party})${overpayNote}`, amount: actualReceived as any, type: "DEBIT", accountId: bankAccount.id, date: fullRecDate, transactionId: ft.id, createdById: userId } });
+                    if (shortReceive > 0 && (discountAccount || arAccount)) {
+                        await tx.journalEntry.create({ data: { description: `Selisih/Potongan Penjualan: ${reference}`, amount: shortReceive as any, type: "DEBIT", accountId: (discountAccount || arAccount)!.id, date: fullRecDate, transactionId: ft.id, createdById: userId } });
                     }
-                    if (taxAccountRef && taxAmountValue > 0) {
-                        await tx.journalEntry.create({ data: { description: `PPN Keluaran: ${reference}`, amount: taxAmountValue as any, type: "CREDIT", accountId: taxAccountRef.id, date: fullRecDate, createdById: userId } });
+                    await tx.journalEntry.create({ data: { description: `Pendapatan Penjualan: ${reference}`, amount: balancedSales as any, type: "CREDIT", accountId: salesAccount.id, date: fullRecDate, transactionId: ft.id, createdById: userId } });
+                    if (overpayment > 0 && overpayAccount) {
+                        await tx.journalEntry.create({ data: { description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`, amount: overpayment as any, type: "CREDIT", accountId: overpayAccount.id, date: fullRecDate, transactionId: ft.id, createdById: userId } });
+                    }
+
+                    if (effectiveDisc > 0 && discountAccount) {
+                        await tx.journalEntry.create({ data: { description: `Potongan Penjualan: ${reference}`, amount: effectiveDisc as any, type: "DEBIT", accountId: discountAccount.id, date: fullRecDate, transactionId: ft.id, createdById: userId } });
+                    }
+                    if (effectiveTax > 0 && taxAccountRef) {
+                        await tx.journalEntry.create({ data: { description: `PPN Keluaran: ${reference}`, amount: effectiveTax as any, type: "CREDIT", accountId: taxAccountRef.id, date: fullRecDate, transactionId: ft.id, createdById: userId } });
                     }
                 }
                 await syncCustomerBalanceAfterPayment(tx, party);
@@ -1464,23 +1498,25 @@ export async function applyOverpaymentToBillService(
 
             const invAccount = await tx.financeAccount.findUnique({ where: { code: "104" } });
             const apAccount = await tx.financeAccount.findUnique({ where: { code: "201" } });
-            const taxAccount = await tx.financeAccount.findUnique({ where: { code: "106" } });
+            const taxAccount = await ensureInputVatAccount(tx);
             const discAccount = await tx.financeAccount.findUnique({ where: { code: "502" } });
             const overpayAccount = await ensureOverpaymentAccount(tx, "PURCHASE");
 
             // Recognize AP first if currently PENDING
             if (receipt.paymentStatus === "PENDING" && invAccount && apAccount) {
-                const subtotal = Math.round(Number(receipt.subtotal || 0));
                 const totalDiscount = Math.round(Number(receipt.totalDiscount || 0));
                 const taxAmount = Math.round(Number(receipt.taxAmount || 0));
+                const effectiveDisc = discAccount && totalDiscount > 0 ? totalDiscount : 0;
+                const effectiveTax = taxAccount && taxAmount > 0 ? taxAmount : 0;
+                const balancedInv = Math.max(0, targetGrand + effectiveDisc - effectiveTax);
 
-                await tx.journalEntry.create({ data: { description: `Persediaan (Hutang): ${targetRef} (${party})`, amount: subtotal as any, type: "DEBIT", accountId: invAccount.id, date: txDate, createdById: userId } });
+                await tx.journalEntry.create({ data: { description: `Persediaan (Hutang): ${targetRef} (${party})`, amount: balancedInv as any, type: "DEBIT", accountId: invAccount.id, date: txDate, createdById: userId } });
                 await tx.journalEntry.create({ data: { description: `Hutang Pembelian: ${targetRef} (${party})`, amount: targetGrand as any, type: "CREDIT", accountId: apAccount.id, date: txDate, createdById: userId } });
-                if (taxAccount && taxAmount > 0) {
-                    await tx.journalEntry.create({ data: { description: `PPN Masukan: ${targetRef}`, amount: taxAmount as any, type: "DEBIT", accountId: taxAccount.id, date: txDate, createdById: userId } });
+                if (effectiveTax > 0) {
+                    await tx.journalEntry.create({ data: { description: `PPN Masukan: ${targetRef}`, amount: effectiveTax as any, type: "DEBIT", accountId: taxAccount.id, date: txDate, createdById: userId } });
                 }
-                if (discAccount && totalDiscount > 0) {
-                    await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${targetRef}`, amount: totalDiscount as any, type: "CREDIT", accountId: discAccount.id, date: txDate, createdById: userId } });
+                if (effectiveDisc > 0 && discAccount) {
+                    await tx.journalEntry.create({ data: { description: `Potongan Pembelian: ${targetRef}`, amount: effectiveDisc as any, type: "CREDIT", accountId: discAccount.id, date: txDate, createdById: userId } });
                 }
             }
 

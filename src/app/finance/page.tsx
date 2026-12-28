@@ -190,7 +190,7 @@ export default async function FinancePage() {
         prisma.goodsReceipt.findMany({
             where: { 
                 isVoid: false, 
-                paymentStatus: "PAID", 
+                paidAmount: { gt: 0 },
                 date: { gte: new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1) } 
             },
             select: { date: true, paidAmount: true }
@@ -198,7 +198,7 @@ export default async function FinancePage() {
         prisma.salesDelivery.findMany({
             where: { 
                 isVoid: false, 
-                paymentStatus: "PAID", 
+                paidAmount: { gt: 0 },
                 date: { gte: new Date(new Date().getFullYear(), new Date().getMonth() - 5, 1) } 
             },
             select: { date: true, paidAmount: true }
@@ -240,7 +240,7 @@ export default async function FinancePage() {
             _sum: { grandTotal: true, paidAmount: true }
         }).catch(() => ({ _sum: { grandTotal: 0, paidAmount: 0 } })),
         prisma.bankMutation.findMany({
-            take: 300,
+            take: 1000,
             include: {
                 financeTransaction: { select: { id: true, description: true, amount: true, date: true, referenceNumber: true } }
             },
@@ -295,7 +295,7 @@ export default async function FinancePage() {
                        substring(je."description" FROM '(SJ-[A-Za-z0-9-]+|KB-[A-Za-z0-9-]+)') as doc_ref
                 FROM "JournalEntry" je
                 JOIN "FinanceAccount" fa ON fa."id" = je."accountId"
-                WHERE fa."code" IN ('101', '102', '106', '107', '108', '109', '110')
+                WHERE fa."code" IN ('101', '102', '103', '106', '107', '108', '109', '110')
             ) j
             JOIN needed_refs nr ON nr.ref = j.doc_ref
             ORDER BY j.doc_ref, j."postingDate" DESC
