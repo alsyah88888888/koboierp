@@ -15,6 +15,7 @@ import {
 
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth";
+import { canViewBankBalances } from "@/lib/access";
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -152,6 +153,9 @@ export default async function DashboardPage() {
       iconName: "Package", iconBg: "bg-rose-50", iconColor: "text-rose-500"
     },
   ].filter(stat => {
+    if (stat.name === 'Cash/Bank Balance' && !canViewBankBalances(session)) {
+      return false;
+    }
     if (isWarehouse) {
       if (['Total Revenue', 'Nett Margin Sales', 'Margin BC', 'Margin PF', 'Cash/Bank Balance', 'Total Hutang (Pending)', 'Total Piutang (Pending)'].includes(stat.name)) {
         return false;

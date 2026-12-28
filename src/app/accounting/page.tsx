@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { queryAccountingReport } from "@/lib/queries/accounting";
 import { AccountingDashboard } from "./AccountingDashboard";
+import { canViewBankBalances } from "@/lib/access";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
@@ -13,6 +14,9 @@ export default async function AccountingPage() {
     const session = (await getServerSession(getAuthOptions())) as any;
     if (!session) {
         redirect("/login");
+    }
+    if (!canViewBankBalances(session)) {
+        redirect("/");
     }
 
     const now = new Date();

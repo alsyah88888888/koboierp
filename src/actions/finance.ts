@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { serializeDecimal } from "@/lib/utils";
+import { canViewBankBalances } from "@/lib/access";
 
 /**
  * FINANCE ACTIONS
@@ -97,12 +98,13 @@ export async function getApprovalHistoryAction(period: 'daily' | 'weekly' | 'mon
 export async function getAccountingDataAction() {
     const { getAuthOptions } = require("@/lib/auth");
     const { getServerSession } = require("next-auth");
-    const { getPrisma } = require("@/lib/prisma");
-    const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
     if (!session?.user) throw new Error("Unauthorized");
+    if (!canViewBankBalances(session)) throw new Error("Forbidden");
 
+    const { getPrisma } = require("@/lib/prisma");
+    const prisma = getPrisma();
     const isAdminOrFinance = ["ADMIN", "FINANCE"].includes(session.user.role?.toUpperCase());
     const userFilter = isAdminOrFinance ? {} : { createdById: session.user.id };
 

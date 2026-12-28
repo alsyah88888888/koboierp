@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
+import { canViewBankBalances } from "@/lib/access";
 import { queryAccountingReport } from "@/lib/queries/accounting";
 
 export async function GET(req: NextRequest) {
     const session = await getServerSession(getAuthOptions());
     if (!session) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!canViewBankBalances(session)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { searchParams } = req.nextUrl;

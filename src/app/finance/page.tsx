@@ -1,6 +1,8 @@
 import { getPrisma } from "@/lib/prisma";
 import { getBalanceSheet } from "@/modules/finance/finance.service";
 import { FinanceDashboard } from "./FinanceDashboard";
+import BankBalancePanel from "@/components/BankBalancePanel";
+import { canViewBankBalances } from "@/lib/access";
 import { serializeDecimal } from "@/lib/utils";
 
 import { headers } from "next/headers";
@@ -12,12 +14,16 @@ export default async function FinancePage() {
     // Force dynamic rendering to skip build-time DB check
     await headers();
     
-    const prisma = getPrisma();
     const session = await getServerSession(getAuthOptions()) as any;
 
     if (!session) {
         redirect("/login");
     }
+    if (!canViewBankBalances(session)) {
+        redirect("/");
+    }
+
+    const prisma = getPrisma();
 
     const userFilter = {};
 
@@ -484,6 +490,8 @@ export default async function FinancePage() {
     }
 
     return (
+        <>
+        <BankBalancePanel />
         <FinanceDashboard
             accounts={accounts}
             ledger={serializedLedger}
@@ -508,5 +516,6 @@ export default async function FinancePage() {
             bankMutations={serializedBankMutations}
             overpayments={serializedOverpayments}
         />
+        </>
     );
 }
