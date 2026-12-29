@@ -137,8 +137,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     // Advance Partner Deposit Modal State (Uang Muka sebelum Faktur / SJ / LPB)
     const [depositModal, setDepositModal] = useState(false);
     const [depositType, setDepositType] = useState<"SALE" | "PURCHASE">("SALE");
-    const [depositPartnerSelect, setDepositPartnerSelect] = useState("");
-    const [depositPartnerCustom, setDepositPartnerCustom] = useState("");
+    const [depositPartnerName, setDepositPartnerName] = useState("");
+    const [depositPartnerOpen, setDepositPartnerOpen] = useState(false);
     const [depositAmount, setDepositAmount] = useState("");
     const [depositBankId, setDepositBankId] = useState("");
     const [depositDate, setDepositDate] = useState(format(new Date(), "yyyy-MM-dd"));
@@ -147,8 +147,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
     const openDepositModal = (type: "SALE" | "PURCHASE" = "SALE") => {
         setDepositType(type);
-        setDepositPartnerSelect("");
-        setDepositPartnerCustom("");
+        setDepositPartnerName("");
+        setDepositPartnerOpen(false);
         setDepositAmount("");
         setDepositBankId("");
         setDepositDate(format(new Date(), "yyyy-MM-dd"));
@@ -157,7 +157,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     };
 
     const handleDepositSubmit = async () => {
-        const partnerName = (depositPartnerSelect === "__CUSTOM__" ? depositPartnerCustom : depositPartnerSelect).trim();
+        const partnerName = depositPartnerName.trim();
         const amountNum = Math.round(Number(depositAmount));
         if (!partnerName) {
             alert("Pilih atau ketik nama mitra terlebih dahulu.");
@@ -4333,6 +4333,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 const activePartnerList = isAR
                     ? (partnerOptions?.customers?.length ? partnerOptions.customers : customers)
                     : (partnerOptions?.vendors?.length ? partnerOptions.vendors : vendors);
+                const partnerQuery = depositPartnerName.trim().toLowerCase();
+                const filteredPartners = (activePartnerList || []).filter((p: any) =>
+                    !partnerQuery || String(p.name || "").toLowerCase().includes(partnerQuery)
+                );
+                const hasExactPartnerMatch = Boolean(
+                    partnerQuery &&
+                    (activePartnerList || []).some((p: any) => String(p.name || "").trim().toLowerCase() === partnerQuery)
+                );
                 const amountPreview = Math.round(Number(depositAmount) || 0);
                 const selectedBank = accounts.find((a: any) => a.id === depositBankId);
 
@@ -4370,7 +4378,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     <div className="grid grid-cols-2 gap-2.5">
                                         <button
                                             type="button"
-                                            onClick={() => { setDepositType("SALE"); setDepositPartnerSelect(""); }}
+                                            onClick={() => { setDepositType("SALE"); setDepositPartnerName(""); setDepositPartnerOpen(false); }}
                                             className={cn(
                                                 "h-10 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer",
                                                 isAR ? "border-indigo-700 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -4380,7 +4388,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => { setDepositType("PURCHASE"); setDepositPartnerSelect(""); }}
+                                            onClick={() => { setDepositType("PURCHASE"); setDepositPartnerName(""); setDepositPartnerOpen(false); }}
                                             className={cn(
                                                 "h-10 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer",
                                                 !isAR ? "border-amber-600 bg-amber-50 text-amber-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -4391,29 +4399,91 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </div>
                                 </div>
 
-                                <div className="space-y-1.5">
+                                <div className="space-y-1.5 relative">
                                     <label className="text-xs font-medium text-slate-700 block">
                                         {isAR ? "Nama Pelanggan / Buyer" : "Nama Supplier / Vendor"}
                                     </label>
-                                    <select
-                                        value={depositPartnerSelect}
-                                        onChange={e => setDepositPartnerSelect(e.target.value)}
-                                        className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
-                                    >
-                                        <option value="">-- Pilih {isAR ? "Pelanggan" : "Supplier"} --</option>
-                                        {activePartnerList.map((p: any) => (
-                                            <option key={p.id || p.name} value={p.name}>{p.name}</option>
-                                        ))}
-                                        <option value="__CUSTOM__">+ Ketik Nama Mitra Manual...</option>
-                                    </select>
-                                    {depositPartnerSelect === "__CUSTOM__" && (
+                                    <div className="relative">
+                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
                                         <input
                                             type="text"
-                                            value={depositPartnerCustom}
-                                            onChange={e => setDepositPartnerCustom(e.target.value)}
-                                            placeholder={`Contoh: ${isAR ? "PT. Damai Karya Abadi" : "PT. Sekar Wangi"}`}
-                                            className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
+                                            value={depositPartnerName}
+                                            onFocus={() => setDepositPartnerOpen(true)}
+                                            onBlur={() => setTimeout(() => setDepositPartnerOpen(false), 150)}
+                                            onChange={e => {
+                                                setDepositPartnerName(e.target.value);
+                                                setDepositPartnerOpen(true);
+                                            }}
+                                            placeholder={`Ketik atau cari nama ${isAR ? "pelanggan" : "supplier"}...`}
+                                            className="w-full h-10 bg-white border border-slate-300 rounded-lg pl-9 pr-8 text-xs font-medium text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-900"
+                                            autoComplete="off"
                                         />
+                                        {depositPartnerName && (
+                                            <button
+                                                type="button"
+                                                onMouseDown={e => e.preventDefault()}
+                                                onClick={() => {
+                                                    setDepositPartnerName("");
+                                                    setDepositPartnerOpen(true);
+                                                }}
+                                                title="Bersihkan nama"
+                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {depositPartnerOpen && (
+                                        <div className="absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto custom-scrollbar rounded-lg border border-slate-200 bg-white shadow-lg divide-y divide-slate-100">
+                                            {filteredPartners.slice(0, 60).map((p: any) => {
+                                                const isExact = String(p.name || "").trim().toLowerCase() === partnerQuery;
+                                                return (
+                                                    <button
+                                                        key={p.id || p.name}
+                                                        type="button"
+                                                        onMouseDown={e => e.preventDefault()}
+                                                        onClick={() => {
+                                                            setDepositPartnerName(p.name);
+                                                            setDepositPartnerOpen(false);
+                                                        }}
+                                                        className={cn(
+                                                            "w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer",
+                                                            isExact ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-700 hover:bg-slate-50"
+                                                        )}
+                                                    >
+                                                        <span className="truncate">{p.name}</span>
+                                                        {isExact && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 shrink-0" />}
+                                                    </button>
+                                                );
+                                            })}
+                                            {depositPartnerName.trim() && !hasExactPartnerMatch && (
+                                                <button
+                                                    type="button"
+                                                    onMouseDown={e => e.preventDefault()}
+                                                    onClick={() => {
+                                                        setDepositPartnerName(depositPartnerName.trim());
+                                                        setDepositPartnerOpen(false);
+                                                    }}
+                                                    className="w-full text-left px-3 py-2 text-xs text-indigo-700 bg-indigo-50/60 hover:bg-indigo-50 font-medium cursor-pointer"
+                                                >
+                                                    Gunakan nama baru: &ldquo;{depositPartnerName.trim()}&rdquo;
+                                                </button>
+                                            )}
+                                            {filteredPartners.length === 0 && !depositPartnerName.trim() && (
+                                                <div className="px-3 py-2.5 text-xs text-slate-400">
+                                                    Ketik nama {isAR ? "pelanggan" : "supplier"} secara langsung.
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {depositPartnerName.trim() && (
+                                        <p className={cn("text-[11px]", hasExactPartnerMatch ? "text-emerald-700" : "text-slate-500")}>
+                                            {hasExactPartnerMatch
+                                                ? "Terdaftar di daftar mitra — saldo akan terhubung otomatis saat tagihan terbit."
+                                                : `Input sebagai mitra baru "${depositPartnerName.trim()}". Pastikan ejaan sama dengan faktur SO/SJ nanti.`}
+                                        </p>
                                     )}
                                 </div>
 
@@ -4496,7 +4566,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 </button>
                                 <button
                                     type="button"
-                                    disabled={depositSubmitting || amountPreview <= 0 || !depositBankId || !(depositPartnerSelect === "__CUSTOM__" ? depositPartnerCustom.trim() : depositPartnerSelect.trim())}
+                                    disabled={depositSubmitting || amountPreview <= 0 || !depositBankId || !depositPartnerName.trim()}
                                     onClick={handleDepositSubmit}
                                     className={cn(
                                         "h-9 px-5 text-white text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer",
