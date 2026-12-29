@@ -834,58 +834,84 @@ export async function editSettledPaymentService(
     paymentDate?: Date,
     userId?: string,
     bankAccountId?: string,
-    overrideStatus?: "PAID" | "PARTIAL"
+    overrideStatus?: "PAID" | "PARTIAL",
+    groupedIds?: string[]
 ) {
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
 
     const result = await prisma.$transaction(async (tx: any) => {
         if (type === "SALE") {
-            // 1. Fetch SalesDelivery
-            const delivery = await tx.salesDelivery.findUnique({
-                where: { id },
-                include: { items: true }
-            });
-            if (!delivery) throw new Error("Delivery not found");
-
-            const reference = delivery.deliveryNumber;
-            const party = delivery.buyerName;
-            const totalAmount = Math.round(Number(delivery.grandTotal || 0));
-            const previouslyPaid = Math.round(Number(delivery.paidAmount || 0));
-
-            // 2. Find and delete previous payment journal entries
-            const entriesToDelete = await tx.journalEntry.findMany({
-                where: {
-                    OR: [
-                        { description: { startsWith: `Penerimaan Pelunasan Piutang: ${reference}` } },
-                        { description: { startsWith: `Penyelesaian Piutang: ${reference}` } },
-                        { description: { startsWith: `Penerimaan DP/Sebagian Piutang: ${reference}` } },
-                        { description: { startsWith: `Penyelesaian Piutang (DP): ${reference}` } },
-                        { description: { startsWith: `Kas Bank (Terima DP): ${reference}` } },
-                        { description: { startsWith: `Kas Bank (Penjualan Tunai): ${reference}` } },
-                        { description: { startsWith: `Kelebihan Bayar Pelanggan: ${reference}` } }
-                    ]
-                }
-            });
-
-            let wasDirectCashSale = false;
-            for (const entry of entriesToDelete) {
-                if (entry.description.startsWith(`Kas Bank (Penjualan Tunai): ${reference}`)) {
-                    wasDirectCashSale = true;
-                }
-            }
-
-            // Delete old entries
-            if (entriesToDelete.length > 0) {
-                await tx.journalEntry.deleteMany({
-                    where: { id: { in: entriesToDelete.map((e: any) => e.id) } }
+            // 1. Resolve one or more SalesDelivery records (supports single ID, GROUP_<invoice>, or explicit groupedIds)
+            let deliveries: any[] = [];
+            if (Array.isArray(groupedIds) && groupedIds.length > 0) {
+                deliveries = await tx.salesDelivery.findMany({
+                    where: { id: { in: groupedIds }, isVoid: false },
+                    include: { items: true },
+                    orderBy: [{ date: "asc" }, { createdAt: "asc" }]
                 });
+            } else if (id.startsWith("GROUP_")) {
+                const inv = id.replace("GROUP_", "");
+                deliveries = await tx.salesDelivery.findMany({
+                    where: { OR: [{ invoiceNumber: inv }, { deliveryNumber: inv }], isVoid: false },
+                    include: { items: true },
+                    orderBy: [{ date: "asc" }, { createdAt: "asc" }]
+                });
+            } else {
+                const single = await tx.salesDelivery.findUnique({
+                    where: { id },
+                    include: { items: true }
+                });
+                if (single) deliveries = [single];
             }
 
-            // If it was a direct cash sale, we now turn it into a credit sale by recognizing the AR:
-            if (wasDirectCashSale) {
-                const arAccount = await tx.financeAccount.findUnique({ where: { code: '105' } });
-                if (arAccount) {
+            if (deliveries.length === 0) throw new Error("Delivery not found");
+
+            // 2. Find and delete previous payment journal entries for EVERY delivery in the edited group
+            const arAccount = await tx.financeAccount.findUnique({ where: { code: '105' } });
+            const salesAccount = await tx.financeAccount.findUnique({ where: { code: '401' } });
+            const affectedParties = new Set<string>();
+
+            for (const delivery of deliveries) {
+                const reference = delivery.deliveryNumber;
+                const party = delivery.buyerName;
+                if (party) affectedParties.add(party);
+                const totalAmount = Math.round(Number(delivery.grandTotal || 0));
+
+                const entriesToDelete = await tx.journalEntry.findMany({
+                    where: {
+                        OR: [
+                            { description: { startsWith: `Penerimaan Pelunasan Piutang: ${reference}` } },
+                            { description: { startsWith: `Penyelesaian Piutang: ${reference}` } },
+                            { description: { startsWith: `Penerimaan DP/Sebagian Piutang: ${reference}` } },
+                            { description: { startsWith: `Penyelesaian Piutang (DP): ${reference}` } },
+                            { description: { startsWith: `Kas Bank (Terima DP): ${reference}` } },
+                            { description: { startsWith: `Kas Bank (Penjualan Tunai): ${reference}` } },
+                            { description: { startsWith: `Kelebihan Bayar Pelanggan: ${reference}` } }
+                        ]
+                    }
+                });
+
+                let wasDirectCashSale = false;
+                let deletedDr = 0;
+                let deletedCr = 0;
+                for (const entry of entriesToDelete) {
+                    if (entry.description.startsWith(`Kas Bank (Penjualan Tunai): ${reference}`)) {
+                        wasDirectCashSale = true;
+                    }
+                    if (entry.type === "DEBIT") deletedDr += Number(entry.amount || 0);
+                    if (entry.type === "CREDIT") deletedCr += Number(entry.amount || 0);
+                }
+
+                if (entriesToDelete.length > 0) {
+                    await tx.journalEntry.deleteMany({
+                        where: { id: { in: entriesToDelete.map((e: any) => e.id) } }
+                    });
+                }
+
+                // Convert direct cash sale into AR first, keeping exact double-entry balance even if 401+202 differed from grandTotal
+                if (wasDirectCashSale && arAccount) {
+                    const netRemovedDebit = Math.round(deletedDr - deletedCr);
                     await tx.journalEntry.create({
                         data: {
                             description: `Piutang Penjualan: ${reference} (${party})`,
@@ -896,93 +922,117 @@ export async function editSettledPaymentService(
                             createdById: userId
                         }
                     });
+                    const revDiff = netRemovedDebit - totalAmount;
+                    if (Math.abs(revDiff) >= 1 && salesAccount) {
+                        await tx.journalEntry.create({
+                            data: {
+                                description: `Penyesuaian Selisih Pendapatan Penjualan: ${reference}`,
+                                amount: Math.abs(revDiff) as any,
+                                type: revDiff > 0 ? "DEBIT" : "CREDIT",
+                                accountId: salesAccount.id,
+                                date: delivery.date || new Date(),
+                                createdById: userId
+                            }
+                        });
+                    }
                 }
             }
 
-            // Revert customer balance: add back the previouslyPaid amount (making it unpaid again)
-            const customer = await tx.customer.findFirst({ where: { name: party } });
-            if (customer && previouslyPaid > 0) {
-                await tx.customer.update({
-                    where: { id: customer.id },
-                    data: { balance: { increment: previouslyPaid } }
-                });
-            }
+            // 3. Apply the new payment details across all deliveries in the group
+            const toReceiveTotal = Math.round(Number(newPaidAmount || 0));
 
-            // 3. Apply the new payment details (if newPaidAmount > 0)
-            let newStatus = "CREDIT";
-            let finalPaidAmount = 0;
-
-            if (newPaidAmount > 0) {
-                const toReceive = Math.round(Number(newPaidAmount));
-                const appliedToBill = Math.min(toReceive, totalAmount);
-                const overpayment = Math.max(0, toReceive - totalAmount);
-                const overpayNote = overpayment > 0 ? ` (Kelebihan Bayar: Rp ${overpayment.toLocaleString('id-ID')})` : "";
-
-                if (overrideStatus === "PAID" || toReceive >= totalAmount) {
-                    newStatus = "PAID";
-                    finalPaidAmount = toReceive;
-                } else {
-                    newStatus = "PARTIAL";
-                    finalPaidAmount = toReceive;
-                }
-
-                const arAccount = await tx.financeAccount.findUnique({ where: { code: '105' } });
-                if (toReceive > 0 && !bankAccountId) {
-                    throw new Error("Rekening Kas/Bank wajib dipilih untuk mengubah pembayaran penjualan.");
-                }
-                const bankAccount = bankAccountId
-                    ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
-                    : null;
-                const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "SALE") : null;
-
-                if (bankAccount && arAccount && toReceive > 0) {
-                    const instRecDate = paymentDate || new Date();
-                    await tx.journalEntry.create({
+            if (toReceiveTotal <= 0) {
+                for (const delivery of deliveries) {
+                    await tx.salesDelivery.update({
+                        where: { id: delivery.id },
                         data: {
-                            description: `Penerimaan ${newStatus === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Piutang: ${reference} (${party})${overpayNote}`,
-                            amount: toReceive as any,
-                            type: "DEBIT",
-                            accountId: bankAccount.id,
-                            date: instRecDate,
-                            createdById: userId
+                            paymentStatus: "CREDIT",
+                            paidAmount: 0
                         }
                     });
-                    if (appliedToBill > 0) {
+                }
+            } else {
+                if (!bankAccountId) {
+                    throw new Error("Rekening Kas/Bank wajib dipilih untuk mengubah pembayaran penjualan.");
+                }
+                const bankAccount = await tx.financeAccount.findUnique({ where: { id: bankAccountId } });
+                if (!bankAccount) {
+                    throw new Error("Rekening Kas/Bank tidak ditemukan.");
+                }
+
+                const totalGroupBill = deliveries.reduce((sum: number, d: any) => sum + Math.round(Number(d.grandTotal || 0)), 0);
+                const overpayAccount = toReceiveTotal > totalGroupBill ? await ensureOverpaymentAccount(tx, "SALE") : null;
+                const instRecDate = paymentDate || new Date();
+                let remainingToDistribute = toReceiveTotal;
+
+                for (let idx = 0; idx < deliveries.length; idx++) {
+                    const delivery = deliveries[idx];
+                    const reference = delivery.deliveryNumber;
+                    const party = delivery.buyerName;
+                    const dTotal = Math.round(Number(delivery.grandTotal || 0));
+                    const isLast = idx === deliveries.length - 1;
+                    // Distribute up to dTotal per non-last row so partial/full group settlement never leaves residual overpayment on an earlier sibling
+                    const payForThis = isLast ? remainingToDistribute : Math.min(dTotal, remainingToDistribute);
+                    remainingToDistribute -= payForThis;
+
+                    const appliedToBill = Math.min(payForThis, dTotal);
+                    const overpayment = Math.max(0, payForThis - dTotal);
+                    const overpayNote = overpayment > 0 ? ` (Kelebihan Bayar: Rp ${overpayment.toLocaleString('id-ID')})` : "";
+
+                    const dStatus = payForThis <= 0
+                        ? (overrideStatus === "PAID" ? "PAID" : "CREDIT")
+                        : (overrideStatus === "PAID" || payForThis >= dTotal ? "PAID" : "PARTIAL");
+
+                    if (arAccount && payForThis > 0) {
                         await tx.journalEntry.create({
                             data: {
-                                description: `Penyelesaian Piutang: ${reference} (${party})`,
-                                amount: appliedToBill as any,
-                                type: "CREDIT",
-                                accountId: arAccount.id,
+                                description: `Penerimaan ${dStatus === "PARTIAL" ? "DP/Sebagian" : "Pelunasan"} Piutang: ${reference} (${party})${overpayNote}`,
+                                amount: payForThis as any,
+                                type: "DEBIT",
+                                accountId: bankAccount.id,
                                 date: instRecDate,
                                 createdById: userId
                             }
                         });
+                        if (appliedToBill > 0) {
+                            await tx.journalEntry.create({
+                                data: {
+                                    description: `Penyelesaian Piutang: ${reference} (${party})`,
+                                    amount: appliedToBill as any,
+                                    type: "CREDIT",
+                                    accountId: arAccount.id,
+                                    date: instRecDate,
+                                    createdById: userId
+                                }
+                            });
+                        }
+                        if (overpayment > 0 && overpayAccount) {
+                            await tx.journalEntry.create({
+                                data: {
+                                    description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`,
+                                    amount: overpayment as any,
+                                    type: "CREDIT",
+                                    accountId: overpayAccount.id,
+                                    date: instRecDate,
+                                    createdById: userId
+                                }
+                            });
+                        }
                     }
-                    if (overpayment > 0 && overpayAccount) {
-                        await tx.journalEntry.create({
-                            data: {
-                                description: `Kelebihan Bayar Pelanggan: ${reference} (${party})`,
-                                amount: overpayment as any,
-                                type: "CREDIT",
-                                accountId: overpayAccount.id,
-                                date: instRecDate,
-                                createdById: userId
-                            }
-                        });
-                    }
+
+                    await tx.salesDelivery.update({
+                        where: { id: delivery.id },
+                        data: {
+                            paymentStatus: dStatus as any,
+                            paidAmount: payForThis
+                        }
+                    });
                 }
             }
 
-            // 4. Update the SalesDelivery
-            await tx.salesDelivery.update({
-                where: { id },
-                data: {
-                    paymentStatus: newStatus as any,
-                    paidAmount: finalPaidAmount
-                }
-            });
-            await syncCustomerBalanceAfterPayment(tx, party);
+            for (const p of affectedParties) {
+                await syncCustomerBalanceAfterPayment(tx, p);
+            }
 
         } else if (type === "PURCHASE") {
             // 1. Fetch GoodsReceipt
@@ -1439,7 +1489,7 @@ export async function applyOverpaymentToBillService(
                 const sortedRows = [...grp.rows].sort((a, b) => (b.paidNum - b.grandNum) - (a.paidNum - a.grandNum));
                 let leftForGrp = deductFromGrp;
 
-                // Pass 1: deduct from rows where paidNum > grandNum
+                // Pass 1: deduct from rows where paidNum > grandNum (clamp to exact grandTotal when full excess is consumed)
                 for (const r of sortedRows) {
                     if (leftForGrp <= 0) break;
                     const rowExcess = Math.max(0, r.paidNum - r.grandNum);
@@ -1447,7 +1497,9 @@ export async function applyOverpaymentToBillService(
                         const take = Math.min(rowExcess, leftForGrp);
                         await tx.salesDelivery.update({
                             where: { id: r.id },
-                            data: { paidAmount: { decrement: take } }
+                            data: take === rowExcess
+                                ? { paidAmount: r.grandTotal }
+                                : { paidAmount: { decrement: take } }
                         });
                         r.paidNum -= take;
                         leftForGrp -= take;

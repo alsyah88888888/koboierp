@@ -215,6 +215,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         open: boolean;
         type: "PURCHASE" | "SALE";
         id: string;
+        groupedIds?: string[];
+        isGrouped?: boolean;
         deliveryNumber: string;
         buyerName: string;
         total: number;
@@ -263,18 +265,25 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         const bankAcc = accounts.find(a => a.code === bankCode);
         const resolvedDate = item.postingDate || info?.date || item.updatedAt;
         
-        // For grouped sales, item.id is a fake "GROUP_xxx" ID - use the first real DB id from groupedIds
-        const realId = (item.isGrouped && item.groupedIds?.length > 0) ? item.groupedIds[0] : item.id;
-        
+        const groupedIds = (type === "SALE" && Array.isArray(item.groupedIds) && item.groupedIds.length > 0)
+            ? item.groupedIds.map(String)
+            : undefined;
+        const isGrouped = Boolean(groupedIds && groupedIds.length > 1) || Boolean(item.isGrouped);
+        const realId = (isGrouped && refNum)
+            ? `GROUP_${refNum}`
+            : (groupedIds?.[0] || item.id);
+
         setEditPaymentAmount(String(Number(item.paidAmount || item.total || 0)));
         setEditPaymentDate(resolvedDate ? format(new Date(resolvedDate), "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"));
         setEditBankId(bankAcc?.id || "");
         setEditPaymentStatusChoice(item.paymentStatus === "PARTIAL" ? "PARTIAL" : "PAID");
-        
+
         setEditPaymentModal({
             open: true,
             type,
             id: realId,
+            groupedIds,
+            isGrouped,
             deliveryNumber: refNum,
             buyerName: partyName,
             total: Number(item.total || 0),
@@ -290,26 +299,39 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             return;
         }
         if (amount > 0 && !editBankId) {
-            alert("Pilih Akun Bank BCA terlebih dahulu.");
+            alert("Pilih Akun Bank / Kas terlebih dahulu.");
             return;
         }
-        
+
         const overpayment = Math.max(0, amount - editPaymentModal.total);
-        const msg = amount === 0 
-            ? `Apakah Anda yakin ingin membatalkan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} ini? Status pembayaran akan dikembalikan menjadi CREDIT dan jurnal pembayaran akan dihapus.`
+        const reducesBank = editPaymentModal.alreadyPaid > 0 && amount < editPaymentModal.alreadyPaid;
+        const diffBank = editPaymentModal.alreadyPaid - amount;
+        const msg = amount === 0
+            ? `Apakah Anda yakin ingin membatalkan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} ini? Status pembayaran akan dikembalikan menjadi CREDIT dan jurnal penerimaan Kas/Bank sebesar ${formatCurrency(editPaymentModal.alreadyPaid)} akan dihapus.`
             : overpayment > 0
                 ? `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?\n\nTerdapat Kelebihan Bayar sebesar ${formatCurrency(overpayment)} yang akan otomatis dicatat di data Kelebihan Bayar.`
-                : `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?`;
-            
+                : reducesBank
+                    ? `Konfirmasi penyesuaian pembayaran menjadi ${formatCurrency(amount)}?\n\nPERHATIAN: Penyesuaian ini akan ${editPaymentModal.type === "SALE" ? "MENGURANGI" : "MENAMBAH"} saldo rekening Kas/Bank sebesar ${formatCurrency(diffBank)} secara langsung (bukan potongan deposit ke faktur lain).`
+                    : `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?`;
+
         if (!confirm(msg)) return;
-        
+
         setLoading(editPaymentModal.id);
         setSelectedHistoryItem(null);
         setEditPaymentModal(null);
-        
+
         try {
             const pDate = editPaymentDate ? new Date(editPaymentDate) : new Date();
-            await callAction("editSettledPayment", editPaymentModal.type, editPaymentModal.id, amount, pDate, editBankId, editPaymentStatusChoice);
+            await callAction(
+                "editSettledPayment",
+                editPaymentModal.type,
+                editPaymentModal.id,
+                amount,
+                pDate,
+                editBankId,
+                editPaymentStatusChoice,
+                editPaymentModal.groupedIds
+            );
             alert("Perubahan pelunasan/pembayaran berhasil disimpan.");
             router.refresh();
         } catch (e: any) {
@@ -2709,6 +2731,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                                 type="button"
                                                                 onClick={() => handleOpenEditPayment({
                                                                     id: op.id,
+                                                                    groupedIds: op.groupedIds,
+                                                                    isGrouped: op.isGrouped,
                                                                     deliveryNumber: op.ref,
                                                                     receiptNumber: op.ref,
                                                                     buyerName: op.partner,
@@ -2814,9 +2838,10 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                                 type="button"
                                                                 onClick={() => {
                                                                     if (confirm(`Batalkan pelunasan piutang ini? Status akan kembali ke CREDIT.`)) {
-                                                                        const id = (s.isGrouped && s.groupedIds?.length > 0) ? s.groupedIds[0] : s.id;
+                                                                        const gIds = (s.isGrouped && s.groupedIds?.length > 0) ? s.groupedIds : undefined;
+                                                                        const id = (gIds && gIds.length > 1) ? `GROUP_${s.deliveryNumber}` : (gIds?.[0] || s.id);
                                                                         setLoading(id);
-                                                                        callAction("editSettledPayment", 'SALE', id, 0, new Date(), "")
+                                                                        callAction("editSettledPayment", 'SALE', id, 0, new Date(), "", undefined, gIds)
                                                                             .then(() => { alert("Pelunasan berhasil dibatalkan."); router.refresh(); })
                                                                             .catch(() => alert("Gagal membatalkan pelunasan."))
                                                                             .finally(() => setLoading(null));
@@ -3739,10 +3764,13 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         const type = isAR ? 'SALE' : 'PURCHASE';
                                         const labelType = isAR ? 'pelunasan piutang' : 'pembayaran hutang';
                                         if (confirm(`Apakah Anda yakin ingin membatalkan ${labelType} ini? Status pembayaran akan dikembalikan menjadi CREDIT dan jurnal pembayaran akan dihapus.`)) {
+                                            const gIds = (type === 'SALE' && selectedHistoryItem.isGrouped && selectedHistoryItem.groupedIds?.length > 0)
+                                                ? selectedHistoryItem.groupedIds
+                                                : undefined;
                                             const id = selectedHistoryItem.id;
                                             setSelectedHistoryItem(null);
                                             setLoading(id);
-                                            callAction("editSettledPayment", type, id, 0, new Date(), "")
+                                            callAction("editSettledPayment", type, id, 0, new Date(), "", undefined, gIds)
                                                 .then(() => {
                                                     alert("Pembayaran/pelunasan berhasil dibatalkan.");
                                                     router.refresh();
@@ -3817,6 +3845,21 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         {formatCurrency(remaining)}
                                     </span>
                                 </div>
+
+                                {(editPaymentModal.alreadyPaid > remaining || currentAmount < editPaymentModal.alreadyPaid) && (
+                                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
+                                        <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                                        <div className="space-y-1">
+                                            <p className="font-semibold">Perhatian Dampak Saldo Kas/Bank</p>
+                                            <p className="leading-relaxed text-amber-800">
+                                                Tombol <strong>Sesuaikan</strong> mengubah nominal {isAR ? "penerimaan" : "pengeluaran"} langsung di rekening Bank/Kas (saat ini {formatCurrency(editPaymentModal.alreadyPaid)}).
+                                                {isAR && editPaymentModal.alreadyPaid > remaining
+                                                    ? ' Jika uang benar sudah masuk di bank dan ingin dipakai melunasi faktur lain, gunakan tombol "Potong Deposit" di tab Piutang (AR) — bukan di sini.'
+                                                    : ""}
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
 
                                 <div className="space-y-2">
                                     <label className="text-xs font-medium text-slate-700 block">Jumlah Pembayaran</label>

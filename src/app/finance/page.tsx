@@ -260,6 +260,7 @@ export default async function FinancePage() {
             SELECT
                 COALESCE("invoiceNumber", "deliveryNumber") as ref,
                 ARRAY_AGG(DISTINCT "deliveryNumber") as "deliveryNumbers",
+                ARRAY_AGG("id") as "ids",
                 MAX("buyerName") as partner,
                 MAX("id") as id,
                 MAX("updatedAt") as "updatedAt",
@@ -470,8 +471,11 @@ export default async function FinancePage() {
         ...((arOverpaymentsRaw as any[]) || []).map((r: any) => {
             const keys = [r.ref, ...(Array.isArray(r.deliveryNumbers) ? r.deliveryNumbers : [])].filter(Boolean).map(String);
             const bankHit = keys.map(k => overpaymentBankByRef.get(k)).find(Boolean);
+            const groupedIds = Array.isArray(r.ids) && r.ids.length > 0 ? r.ids.map(String) : [String(r.id)];
             return {
                 id: String(r.id),
+                groupedIds,
+                isGrouped: groupedIds.length > 1,
                 type: "SALE" as const,
                 ref: String(r.ref || "-"),
                 partner: String(r.partner || "-"),
@@ -490,6 +494,8 @@ export default async function FinancePage() {
             const bankHit = r.ref ? overpaymentBankByRef.get(String(r.ref)) : undefined;
             return {
                 id: String(r.id),
+                groupedIds: [String(r.id)],
+                isGrouped: false,
                 type: "PURCHASE" as const,
                 ref: String(r.ref || "-"),
                 partner: String(r.partner || "-"),

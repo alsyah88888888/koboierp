@@ -468,7 +468,8 @@ export async function editSettledPaymentAction(
     newPaidAmount: number,
     paymentDate?: Date,
     bankAccountId?: string,
-    overrideStatus?: "PAID" | "PARTIAL"
+    overrideStatus?: "PAID" | "PARTIAL",
+    groupedIds?: string[]
 ) {
     const { getAuthOptions } = require("@/lib/auth");
     const { getServerSession } = require("next-auth");
@@ -477,7 +478,7 @@ export async function editSettledPaymentAction(
     const session = (await getServerSession(getAuthOptions())) as any;
     if (!session?.user?.id) throw new Error("Unauthorized");
 
-    return await editSettledPaymentService(type, id, newPaidAmount, paymentDate, session.user.id, bankAccountId, overrideStatus);
+    return await editSettledPaymentService(type, id, newPaidAmount, paymentDate, session.user.id, bankAccountId, overrideStatus, groupedIds);
 }
 
 export async function applyOverpaymentToBillAction(
