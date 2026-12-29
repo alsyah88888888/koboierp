@@ -766,19 +766,21 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
     const filteredSettledPurchases = (settledPurchases || []).filter(p => {
         const matchesSearch = (p.receiptNumber || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (p.receivedFrom || "").toLowerCase().includes(searchTerm.toLowerCase());
+            (p.receivedFrom || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (p.bankAccount || "").toLowerCase().includes(searchTerm.toLowerCase());
         
         if (apHistoryMonth === "ALL") return matchesSearch;
-        const pDate = p.updatedAt ? new Date(p.updatedAt) : null;
+        const pDate = (p.postingDate || p.updatedAt) ? new Date(p.postingDate || p.updatedAt) : null;
         return matchesSearch && pDate && (pDate.getMonth() + 1).toString() === apHistoryMonth;
     });
 
     const filteredSettledSales = (settledSales || []).filter(s => {
         const matchesSearch = (s.deliveryNumber || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (s.buyerName || "").toLowerCase().includes(searchTerm.toLowerCase());
+            (s.buyerName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (s.bankAccount || "").toLowerCase().includes(searchTerm.toLowerCase());
         
         if (arHistoryMonth === "ALL") return matchesSearch;
-        const sDate = s.updatedAt ? new Date(s.updatedAt) : null;
+        const sDate = (s.postingDate || s.updatedAt) ? new Date(s.postingDate || s.updatedAt) : null;
         return matchesSearch && sDate && (sDate.getMonth() + 1).toString() === arHistoryMonth;
     });
 
@@ -2924,7 +2926,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 <table className="w-full text-sm text-left min-w-[920px] table-fixed">
                                     <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                         <tr>
-                                            <th className="px-4 py-3 w-28 whitespace-nowrap">Tgl Lunas</th>
+                                            <th className="px-4 py-3 w-32 whitespace-nowrap">Tgl Verifikasi Bayar</th>
                                             <th className="px-4 py-3">Pelanggan</th>
                                             <th className="px-4 py-3 w-44 whitespace-nowrap">No. Referensi</th>
                                             <th className="px-4 py-3 w-28 text-center whitespace-nowrap">Tipe</th>
@@ -2935,13 +2937,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {filteredSettledSales.slice(0, arHistoryLimit).map((s: any) => (
                                             <tr key={`sale-${s.id}`} onClick={() => setSelectedHistoryItem({ ...s, historyType: 'AR' })} className="hover:bg-slate-50/70 transition-colors cursor-pointer">
-                                                <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                                                    {isClient && s.updatedAt ? format(new Date(s.updatedAt), "dd/MM/yy") : "..."}
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap">
+                                                    <div>{isClient && (s.postingDate || s.updatedAt) ? format(new Date(s.postingDate || s.updatedAt), "dd/MM/yy") : "..."}</div>
+                                                    {isClient && s.updatedAt && (
+                                                        <div className="text-[10px] text-slate-400">Upd: {format(new Date(s.updatedAt), "dd/MM/yy HH:mm")}</div>
+                                                    )}
                                                 </td>
                                                 <td className="px-4 py-3">
                                                     <div className="font-semibold text-slate-900 text-xs truncate">{s.buyerName}</div>
-                                                    <div className="text-[11px] text-slate-500 mt-0.5">
-                                                        Pelunasan Piutang • {s.createdBy?.name || 'Finance'}
+                                                    <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                                        {s.bankAccount && s.bankAccount !== "-" ? `${s.bankAccount} • ` : ""}{s.paymentVerifiedBy || s.createdBy?.name || 'Finance'}
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{s.deliveryNumber}</td>
@@ -3041,7 +3046,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 <table className="w-full text-sm text-left min-w-[920px] table-fixed">
                                     <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                         <tr>
-                                            <th className="px-4 py-3 w-28 whitespace-nowrap">Tgl Lunas</th>
+                                            <th className="px-4 py-3 w-32 whitespace-nowrap">Tgl Verifikasi Bayar</th>
                                             <th className="px-4 py-3">Supplier</th>
                                             <th className="px-4 py-3 w-44 whitespace-nowrap">No. Referensi</th>
                                             <th className="px-4 py-3 w-28 text-center whitespace-nowrap">Tipe</th>
@@ -3052,13 +3057,16 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {filteredSettledPurchases.slice(0, apHistoryLimit).map((p: any) => (
                                             <tr key={`purchase-${p.id}`} onClick={() => setSelectedHistoryItem({ ...p, historyType: 'AP' })} className="hover:bg-slate-50/70 transition-colors cursor-pointer">
-                                                <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                                                    {isClient && p.updatedAt ? format(new Date(p.updatedAt), "dd/MM/yy") : "..."}
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums whitespace-nowrap">
+                                                    <div>{isClient && (p.postingDate || p.updatedAt) ? format(new Date(p.postingDate || p.updatedAt), "dd/MM/yy") : "..."}</div>
+                                                    {isClient && p.updatedAt && (
+                                                        <div className="text-[10px] text-slate-400">Upd: {format(new Date(p.updatedAt), "dd/MM/yy HH:mm")}</div>
+                                                    )}
                                                 </td>
                                                 <td className="px-4 py-3">
                                                     <div className="font-semibold text-slate-900 text-xs truncate">{p.receivedFrom}</div>
-                                                    <div className="text-[11px] text-slate-500 mt-0.5">
-                                                        Pembayaran Supplier • {p.createdBy?.name || 'Finance'}
+                                                    <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                                        {p.bankAccount && p.bankAccount !== "-" ? `${p.bankAccount} • ` : ""}{p.paymentVerifiedBy || p.createdBy?.name || 'Finance'}
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{p.receiptNumber}</td>
@@ -3837,22 +3845,45 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                         </div>
 
                         <div className="p-6 space-y-5 overflow-y-auto max-h-[70vh] custom-scrollbar">
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 rounded-lg bg-slate-50 border border-slate-200">
                                 <div>
                                     <p className="text-[11px] text-slate-500">No. Dokumen</p>
                                     <p className="font-mono text-xs font-semibold text-slate-900 mt-0.5">{selectedHistoryItem.deliveryNumber || selectedHistoryItem.receiptNumber}</p>
+                                    {selectedHistoryItem.date && (
+                                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                                            Tgl Dokumen: {format(new Date(selectedHistoryItem.date), "dd MMM yyyy")}
+                                        </p>
+                                    )}
                                 </div>
                                 <div>
                                     <p className="text-[11px] text-slate-500">Mitra</p>
                                     <p className="text-xs font-semibold text-slate-900 mt-0.5">{selectedHistoryItem.buyerName || selectedHistoryItem.receivedFrom}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[11px] text-slate-500">Tanggal Lunas</p>
-                                    <p className="text-xs font-mono font-semibold text-slate-900 mt-0.5">{selectedHistoryItem.updatedAt ? format(new Date(selectedHistoryItem.updatedAt), "dd MMMM yyyy") : "-"}</p>
+                                    <p className="text-[11px] text-slate-500">Tanggal Verifikasi Pembayaran (Posting)</p>
+                                    <p className="text-xs font-mono font-semibold text-indigo-700 mt-0.5">
+                                        {(selectedHistoryItem.postingDate || selectedHistoryItem.updatedAt)
+                                            ? format(new Date(selectedHistoryItem.postingDate || selectedHistoryItem.updatedAt), "dd MMMM yyyy")
+                                            : "-"}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Waktu Update Sistem</p>
+                                    <p className="text-xs font-mono font-semibold text-slate-700 mt-0.5">
+                                        {selectedHistoryItem.updatedAt ? format(new Date(selectedHistoryItem.updatedAt), "dd MMMM yyyy HH:mm") : "-"}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Akun Bank / Kas</p>
+                                    <p className="text-xs font-semibold text-slate-900 mt-0.5">
+                                        {selectedHistoryItem.bankAccount && selectedHistoryItem.bankAccount !== "-" ? selectedHistoryItem.bankAccount : "-"}
+                                    </p>
                                 </div>
                                 <div>
                                     <p className="text-[11px] text-slate-500">Diverifikasi Oleh</p>
-                                    <p className="text-xs font-semibold text-emerald-700 mt-0.5">{selectedHistoryItem.createdBy?.name || 'Finance'}</p>
+                                    <p className="text-xs font-semibold text-emerald-700 mt-0.5">
+                                        {selectedHistoryItem.paymentVerifiedBy || selectedHistoryItem.createdBy?.name || 'Finance'}
+                                    </p>
                                 </div>
                             </div>
 

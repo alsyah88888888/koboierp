@@ -292,26 +292,42 @@ export default async function FinancePage() {
         `.catch(() => []),
         prisma.$queryRaw`
             WITH needed_refs AS (
-                SELECT "deliveryNumber" as ref FROM "SalesDelivery" WHERE "isVoid" = false AND "paidAmount" > "grandTotal"
+                SELECT "deliveryNumber" as ref FROM "SalesDelivery" WHERE "isVoid" = false AND ("paymentStatus" = 'PAID' OR "paidAmount" > 0)
                 UNION
-                SELECT "invoiceNumber" as ref FROM "SalesDelivery" WHERE "isVoid" = false AND "paidAmount" > "grandTotal" AND "invoiceNumber" IS NOT NULL
+                SELECT "invoiceNumber" as ref FROM "SalesDelivery" WHERE "isVoid" = false AND ("paymentStatus" = 'PAID' OR "paidAmount" > 0) AND "invoiceNumber" IS NOT NULL
                 UNION
-                SELECT "receiptNumber" as ref FROM "GoodsReceipt" WHERE "isVoid" = false AND "paidAmount" > "grandTotal"
+                SELECT "receiptNumber" as ref FROM "GoodsReceipt" WHERE "isVoid" = false AND ("paymentStatus" = 'PAID' OR "paidAmount" > 0)
             )
             SELECT DISTINCT ON (j.doc_ref)
                 j.doc_ref as "docRef",
                 j."bankCode",
                 j."bankName",
-                j."postingDate"
+                j."postingDate",
+                j."verifiedByName"
             FROM (
-                SELECT fa."code" as "bankCode", fa."name" as "bankName", je."date" as "postingDate",
-                       substring(je."description" FROM '(SJ-[A-Za-z0-9-]+|KB-[A-Za-z0-9-]+)') as doc_ref
+                SELECT
+                    fa."code" as "bankCode",
+                    fa."name" as "bankName",
+                    je."date" as "postingDate",
+                    u."name" as "verifiedByName",
+                    substring(je."description" FROM '(SJ-[A-Za-z0-9-]+|KB-[A-Za-z0-9-]+)') as doc_ref,
+                    CASE WHEN fa."code" IN ('101', '102', '103', '106', '107', '108', '109', '110') THEN 0 ELSE 1 END as priority
                 FROM "JournalEntry" je
                 JOIN "FinanceAccount" fa ON fa."id" = je."accountId"
-                WHERE fa."code" IN ('101', '102', '103', '106', '107', '108', '109', '110')
+                LEFT JOIN "User" u ON u."id" = je."createdById"
+                WHERE fa."code" IN ('101', '102', '103', '106', '107', '108', '109', '110', '205', '111')
+                  AND (
+                      je."description" ILIKE '%Pelunasan%'
+                      OR je."description" ILIKE '%Terima DP%'
+                      OR je."description" ILIKE '%Penjualan Tunai%'
+                      OR je."description" ILIKE '%Pembayaran%'
+                      OR je."description" ILIKE '%Pembelian Tunai%'
+                      OR je."description" ILIKE '%Kelebihan Bayar%'
+                      OR je."description" ILIKE '%Kas Bank%'
+                  )
             ) j
             JOIN needed_refs nr ON nr.ref = j.doc_ref
-            ORDER BY j.doc_ref, j."postingDate" DESC
+            ORDER BY j.doc_ref, j.priority ASC, j."postingDate" DESC
         `.catch(() => []),
         prisma.financeTransaction.findMany({
             where: { category: { in: ["DEPOSIT_AR", "DEPOSIT_AP"] } },
@@ -426,6 +442,7 @@ export default async function FinancePage() {
                     id: `GROUP_${key}`,
                     realDeliveryNumber: s.deliveryNumber,
                     deliveryNumber: key, 
+                    deliveryNumbers: [],
                     subtotal: 0,
                     totalDiscount: 0,
                     taxAmount: 0,
@@ -444,6 +461,12 @@ export default async function FinancePage() {
             g.paidAmount += Number(s.paidAmount || 0);
             g.total += Number(s.total || 0);
             g.groupedIds.push(s.id);
+            if (s.deliveryNumber && !g.deliveryNumbers.includes(s.deliveryNumber)) {
+                g.deliveryNumbers.push(s.deliveryNumber);
+            }
+            if (s.updatedAt && (!g.updatedAt || new Date(s.updatedAt).getTime() > new Date(g.updatedAt).getTime())) {
+                g.updatedAt = s.updatedAt;
+            }
             if (s.paymentStatus !== 'PAID') {
                 g.allPaid = false;
             }
@@ -481,25 +504,45 @@ export default async function FinancePage() {
     const serializedPendingSalesReturns = serializeDecimal(pendingSalesReturns || []);
     const serializedPendingPurchaseRequests = serializeDecimal(pendingPurchaseRequests || []);
     const serializedTransactions = serializeDecimal(transactions || []);
-    const serializedSettledPurchases = serializeDecimal(settledPurchases || []).map((p: any) => ({
-        ...p,
-        total: calculateTotal(p.grandTotal, p.items, 'purchasePrice')
-    }));
-    const serializedSettledSales = groupSalesByInvoice(serializeDecimal(settledSales || []).map((s: any) => ({
-        ...s,
-        total: calculateTotal(s.grandTotal, s.items, 'salesPrice')
-    })));
-    const serializedBankMutations = serializeDecimal(bankMutations || []);
-    const overpaymentBankByRef = new Map<string, { bankCode: string; bankName: string; postingDate: string | null }>();
+    const overpaymentBankByRef = new Map<string, { bankCode: string; bankName: string; postingDate: string | null; verifiedByName: string | null }>();
     for (const row of ((overpaymentBankMapRaw as any[]) || [])) {
         if (row?.docRef) {
             overpaymentBankByRef.set(String(row.docRef), {
                 bankCode: String(row.bankCode || ""),
                 bankName: String(row.bankName || ""),
-                postingDate: row.postingDate ? new Date(row.postingDate).toISOString() : null
+                postingDate: row.postingDate ? new Date(row.postingDate).toISOString() : null,
+                verifiedByName: row.verifiedByName ? String(row.verifiedByName) : null
             });
         }
     }
+    const serializedSettledPurchases = serializeDecimal(settledPurchases || []).map((p: any) => {
+        const hit = p.receiptNumber ? overpaymentBankByRef.get(String(p.receiptNumber)) : undefined;
+        return {
+            ...p,
+            total: calculateTotal(p.grandTotal, p.items, 'purchasePrice'),
+            postingDate: hit?.postingDate || p.updatedAt || p.date || null,
+            bankCode: hit?.bankCode || null,
+            bankName: hit?.bankName || null,
+            bankAccount: hit?.bankName ? `${hit.bankName} (${hit.bankCode})` : "-",
+            paymentVerifiedBy: hit?.verifiedByName || p.verifiedBy || p.createdBy?.name || "Finance"
+        };
+    });
+    const serializedSettledSales = groupSalesByInvoice(serializeDecimal(settledSales || []).map((s: any) => ({
+        ...s,
+        total: calculateTotal(s.grandTotal, s.items, 'salesPrice')
+    }))).map((g: any) => {
+        const keys = [g.deliveryNumber, g.realDeliveryNumber, ...(Array.isArray(g.deliveryNumbers) ? g.deliveryNumbers : [])].filter(Boolean).map(String);
+        const hit = keys.map(k => overpaymentBankByRef.get(k)).find(Boolean);
+        return {
+            ...g,
+            postingDate: hit?.postingDate || g.updatedAt || g.date || null,
+            bankCode: hit?.bankCode || null,
+            bankName: hit?.bankName || null,
+            bankAccount: hit?.bankName ? `${hit.bankName} (${hit.bankCode})` : "-",
+            paymentVerifiedBy: hit?.verifiedByName || g.createdBy?.name || "Finance"
+        };
+    });
+    const serializedBankMutations = serializeDecimal(bankMutations || []);
 
     const serializedOverpayments = [
         ...((arOverpaymentsRaw as any[]) || []).map((r: any) => {
