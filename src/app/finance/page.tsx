@@ -53,7 +53,11 @@ export default async function FinancePage() {
         bankMutations,
         arOverpaymentsRaw,
         apOverpaymentsRaw,
-        overpaymentBankMapRaw
+        overpaymentBankMapRaw,
+        standaloneDepositsRaw,
+        standaloneDepositUsagesRaw,
+        allCustomerNamesRaw,
+        allVendorNamesRaw
     ] = await Promise.all([
         getBalanceSheet().catch(() => []),
         prisma.journalEntry.findMany({
@@ -305,7 +309,40 @@ export default async function FinancePage() {
             ) j
             JOIN needed_refs nr ON nr.ref = j.doc_ref
             ORDER BY j.doc_ref, j."postingDate" DESC
-        `.catch(() => [])
+        `.catch(() => []),
+        prisma.financeTransaction.findMany({
+            where: { category: { in: ["DEPOSIT_AR", "DEPOSIT_AP"] } },
+            include: {
+                journals: {
+                    select: {
+                        amount: true,
+                        type: true,
+                        account: { select: { code: true, name: true } }
+                    }
+                }
+            },
+            orderBy: { date: "desc" }
+        }).catch(() => []),
+        prisma.journalEntry.findMany({
+            where: {
+                account: { code: { in: ["205", "111"] } },
+                description: { contains: "(dari KB-DP" }
+            },
+            select: {
+                type: true,
+                amount: true,
+                description: true,
+                account: { select: { code: true } }
+            }
+        }).catch(() => []),
+        prisma.customer.findMany({
+            orderBy: { name: "asc" },
+            select: { id: true, name: true }
+        }).catch(() => []),
+        prisma.vendor.findMany({
+            orderBy: { name: "asc" },
+            select: { id: true, name: true }
+        }).catch(() => [])
     ]);
 
     // Derive lean journalsByTxId in O(N) without duplicating full transaction objects inside each journal
@@ -467,6 +504,44 @@ export default async function FinancePage() {
                 overpayment: Math.round(Number(r.overpayment || 0)),
             };
         }),
+        ...((standaloneDepositsRaw as any[]) || []).map((dep: any) => {
+            const isAR = dep.category === "DEPOSIT_AR";
+            const ref = String(dep.referenceNumber || dep.id);
+            const gross = Math.round(Number(dep.amount || 0));
+            const expectedType = isAR ? "DEBIT" : "CREDIT";
+            const expectedCode = isAR ? "205" : "111";
+            const used = ((standaloneDepositUsagesRaw as any[]) || [])
+                .filter((u: any) =>
+                    u.account?.code === expectedCode &&
+                    u.type === expectedType &&
+                    String(u.description || "").includes(`(dari ${ref})`)
+                )
+                .reduce((sum: number, u: any) => sum + Math.round(Number(u.amount || 0)), 0);
+            const remaining = Math.max(0, gross - used);
+            const bankJournal = (dep.journals || []).find((j: any) =>
+                ["101", "102", "106", "107", "108", "109", "110"].includes(j.account?.code)
+            );
+            const bCode = bankJournal?.account?.code || null;
+            const bName = bankJournal?.account?.name || dep.bank || null;
+            return {
+                id: String(dep.id),
+                type: (isAR ? "SALE" : "PURCHASE") as "SALE" | "PURCHASE",
+                ref,
+                partner: String(dep.receiptNumber || "-"),
+                date: dep.date ? new Date(dep.date).toISOString() : null,
+                updatedAt: dep.updatedAt ? new Date(dep.updatedAt).toISOString() : null,
+                postingDate: dep.date ? new Date(dep.date).toISOString() : null,
+                bankCode: bCode,
+                bankName: bName,
+                bankAccount: bName ? (bCode ? `${bName} (${bCode})` : bName) : "-",
+                grandTotal: 0,
+                paidAmount: gross,
+                usedAmount: used,
+                overpayment: remaining,
+                isStandaloneDeposit: true,
+                notes: dep.description || "",
+            };
+        }).filter((d: any) => d.overpayment >= 1),
     ].sort((a, b) => new Date(b.postingDate || b.updatedAt || b.date || 0).getTime() - new Date(a.postingDate || a.updatedAt || a.date || 0).getTime());
 
     // Process Monthly Stats
@@ -515,6 +590,10 @@ export default async function FinancePage() {
             monthlyStats={monthlyStats}
             bankMutations={serializedBankMutations}
             overpayments={serializedOverpayments}
+            partnerOptions={{
+                customers: (allCustomerNamesRaw as any[]) || [],
+                vendors: (allVendorNamesRaw as any[]) || []
+            }}
         />
         </>
     );

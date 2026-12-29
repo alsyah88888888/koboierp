@@ -15,7 +15,7 @@ import { CheckCircle2, Clock, Landmark } from "lucide-react";
 import { exportToExcel, exportMultiSheetToExcel } from "@/lib/excel";
 import { useRouter } from "next/navigation";
 
-export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [] }: {
+export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [], partnerOptions }: {
     accounts: any[],
     ledger: any[],
     vendors: any[],
@@ -38,7 +38,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     monthlyStats: { label: string, ap: number, ar: number }[],
     paymentHistory?: any[],
     bankMutations?: any[],
-    overpayments?: any[]
+    overpayments?: any[],
+    partnerOptions?: { customers: { id: string; name: string }[]; vendors: { id: string; name: string }[] }
 }) {
     const { data: session } = useSession() as any;
     const userRole = session?.user?.role?.toUpperCase() || "";
@@ -134,6 +135,82 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const [paymentSourceMode, setPaymentSourceMode] = useState<"BANK" | "OVERPAYMENT">("BANK");
     const [selectedOverpaySourceRef, setSelectedOverpaySourceRef] = useState<string>("AUTO");
     const paymentInputRef = useRef<HTMLInputElement>(null);
+
+    // Advance Partner Deposit Modal State (Uang Muka sebelum Faktur / SJ / LPB)
+    const [depositModal, setDepositModal] = useState(false);
+    const [depositType, setDepositType] = useState<"SALE" | "PURCHASE">("SALE");
+    const [depositPartnerSelect, setDepositPartnerSelect] = useState("");
+    const [depositPartnerCustom, setDepositPartnerCustom] = useState("");
+    const [depositAmount, setDepositAmount] = useState("");
+    const [depositBankId, setDepositBankId] = useState("");
+    const [depositDate, setDepositDate] = useState(format(new Date(), "yyyy-MM-dd"));
+    const [depositNotes, setDepositNotes] = useState("");
+    const [depositSubmitting, setDepositSubmitting] = useState(false);
+
+    const openDepositModal = (type: "SALE" | "PURCHASE" = "SALE") => {
+        setDepositType(type);
+        setDepositPartnerSelect("");
+        setDepositPartnerCustom("");
+        setDepositAmount("");
+        setDepositBankId("");
+        setDepositDate(format(new Date(), "yyyy-MM-dd"));
+        setDepositNotes("");
+        setDepositModal(true);
+    };
+
+    const handleDepositSubmit = async () => {
+        const partnerName = (depositPartnerSelect === "__CUSTOM__" ? depositPartnerCustom : depositPartnerSelect).trim();
+        const amountNum = Math.round(Number(depositAmount));
+        if (!partnerName) {
+            alert("Pilih atau ketik nama mitra terlebih dahulu.");
+            return;
+        }
+        if (isNaN(amountNum) || amountNum <= 0) {
+            alert("Nominal Uang Muka harus lebih besar dari 0.");
+            return;
+        }
+        if (!depositBankId) {
+            alert("Pilih Rekening Kas/Bank terlebih dahulu.");
+            return;
+        }
+        const selectedAcc = accounts.find((a: any) => a.id === depositBankId);
+        const isAR = depositType === "SALE";
+        const confirmMsg =
+            `Konfirmasi pencatatan ${isAR ? "Uang Muka / Deposit Pelanggan" : "Uang Muka / Deposit Supplier"}?\n\n` +
+            `• Mitra: ${partnerName}\n` +
+            `• Nominal: ${formatCurrency(amountNum)}\n` +
+            `• Rekening: ${selectedAcc ? `${selectedAcc.name} (${selectedAcc.code})` : "-"}\n` +
+            `• Tanggal: ${depositDate}\n` +
+            `• Akun Deposit: ${isAR ? "205 - Kelebihan Bayar Pelanggan" : "111 - Kelebihan Bayar Supplier"}\n\n` +
+            `Saldo deposit akan otomatis tersedia di tab Kelebihan Bayar & tombol "Potong Deposit" saat faktur terbit.`;
+
+        if (!confirm(confirmMsg)) return;
+
+        setDepositSubmitting(true);
+        try {
+            const res = await callAction("createPartnerDeposit", {
+                type: depositType,
+                partnerName,
+                amount: amountNum,
+                bankAccountId: depositBankId,
+                date: depositDate ? new Date(depositDate) : new Date(),
+                notes: depositNotes
+            });
+            setDepositModal(false);
+            alert(
+                `Uang Muka / Deposit berhasil dicatat!\n\n` +
+                `• No. Ref: ${res?.referenceNumber || "-"}\n` +
+                `• Mitra: ${partnerName}\n` +
+                `• Nominal: ${formatCurrency(amountNum)}\n\n` +
+                `Ketika nanti terbit faktur baru (KB-TRN / KB-TRD / LPB), tinggal klik tombol "Potong Deposit" pada faktur tersebut.`
+            );
+            router.refresh();
+        } catch (e: any) {
+            alert("Gagal mencatat Uang Muka / Deposit.\n\nDetail: " + (e?.message || String(e)));
+        } finally {
+            setDepositSubmitting(false);
+        }
+    };
 
     // Edit Payment Modal State
     const [editPaymentModal, setEditPaymentModal] = useState<{
@@ -1749,6 +1826,21 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
                 {activeTab === "ap" && (
                     <>
+                        {isAdminOrFinance && (
+                            <div className="px-6 py-3 bg-amber-50/70 border-b border-amber-100 flex flex-wrap items-center justify-between gap-3">
+                                <span className="text-[11px] font-bold text-amber-800">
+                                    Bayar Uang Muka / DP ke Supplier sebelum nota LPB terbit?
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => openDepositModal("PURCHASE")}
+                                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-[10px] uppercase tracking-widest shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Sparkles className="h-3.5 w-3.5" />
+                                    + Input Uang Muka Supplier (111)
+                                </button>
+                            </div>
+                        )}
                         <div className="overflow-x-auto custom-scrollbar">
                             {/* Desktop Table */}
                             <table className="w-full text-sm text-left min-w-[900px] table-fixed hidden md:table">
@@ -2022,6 +2114,21 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
                 {activeTab === "ar" && (
                     <>
+                        {isAdminOrFinance && (
+                            <div className="px-6 py-3 bg-indigo-50/70 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-3">
+                                <span className="text-[11px] font-bold text-indigo-800">
+                                    Ada buyer setor DP / cash duluan sebelum terbit faktur KB-TRN / KB-TRD?
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => openDepositModal("SALE")}
+                                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] uppercase tracking-widest shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Sparkles className="h-3.5 w-3.5" />
+                                    + Input Uang Muka Buyer (Deposit 205)
+                                </button>
+                            </div>
+                        )}
                         <div className="overflow-x-auto custom-scrollbar">
                             {/* Desktop Table */}
                             <table className="w-full text-sm text-left min-w-[900px] table-fixed hidden md:table">
@@ -2459,15 +2566,27 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </button>
                                 ))}
                             </div>
-                            <button
-                                type="button"
-                                onClick={handleExportOverpayments}
-                                disabled={filteredOverpayments.length === 0}
-                                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[10px] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2 disabled:opacity-50"
-                            >
-                                <Download className="h-3.5 w-3.5" />
-                                <span>Export Excel Kelebihan Bayar</span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {isAdminOrFinance && (
+                                    <button
+                                        type="button"
+                                        onClick={() => openDepositModal(overpaymentFilter === "PURCHASE" ? "PURCHASE" : "SALE")}
+                                        className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+                                    >
+                                        <Sparkles className="h-3.5 w-3.5" />
+                                        <span>+ Input Uang Muka / Deposit</span>
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={handleExportOverpayments}
+                                    disabled={filteredOverpayments.length === 0}
+                                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[10px] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2 disabled:opacity-50"
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    <span>Export Excel Kelebihan Bayar</span>
+                                </button>
+                            </div>
                         </div>
 
                         {/* Overpayments Table */}
@@ -2517,7 +2636,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-4 font-black text-slate-900">{op.partner}</td>
-                                                <td className="px-5 py-4 font-mono text-xs font-bold text-slate-600 whitespace-nowrap">{op.ref}</td>
+                                                <td className="px-5 py-4 font-mono text-xs font-bold text-slate-600 whitespace-nowrap">
+                                                    <div>{op.ref}</div>
+                                                    {op.isStandaloneDeposit && (
+                                                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-sans font-black uppercase tracking-wider">
+                                                            Uang Muka Awal
+                                                        </span>
+                                                    )}
+                                                </td>
                                                 <td className="px-5 py-4 whitespace-nowrap">
                                                     {op.bankName ? (
                                                         <div className="flex items-center gap-1.5">
@@ -2530,8 +2656,17 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                         <span className="text-xs font-mono text-slate-300">-</span>
                                                     )}
                                                 </td>
-                                                <td className="px-5 py-4 text-right font-mono text-xs font-bold text-slate-600 whitespace-nowrap">{formatCurrency(op.grandTotal)}</td>
-                                                <td className="px-5 py-4 text-right font-mono text-xs font-black text-slate-900 whitespace-nowrap">{formatCurrency(op.paidAmount)}</td>
+                                                <td className="px-5 py-4 text-right font-mono text-xs font-bold text-slate-600 whitespace-nowrap">
+                                                    {op.isStandaloneDeposit ? <span className="text-slate-400 italic">Deposit Awal</span> : formatCurrency(op.grandTotal)}
+                                                </td>
+                                                <td className="px-5 py-4 text-right font-mono text-xs font-black text-slate-900 whitespace-nowrap">
+                                                    <div>{formatCurrency(op.paidAmount)}</div>
+                                                    {op.isStandaloneDeposit && Number(op.usedAmount || 0) > 0 && (
+                                                        <div className="text-[9px] font-bold text-slate-400 mt-0.5">
+                                                            Terpakai: {formatCurrency(op.usedAmount)}
+                                                        </div>
+                                                    )}
+                                                </td>
                                                 <td className="px-5 py-4 text-right whitespace-nowrap">
                                                     <span className={cn(
                                                         "px-3 py-1.5 rounded-xl font-mono text-xs font-black border",
@@ -2544,25 +2679,45 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                 </td>
                                                 {isAdminOrFinance && (
                                                     <td className="px-5 py-4 text-center whitespace-nowrap">
-                                                        <button
-                                                            onClick={() => handleOpenEditPayment({
-                                                                id: op.id,
-                                                                deliveryNumber: op.ref,
-                                                                receiptNumber: op.ref,
-                                                                buyerName: op.partner,
-                                                                receivedFrom: op.partner,
-                                                                total: op.grandTotal,
-                                                                paidAmount: op.paidAmount,
-                                                                paymentStatus: "PAID",
-                                                                updatedAt: op.updatedAt,
-                                                                postingDate: op.postingDate,
-                                                                bankCode: op.bankCode
-                                                            }, op.type)}
-                                                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest inline-flex items-center gap-1"
-                                                            title="Sesuaikan Nominal / Refund"
-                                                        >
-                                                            <Pencil className="h-3 w-3" /> Sesuaikan
-                                                        </button>
+                                                        {op.isStandaloneDeposit ? (
+                                                            <button
+                                                                disabled={Number(op.usedAmount || 0) > 0}
+                                                                onClick={async () => {
+                                                                    if (!confirm(`Hapus Uang Muka ${op.ref} (${op.partner}) sebesar ${formatCurrency(op.paidAmount)}?`)) return;
+                                                                    try {
+                                                                        await callAction("deleteFinanceTransaction", op.id);
+                                                                        alert("Uang Muka berhasil dihapus.");
+                                                                        router.refresh();
+                                                                    } catch (e: any) {
+                                                                        alert(e?.message || "Gagal menghapus Uang Muka.");
+                                                                    }
+                                                                }}
+                                                                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                title={Number(op.usedAmount || 0) > 0 ? "Sebagian saldo sudah dipakai melunasi faktur" : "Hapus Uang Muka ini"}
+                                                            >
+                                                                <Trash2 className="h-3 w-3" /> {Number(op.usedAmount || 0) > 0 ? "Terpakai" : "Hapus"}
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                onClick={() => handleOpenEditPayment({
+                                                                    id: op.id,
+                                                                    deliveryNumber: op.ref,
+                                                                    receiptNumber: op.ref,
+                                                                    buyerName: op.partner,
+                                                                    receivedFrom: op.partner,
+                                                                    total: op.grandTotal,
+                                                                    paidAmount: op.paidAmount,
+                                                                    paymentStatus: "PAID",
+                                                                    updatedAt: op.updatedAt,
+                                                                    postingDate: op.postingDate,
+                                                                    bankCode: op.bankCode
+                                                                }, op.type)}
+                                                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest inline-flex items-center gap-1"
+                                                                title="Sesuaikan Nominal / Refund"
+                                                            >
+                                                                <Pencil className="h-3 w-3" /> Sesuaikan
+                                                            </button>
+                                                        )}
                                                     </td>
                                                 )}
                                             </tr>
@@ -4183,6 +4338,183 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         {isOverpayMode
                                             ? (isLunas ? 'Potong Deposit (Lunas)' : 'Potong Deposit (Parsial)')
                                             : (isLunas ? 'Konfirmasi Lunas' : 'Simpan Pembayaran')}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+
+            {/* Advance Deposit Modal (Uang Muka Buyer 205 / Supplier 111 sebelum Faktur terbit) */}
+            {depositModal && (() => {
+                const isAR = depositType === "SALE";
+                const activePartnerList = isAR
+                    ? (partnerOptions?.customers?.length ? partnerOptions.customers : customers)
+                    : (partnerOptions?.vendors?.length ? partnerOptions.vendors : vendors);
+                const amountPreview = Math.round(Number(depositAmount) || 0);
+                const selectedBank = accounts.find((a: any) => a.id === depositBankId);
+
+                return (
+                    <div className="fixed inset-0 z-[115] flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+                        <div className="absolute inset-0" onClick={() => !depositSubmitting && setDepositModal(false)} />
+                        <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto custom-scrollbar bg-white rounded-[2.5rem] shadow-2xl">
+                            <div className={cn("p-7 text-white relative", isAR ? "bg-indigo-950" : "bg-amber-900")}>
+                                <div className="flex items-start justify-between">
+                                    <div>
+                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-300">
+                                            {isAR ? "Deposit Pelanggan (Akun 205)" : "Deposit Supplier (Akun 111)"}
+                                        </span>
+                                        <h3 className="text-xl font-black tracking-tight uppercase mt-1">
+                                            Input Uang Muka Mitra
+                                        </h3>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDepositModal(false)}
+                                        className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-black cursor-pointer"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="p-7 space-y-5">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Jenis Uang Muka</label>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => { setDepositType("SALE"); setDepositPartnerSelect(""); }}
+                                            className={cn(
+                                                "p-3 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer",
+                                                isAR ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-100 bg-slate-50 text-slate-500"
+                                            )}
+                                        >
+                                            Buyer / Pelanggan (205)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setDepositType("PURCHASE"); setDepositPartnerSelect(""); }}
+                                            className={cn(
+                                                "p-3 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer",
+                                                !isAR ? "border-amber-600 bg-amber-50 text-amber-800" : "border-slate-100 bg-slate-50 text-slate-500"
+                                            )}
+                                        >
+                                            Supplier / Vendor (111)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">
+                                        {isAR ? "Nama Pelanggan / Buyer" : "Nama Supplier / Vendor"}
+                                    </label>
+                                    <select
+                                        value={depositPartnerSelect}
+                                        onChange={e => setDepositPartnerSelect(e.target.value)}
+                                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                                    >
+                                        <option value="">-- Pilih {isAR ? "Pelanggan" : "Supplier"} --</option>
+                                        {activePartnerList.map((p: any) => (
+                                            <option key={p.id || p.name} value={p.name}>{p.name}</option>
+                                        ))}
+                                        <option value="__CUSTOM__">+ Ketik Nama Mitra Manual...</option>
+                                    </select>
+                                    {depositPartnerSelect === "__CUSTOM__" && (
+                                        <input
+                                            type="text"
+                                            value={depositPartnerCustom}
+                                            onChange={e => setDepositPartnerCustom(e.target.value)}
+                                            placeholder={`Contoh: ${isAR ? "PT. Damai Karya Abadi" : "PT. Sekar Wangi"}`}
+                                            className="w-full bg-white border-2 border-indigo-200 rounded-2xl p-3.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                                        />
+                                    )}
+                                </div>
+
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between px-1">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Nominal Uang Muka</label>
+                                        {amountPreview > 0 && (
+                                            <span className="text-xs font-black font-mono text-indigo-600">
+                                                {formatCurrency(amountPreview)}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="relative">
+                                        <span className="absolute left-5 top-1/2 -translate-y-1/2 text-base font-black text-slate-300">Rp</span>
+                                        <input
+                                            type="number"
+                                            value={depositAmount}
+                                            onChange={e => setDepositAmount(e.target.value)}
+                                            placeholder="2000000000"
+                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 pl-12 text-lg font-black font-mono text-slate-900 outline-none focus:border-indigo-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="space-y-2">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Rekening Kas / Bank</label>
+                                        <select
+                                            value={depositBankId}
+                                            onChange={e => setDepositBankId(e.target.value)}
+                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-[11px] font-black text-slate-900 outline-none focus:border-indigo-500"
+                                        >
+                                            <option value="">-- Pilih Rekening --</option>
+                                            {accounts.filter((a: any) => ["101", "106", "107", "108", "109"].includes(a.code)).map((acc: any) => (
+                                                <option key={acc.id} value={acc.id}>{acc.name} ({acc.code})</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Tanggal Posting</label>
+                                        <input
+                                            type="date"
+                                            value={depositDate}
+                                            onChange={e => setDepositDate(e.target.value)}
+                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-[11px] font-black font-mono text-slate-700 outline-none focus:border-indigo-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Keterangan / Ref PO (Opsional)</label>
+                                    <input
+                                        type="text"
+                                        value={depositNotes}
+                                        onChange={e => setDepositNotes(e.target.value)}
+                                        placeholder="Contoh: Cash / Transfer DP awal sebelum terbit SJ"
+                                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500"
+                                    />
+                                </div>
+
+                                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-600 leading-relaxed">
+                                    📘 <strong>Jurnal Otomatis:</strong>{" "}
+                                    {isAR
+                                        ? `Debit ${selectedBank ? selectedBank.name : "Kas/Bank"} vs Kredit Akun 205 (Kelebihan Bayar Pelanggan). Bukan omzet sebelum SJ diterbitkan — otomatis siap dipotong via tombol "Potong Deposit" saat faktur KB-TRN / KB-TRD terbit.`
+                                        : `Debit Akun 111 (Kelebihan Bayar Supplier) vs Kredit ${selectedBank ? selectedBank.name : "Kas/Bank"}. Otomatis siap dipotong via tombol "Potong Deposit" saat nota LPB terbit.`}
+                                </div>
+
+                                <div className="flex gap-3 pt-1">
+                                    <button
+                                        type="button"
+                                        disabled={depositSubmitting}
+                                        onClick={() => setDepositModal(false)}
+                                        className="flex-1 py-3.5 text-[11px] font-black text-slate-400 uppercase tracking-widest hover:bg-slate-50 rounded-2xl cursor-pointer"
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={depositSubmitting || amountPreview <= 0 || !depositBankId || !(depositPartnerSelect === "__CUSTOM__" ? depositPartnerCustom.trim() : depositPartnerSelect.trim())}
+                                        onClick={handleDepositSubmit}
+                                        className={cn(
+                                            "flex-1 py-3.5 text-white text-[11px] font-black uppercase tracking-widest rounded-2xl shadow-lg disabled:opacity-50 cursor-pointer",
+                                            isAR ? "bg-indigo-600 hover:bg-indigo-700" : "bg-amber-600 hover:bg-amber-700"
+                                        )}
+                                    >
+                                        {depositSubmitting ? "Menyimpan..." : "Simpan Uang Muka"}
                                     </button>
                                 </div>
                             </div>

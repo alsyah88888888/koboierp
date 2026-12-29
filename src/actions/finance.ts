@@ -169,8 +169,25 @@ export async function deleteFinanceTransactionAction(id: string) {
     return await prisma.$transaction(async (tx: any) => {
         const oldTx = await tx.financeTransaction.findUnique({
             where: { id },
-            select: { receiptNumber: true, amount: true, transactionType: true }
+            select: { receiptNumber: true, amount: true, transactionType: true, category: true, referenceNumber: true }
         });
+
+        if (oldTx && (oldTx.category === "DEPOSIT_AR" || oldTx.category === "DEPOSIT_AP") && oldTx.referenceNumber) {
+            const usedCheck = await tx.journalEntry.aggregate({
+                where: {
+                    account: { code: oldTx.category === "DEPOSIT_AR" ? "205" : "111" },
+                    type: oldTx.category === "DEPOSIT_AR" ? "DEBIT" : "CREDIT",
+                    description: { contains: `(dari ${oldTx.referenceNumber})` }
+                },
+                _sum: { amount: true }
+            });
+            const usedSum = Math.round(Number(usedCheck?._sum?.amount || 0));
+            if (usedSum > 0) {
+                throw new Error(
+                    `Uang Muka ${oldTx.referenceNumber} sudah terpakai sebesar Rp ${usedSum.toLocaleString("id-ID")} untuk pelunasan faktur/LPB dan tidak dapat dihapus langsung.`
+                );
+            }
+        }
 
         if (oldTx && oldTx.receiptNumber && oldTx.transactionType === "PAYMENT") {
             const goodsReceipt = await tx.goodsReceipt.findUnique({
@@ -501,6 +518,48 @@ export async function applyOverpaymentToBillAction(
     });
 
     return result;
+}
+
+export async function createPartnerDepositAction(data: {
+    type: "SALE" | "PURCHASE";
+    partnerName: string;
+    amount: number;
+    bankAccountId: string;
+    date?: Date;
+    notes?: string;
+}) {
+    const { getAuthOptions } = require("@/lib/auth");
+    const { getServerSession } = require("next-auth");
+    const { createPartnerDepositService } = require("@/lib/services/finance-service");
+
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id) throw new Error("Unauthorized");
+
+    const role = session?.user?.role?.toUpperCase() || "";
+    if (role !== "ADMIN" && role !== "FINANCE") {
+        throw new Error("Hanya Admin atau Finance yang dapat menginput Uang Muka / Deposit Mitra.");
+    }
+
+    const res = await createPartnerDepositService(data, session.user.id);
+
+    const { logAction } = require("@/lib/audit");
+    await logAction({
+        userId: session.user.id,
+        action: "CREATE_PARTNER_DEPOSIT",
+        resource: data.type,
+        resourceId: res.transactionId,
+        details: {
+            referenceNumber: res.referenceNumber,
+            partnerName: res.partnerName,
+            amount: res.amount,
+            bankName: res.bankName,
+            accountCode: res.accountCode,
+            notes: data.notes || null,
+            date: data.date
+        }
+    });
+
+    return res;
 }
 
 export async function getAgingReportAction() {

@@ -1352,14 +1352,54 @@ export async function applyOverpaymentToBillService(
                 }
             }
 
-            let sourceGroups = Array.from(sourceGroupMap.values())
-                .map(g => ({ ...g, excess: Math.max(0, g.sumPaid - g.sumGrand) }))
+            let sourceGroups: { kind: "DOC" | "DEPOSIT"; ref: string; earliestDate: number; rows: any[]; excess: number }[] = Array.from(sourceGroupMap.values())
+                .map(g => ({ kind: "DOC" as const, ref: g.ref, earliestDate: g.earliestDate, rows: g.rows, excess: Math.max(0, g.sumPaid - g.sumGrand) }))
                 .filter(g => g.excess >= 1);
+
+            // Also include Standalone Customer Advance Deposits (category = DEPOSIT_AR, Akun 205)
+            const standaloneDeposits = await tx.financeTransaction.findMany({
+                where: {
+                    category: "DEPOSIT_AR",
+                    receiptNumber: { equals: party, mode: "insensitive" }
+                },
+                orderBy: [{ date: "asc" }, { createdAt: "asc" }]
+            });
+            if (standaloneDeposits.length > 0 && overpayAccount) {
+                const depRefs = standaloneDeposits.map((d: any) => String(d.referenceNumber || "")).filter(Boolean);
+                const usageEntries = depRefs.length > 0
+                    ? await tx.journalEntry.findMany({
+                        where: {
+                            accountId: overpayAccount.id,
+                            type: "DEBIT",
+                            OR: depRefs.map((ref: string) => ({ description: { contains: `(dari ${ref})` } }))
+                        },
+                        select: { amount: true, description: true }
+                    })
+                    : [];
+                for (const dep of standaloneDeposits) {
+                    const depRef = String(dep.referenceNumber || "");
+                    if (!depRef) continue;
+                    const grossDep = Math.round(Number(dep.amount || 0));
+                    const usedDep = usageEntries
+                        .filter((u: any) => String(u.description || "").includes(`(dari ${depRef})`))
+                        .reduce((s: number, u: any) => s + Math.round(Number(u.amount || 0)), 0);
+                    const remDep = Math.max(0, grossDep - usedDep);
+                    if (remDep >= 1) {
+                        sourceGroups.push({
+                            kind: "DEPOSIT",
+                            ref: depRef,
+                            earliestDate: new Date(dep.date || dep.createdAt || 0).getTime(),
+                            rows: [],
+                            excess: remDep
+                        });
+                    }
+                }
+            }
 
             if (preferredSourceRef && preferredSourceRef !== "AUTO") {
                 const chosen = sourceGroups.find(g => g.ref === preferredSourceRef);
                 if (!chosen) {
-                    throw new Error(`Faktur sumber kelebihan bayar (${preferredSourceRef}) tidak memiliki saldo lebih yang tersedia.`);
+                    throw new Error(`Faktur/Deposit sumber kelebihan bayar (${preferredSourceRef}) tidak memiliki saldo lebih yang tersedia.`);
                 }
                 if (amountToApply > chosen.excess) {
                     throw new Error(`Saldo kelebihan bayar pada ${preferredSourceRef} hanya Rp ${chosen.excess.toLocaleString("id-ID")}.`);
@@ -1380,7 +1420,7 @@ export async function applyOverpaymentToBillService(
                 throw new Error(`Saldo kelebihan bayar pelanggan tidak mencukupi (tersedia Rp ${totalAvailableOverpay.toLocaleString("id-ID")}, diminta Rp ${amountToApply.toLocaleString("id-ID")}).`);
             }
 
-            // 4. Deduct amountToApply from source overpayment rows
+            // 4. Deduct amountToApply from source overpayment / deposit rows
             let remainingToDeduct = amountToApply;
             const usedSources: { ref: string; amount: number }[] = [];
 
@@ -1388,6 +1428,12 @@ export async function applyOverpaymentToBillService(
                 if (remainingToDeduct <= 0) break;
                 let deductFromGrp = Math.min(grp.excess, remainingToDeduct);
                 if (deductFromGrp <= 0) continue;
+
+                if (grp.kind === "DEPOSIT") {
+                    usedSources.push({ ref: grp.ref, amount: deductFromGrp });
+                    remainingToDeduct -= deductFromGrp;
+                    continue;
+                }
 
                 // Sort rows inside group by largest individual excess first so paidAmount stays cleanly >= grandTotal where possible
                 const sortedRows = [...grp.rows].sort((a, b) => (b.paidNum - b.grandNum) - (a.paidNum - a.grandNum));
@@ -1457,29 +1503,30 @@ export async function applyOverpaymentToBillService(
                 remainingToDistribute -= applyHere;
             }
 
-            // 6. Create balanced double-entry Journal Entries (NO Cash/Bank movement!)
-            const sourcesText = usedSources.map(s => s.ref).join(", ");
+            // 6. Create balanced double-entry Journal Entries per source (NO Cash/Bank movement!)
             if (arAccount && overpayAccount) {
-                await tx.journalEntry.create({
-                    data: {
-                        description: `Penggunaan Kelebihan Bayar Pelanggan (dari ${sourcesText}) untuk ${targetRef} (${party})`,
-                        amount: amountToApply as any,
-                        type: "DEBIT",
-                        accountId: overpayAccount.id,
-                        date: txDate,
-                        createdById: userId
-                    }
-                });
-                await tx.journalEntry.create({
-                    data: {
-                        description: `Pelunasan Piutang via Kelebihan Bayar: ${targetRef} (${party}) [Sumber: ${sourcesText}]`,
-                        amount: amountToApply as any,
-                        type: "CREDIT",
-                        accountId: arAccount.id,
-                        date: txDate,
-                        createdById: userId
-                    }
-                });
+                for (const src of usedSources) {
+                    await tx.journalEntry.create({
+                        data: {
+                            description: `Penggunaan Kelebihan Bayar Pelanggan (dari ${src.ref}) untuk ${targetRef} (${party})`,
+                            amount: src.amount as any,
+                            type: "DEBIT",
+                            accountId: overpayAccount.id,
+                            date: txDate,
+                            createdById: userId
+                        }
+                    });
+                    await tx.journalEntry.create({
+                        data: {
+                            description: `Pelunasan Piutang via Kelebihan Bayar: ${targetRef} (${party}) [Sumber: ${src.ref}]`,
+                            amount: src.amount as any,
+                            type: "CREDIT",
+                            accountId: arAccount.id,
+                            date: txDate,
+                            createdById: userId
+                        }
+                    });
+                }
             }
 
             await syncCustomerBalanceAfterPayment(tx, party);
@@ -1560,24 +1607,67 @@ export async function applyOverpaymentToBillService(
                 orderBy: [{ date: "asc" }, { createdAt: "asc" }]
             });
 
-            let sourceReceipts = allVendorReceipts
+            let sourceReceipts: { kind: "DOC" | "DEPOSIT"; id: string; ref: string; earliestDate: number; excess: number }[] = allVendorReceipts
                 .map((r: any) => ({
-                    ...r,
-                    grandNum: Math.round(Number(r.grandTotal || 0)),
-                    paidNum: Math.round(Number(r.paidAmount || 0)),
+                    kind: "DOC" as const,
+                    id: String(r.id),
+                    ref: String(r.receiptNumber),
+                    earliestDate: new Date(r.date || r.updatedAt || 0).getTime(),
                     excess: Math.max(0, Math.round(Number(r.paidAmount || 0)) - Math.round(Number(r.grandTotal || 0)))
                 }))
                 .filter((r: any) => r.excess >= 1);
 
+            // Also include Standalone Supplier Advance Deposits (category = DEPOSIT_AP, Akun 111)
+            const standaloneApDeposits = await tx.financeTransaction.findMany({
+                where: {
+                    category: "DEPOSIT_AP",
+                    receiptNumber: { equals: party, mode: "insensitive" }
+                },
+                orderBy: [{ date: "asc" }, { createdAt: "asc" }]
+            });
+            if (standaloneApDeposits.length > 0 && overpayAccount) {
+                const depRefs = standaloneApDeposits.map((d: any) => String(d.referenceNumber || "")).filter(Boolean);
+                const usageEntries = depRefs.length > 0
+                    ? await tx.journalEntry.findMany({
+                        where: {
+                            accountId: overpayAccount.id,
+                            type: "CREDIT",
+                            OR: depRefs.map((ref: string) => ({ description: { contains: `(dari ${ref})` } }))
+                        },
+                        select: { amount: true, description: true }
+                    })
+                    : [];
+                for (const dep of standaloneApDeposits) {
+                    const depRef = String(dep.referenceNumber || "");
+                    if (!depRef) continue;
+                    const grossDep = Math.round(Number(dep.amount || 0));
+                    const usedDep = usageEntries
+                        .filter((u: any) => String(u.description || "").includes(`(dari ${depRef})`))
+                        .reduce((s: number, u: any) => s + Math.round(Number(u.amount || 0)), 0);
+                    const remDep = Math.max(0, grossDep - usedDep);
+                    if (remDep >= 1) {
+                        sourceReceipts.push({
+                            kind: "DEPOSIT",
+                            id: String(dep.id),
+                            ref: depRef,
+                            earliestDate: new Date(dep.date || dep.createdAt || 0).getTime(),
+                            excess: remDep
+                        });
+                    }
+                }
+            }
+
             if (preferredSourceRef && preferredSourceRef !== "AUTO") {
-                const chosen = sourceReceipts.find((r: any) => r.receiptNumber === preferredSourceRef);
+                const chosen = sourceReceipts.find((r: any) => r.ref === preferredSourceRef);
                 if (!chosen) {
-                    throw new Error(`LPB sumber kelebihan bayar (${preferredSourceRef}) tidak memiliki saldo lebih yang tersedia.`);
+                    throw new Error(`LPB/Deposit sumber kelebihan bayar (${preferredSourceRef}) tidak memiliki saldo lebih yang tersedia.`);
                 }
                 if (amountToApply > chosen.excess) {
                     throw new Error(`Saldo kelebihan bayar pada ${preferredSourceRef} hanya Rp ${chosen.excess.toLocaleString("id-ID")}.`);
                 }
                 sourceReceipts = [chosen];
+            } else {
+                sourceReceipts.sort((a, b) => a.earliestDate - b.earliestDate);
             }
 
             const totalAvailableOverpay = sourceReceipts.reduce((s: number, r: any) => s + r.excess, 0);
@@ -1585,7 +1675,7 @@ export async function applyOverpaymentToBillService(
                 throw new Error(`Saldo kelebihan bayar supplier tidak mencukupi (tersedia Rp ${totalAvailableOverpay.toLocaleString("id-ID")}, diminta Rp ${amountToApply.toLocaleString("id-ID")}).`);
             }
 
-            // Deduct from source receipts
+            // Deduct from source receipts / standalone deposits
             let remainingToDeduct = amountToApply;
             const usedSources: { ref: string; amount: number }[] = [];
 
@@ -1594,11 +1684,13 @@ export async function applyOverpaymentToBillService(
                 const take = Math.min(src.excess, remainingToDeduct);
                 if (take <= 0) continue;
 
-                await tx.goodsReceipt.update({
-                    where: { id: src.id },
-                    data: { paidAmount: { decrement: take } }
-                });
-                usedSources.push({ ref: src.receiptNumber, amount: take });
+                if (src.kind === "DOC") {
+                    await tx.goodsReceipt.update({
+                        where: { id: src.id },
+                        data: { paidAmount: { decrement: take } }
+                    });
+                }
+                usedSources.push({ ref: src.ref, amount: take });
                 remainingToDeduct -= take;
             }
 
@@ -1617,29 +1709,30 @@ export async function applyOverpaymentToBillService(
                 }
             });
 
-            // Balanced Journal Entries (NO Cash/Bank movement!)
-            const sourcesText = usedSources.map(s => s.ref).join(", ");
+            // Balanced Journal Entries per source (NO Cash/Bank movement!)
             if (apAccount && overpayAccount) {
-                await tx.journalEntry.create({
-                    data: {
-                        description: `Pelunasan Hutang via Kelebihan Bayar: ${targetRef} (${party}) [Sumber: ${sourcesText}]`,
-                        amount: amountToApply as any,
-                        type: "DEBIT",
-                        accountId: apAccount.id,
-                        date: txDate,
-                        createdById: userId
-                    }
-                });
-                await tx.journalEntry.create({
-                    data: {
-                        description: `Penggunaan Kelebihan Bayar Supplier (dari ${sourcesText}) untuk ${targetRef} (${party})`,
-                        amount: amountToApply as any,
-                        type: "CREDIT",
-                        accountId: overpayAccount.id,
-                        date: txDate,
-                        createdById: userId
-                    }
-                });
+                for (const src of usedSources) {
+                    await tx.journalEntry.create({
+                        data: {
+                            description: `Pelunasan Hutang via Kelebihan Bayar: ${targetRef} (${party}) [Sumber: ${src.ref}]`,
+                            amount: src.amount as any,
+                            type: "DEBIT",
+                            accountId: apAccount.id,
+                            date: txDate,
+                            createdById: userId
+                        }
+                    });
+                    await tx.journalEntry.create({
+                        data: {
+                            description: `Penggunaan Kelebihan Bayar Supplier (dari ${src.ref}) untuk ${targetRef} (${party})`,
+                            amount: src.amount as any,
+                            type: "CREDIT",
+                            accountId: overpayAccount.id,
+                            date: txDate,
+                            createdById: userId
+                        }
+                    });
+                }
             }
 
             await syncVendorBalanceAfterPayment(tx, party);
@@ -1661,6 +1754,130 @@ export async function applyOverpaymentToBillService(
         revalidatePath("/");
         revalidatePath("/purchase");
         revalidatePath("/sales");
+    } catch (e) {
+        console.error("revalidatePath error:", e);
+    }
+
+    return result;
+}
+
+/**
+ * Pencatatan Uang Muka / Deposit Awal Mitra sebelum terbit Faktur / Surat Jalan / LPB:
+ * - SALE  : Debit Bank/Kas vs Credit 205 (Kelebihan Bayar Pelanggan / Deposit AR)
+ * - PURCHASE: Debit 111 (Kelebihan Bayar Supplier / Deposit AP) vs Credit Bank/Kas
+ * Saldo langsung tersedia di tab Kelebihan Bayar & tombol "Potong Deposit" saat faktur terbit.
+ */
+export async function createPartnerDepositService(
+    data: {
+        type: "SALE" | "PURCHASE";
+        partnerName: string;
+        amount: number;
+        bankAccountId: string;
+        date?: Date;
+        notes?: string;
+    },
+    userId?: string
+) {
+    const { getPrisma } = require("@/lib/prisma");
+    const prisma = getPrisma();
+
+    const cleanPartner = String(data.partnerName || "").trim();
+    const depositAmount = Math.round(Number(data.amount || 0));
+    if (!cleanPartner) throw new Error("Nama mitra (Pelanggan / Supplier) wajib diisi.");
+    if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
+        throw new Error("Nominal Uang Muka / Deposit harus lebih besar dari 0.");
+    }
+    if (!data.bankAccountId) {
+        throw new Error("Rekening Kas/Bank wajib dipilih.");
+    }
+
+    const txDate = data.date ? new Date(data.date) : new Date();
+    const cleanNote = String(data.notes || "").trim();
+    const noteSuffix = cleanNote ? ` — ${cleanNote}` : "";
+
+    const result = await prisma.$transaction(async (tx: any) => {
+        const bankAccount = await tx.financeAccount.findUnique({ where: { id: data.bankAccountId } });
+        if (!bankAccount) throw new Error("Rekening Kas/Bank tidak ditemukan.");
+        if (["102", "103", "110"].includes(bankAccount.code)) {
+            throw new Error("Pilih rekening Kas/Bank aktif (101, 106, 107, 108, atau 109).");
+        }
+
+        const depositAccount = await ensureOverpaymentAccount(tx, data.type);
+
+        // Generate sequential ref KB-DPAR-YYYYMMDD-NNN or KB-DPAP-YYYYMMDD-NNN (Asia/Jakarta date)
+        const wibDate = new Date(txDate.getTime() + 7 * 3600 * 1000);
+        const ymd = wibDate.toISOString().slice(0, 10).replace(/-/g, "");
+        const prefix = data.type === "SALE" ? `KB-DPAR-${ymd}-` : `KB-DPAP-${ymd}-`;
+        const latestDep = await tx.financeTransaction.findFirst({
+            where: { referenceNumber: { startsWith: prefix } },
+            orderBy: { referenceNumber: "desc" },
+            select: { referenceNumber: true }
+        });
+        let seq = 1;
+        if (latestDep?.referenceNumber) {
+            const parts = String(latestDep.referenceNumber).split("-");
+            const lastNum = parseInt(parts[parts.length - 1], 10);
+            if (!isNaN(lastNum)) seq = lastNum + 1;
+        }
+        const referenceNumber = `${prefix}${String(seq).padStart(3, "0")}`;
+
+        const category = data.type === "SALE" ? "DEPOSIT_AR" : "DEPOSIT_AP";
+        const transactionType = data.type === "SALE" ? "INCOME" : "EXPENSE";
+        const label = data.type === "SALE" ? "Uang Muka Pelanggan" : "Uang Muka Supplier";
+
+        const ft = await tx.financeTransaction.create({
+            data: {
+                transactionType,
+                bank: bankAccount.name,
+                date: txDate,
+                referenceNumber,
+                description: `${label} (${referenceNumber}): ${cleanPartner}${noteSuffix}`,
+                amount: depositAmount as any,
+                category,
+                receiptNumber: cleanPartner,
+                createdById: userId
+            }
+        });
+
+        await tx.journalEntry.create({
+            data: {
+                description: `${label} (${referenceNumber}): ${cleanPartner}${noteSuffix}`,
+                amount: depositAmount as any,
+                type: data.type === "SALE" ? "DEBIT" : "CREDIT",
+                accountId: bankAccount.id,
+                transactionId: ft.id,
+                date: txDate,
+                createdById: userId
+            }
+        });
+
+        await tx.journalEntry.create({
+            data: {
+                description: `Deposit ${label} (${referenceNumber}): ${cleanPartner}${noteSuffix}`,
+                amount: depositAmount as any,
+                type: data.type === "SALE" ? "CREDIT" : "DEBIT",
+                accountId: depositAccount.id,
+                transactionId: ft.id,
+                date: txDate,
+                createdById: userId
+            }
+        });
+
+        return {
+            success: true,
+            transactionId: ft.id,
+            referenceNumber,
+            partnerName: cleanPartner,
+            amount: depositAmount,
+            bankName: bankAccount.name,
+            accountCode: depositAccount.code
+        };
+    }, { timeout: 30000 });
+
+    try {
+        revalidatePath("/finance");
+        revalidatePath("/");
+        revalidatePath("/accounting");
     } catch (e) {
         console.error("revalidatePath error:", e);
     }

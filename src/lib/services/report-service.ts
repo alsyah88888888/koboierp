@@ -55,7 +55,7 @@ async function fetchOpsForDeliveries(prisma: any, deliveryInvoices: string[]): P
         const chunkOps = await prisma.financeTransaction.findMany({
             where: {
                 OR: chunk.map((inv: string) => ({ invoiceNumber: { contains: inv } })),
-                category: { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER"] }
+                category: { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER", "DEPOSIT_AR", "DEPOSIT_AP"] }
             },
             include: { createdBy: { select: { name: true } } }
         });
@@ -74,7 +74,7 @@ async function fetchOpsForDeliveries(prisma: any, deliveryInvoices: string[]): P
  * BC/PF), tapi pemecahan itu TIDAK mengganti tanggalnya.
  */
 async function fetchHybridOperationalData(prisma: any, startDate: Date, endDate: Date) {
-    const categoryScope = { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER"] };
+    const categoryScope = { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER", "DEPOSIT_AR", "DEPOSIT_AP"] };
 
     const opsInPeriod = await prisma.financeTransaction.findMany({
         where: {

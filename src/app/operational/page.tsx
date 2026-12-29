@@ -27,7 +27,7 @@ export default async function OperationalPage() {
     ] = await Promise.all([
         prisma.financeTransaction.findMany({
             where: {
-                category: { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER"] },
+                category: { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER", "DEPOSIT_AR", "DEPOSIT_AP"] },
                 ...(session?.user?.email === 'chici@kolaborasi.id' ? { salesPerson: 'BC' } : {})
             },
             take: 800,
