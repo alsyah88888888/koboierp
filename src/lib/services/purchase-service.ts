@@ -924,24 +924,36 @@ export async function executePurchaseRequestService(id: string, paymentData: any
             throw new Error("Pengajuan harus diverifikasi Finance terlebih dahulu");
         }
 
-        if (!paymentData?.bankAccountId || !paymentData?.accountId) {
+        const skipBankDeduction = Boolean(paymentData?.skipBankDeduction);
+        if (!paymentData?.accountId) {
+            throw new Error("Akun biaya wajib dipilih.");
+        }
+        if (!skipBankDeduction && !paymentData?.bankAccountId) {
             throw new Error("Akun biaya dan sumber dana Kas/Bank wajib dipilih.");
         }
 
         const [expenseAcc, bankAcc] = await Promise.all([
             tx.financeAccount.findUnique({ where: { id: paymentData.accountId } }),
-            tx.financeAccount.findUnique({ where: { id: paymentData.bankAccountId } })
+            skipBankDeduction
+                ? tx.financeAccount.findUnique({ where: { code: "113" } })
+                : tx.financeAccount.findUnique({ where: { id: paymentData.bankAccountId } })
         ]);
         if (!expenseAcc || !bankAcc) {
-            throw new Error("Akun biaya atau rekening Kas/Bank tidak ditemukan.");
+            throw new Error(
+                skipBankDeduction
+                    ? "Akun biaya atau Akun Kliring Operasional (113) tidak ditemukan."
+                    : "Akun biaya atau rekening Kas/Bank tidak ditemukan."
+            );
         }
-        if (bankAcc.code === "102" || bankAcc.code === "103" || bankAcc.code === "110") {
+        if (!skipBankDeduction && (bankAcc.code === "102" || bankAcc.code === "103" || bankAcc.code === "110")) {
             throw new Error("Silakan pilih salah satu rekening Kas/Bank aktif (101, 106, 107, 108, 109).");
         }
 
         const totalAmount = pr.items.reduce((acc: number, item: any) => acc + (item.quantity * Number(item.estimatedPrice)), 0);
         const execDate = pr.date || new Date();
-        const bankLabel = (!paymentData.bank || paymentData.bank === "BANK") ? bankAcc.name : paymentData.bank;
+        const bankLabel = skipBankDeduction
+            ? "Kliring Dana Operasional (Tanpa Potong Rekening)"
+            : ((!paymentData.bank || paymentData.bank === "BANK") ? bankAcc.name : paymentData.bank);
 
         // 1. Create Finance Transaction
         const transaction = await tx.financeTransaction.create({
@@ -974,13 +986,15 @@ export async function executePurchaseRequestService(id: string, paymentData: any
             }
         });
 
-        // Credit Bank
+        // Credit Bank or Clearing Account 113 (if non-cash/skipBankDeduction)
         await tx.journalEntry.create({
             data: {
-                description: `Payment ${pr.number}: ${bankLabel}`,
+                description: skipBankDeduction
+                    ? `Payment ${pr.number}: Non-Kas / Kliring Operasional (Tanpa Potong Rekening)`
+                    : `Payment ${pr.number}: ${bankLabel}`,
                 amount: totalAmount,
                 type: "CREDIT",
-                accountId: paymentData.bankAccountId,
+                accountId: bankAcc.id,
                 transactionId: transaction.id,
                 date: execDate,
                 createdById: userId

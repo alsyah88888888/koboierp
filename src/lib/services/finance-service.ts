@@ -835,7 +835,8 @@ export async function editSettledPaymentService(
     userId?: string,
     bankAccountId?: string,
     overrideStatus?: "PAID" | "PARTIAL",
-    groupedIds?: string[]
+    groupedIds?: string[],
+    preserveBankBalance: boolean = false
 ) {
     const { getPrisma } = require("@/lib/prisma");
     const prisma = getPrisma();
@@ -871,6 +872,9 @@ export async function editSettledPaymentService(
             const arAccount = await tx.financeAccount.findUnique({ where: { code: '105' } });
             const salesAccount = await tx.financeAccount.findUnique({ where: { code: '401' } });
             const affectedParties = new Set<string>();
+            const liquidityCodes = new Set(["101", "106", "107", "108", "109"]);
+            let deletedBankDebitNet = 0;
+            let fallbackBankAccountId = "";
 
             for (const delivery of deliveries) {
                 const reference = delivery.deliveryNumber;
@@ -889,7 +893,8 @@ export async function editSettledPaymentService(
                             { description: { startsWith: `Kas Bank (Penjualan Tunai): ${reference}` } },
                             { description: { startsWith: `Kelebihan Bayar Pelanggan: ${reference}` } }
                         ]
-                    }
+                    },
+                    include: { account: { select: { code: true } } }
                 });
 
                 let wasDirectCashSale = false;
@@ -901,6 +906,10 @@ export async function editSettledPaymentService(
                     }
                     if (entry.type === "DEBIT") deletedDr += Number(entry.amount || 0);
                     if (entry.type === "CREDIT") deletedCr += Number(entry.amount || 0);
+                    if (liquidityCodes.has(entry.account?.code)) {
+                        if (!fallbackBankAccountId) fallbackBankAccountId = entry.accountId;
+                        deletedBankDebitNet += entry.type === "DEBIT" ? Number(entry.amount || 0) : -Number(entry.amount || 0);
+                    }
                 }
 
                 if (entriesToDelete.length > 0) {
@@ -952,10 +961,11 @@ export async function editSettledPaymentService(
                     });
                 }
             } else {
-                if (!bankAccountId) {
+                const resolvedBankId = bankAccountId || (preserveBankBalance ? fallbackBankAccountId : "");
+                if (!resolvedBankId) {
                     throw new Error("Rekening Kas/Bank wajib dipilih untuk mengubah pembayaran penjualan.");
                 }
-                const bankAccount = await tx.financeAccount.findUnique({ where: { id: bankAccountId } });
+                const bankAccount = await tx.financeAccount.findUnique({ where: { id: resolvedBankId } });
                 if (!bankAccount) {
                     throw new Error("Rekening Kas/Bank tidak ditemukan.");
                 }
@@ -1028,6 +1038,37 @@ export async function editSettledPaymentService(
                         }
                     });
                 }
+
+                const roundedBankNetBefore = Math.round(deletedBankDebitNet);
+                if (preserveBankBalance && roundedBankNetBefore > toReceiveTotal) {
+                    const clearingDiff = roundedBankNetBefore - toReceiveTotal;
+                    const clearingAcc = await tx.financeAccount.findUnique({ where: { code: "115" } });
+                    if (!clearingAcc) {
+                        throw new Error("Akun Kliring Pencocokan Pembayaran (115) tidak ditemukan.");
+                    }
+                    const groupRef = deliveries[0]?.invoiceNumber || deliveries[0]?.deliveryNumber || id;
+                    const groupParty = deliveries[0]?.buyerName || "-";
+                    await tx.journalEntry.create({
+                        data: {
+                            description: `Penyesuaian Lunas Non-Overpayment (Saldo Bank Tetap): ${groupRef} (${groupParty})`,
+                            amount: clearingDiff as any,
+                            type: "DEBIT",
+                            accountId: bankAccount.id,
+                            date: instRecDate,
+                            createdById: userId
+                        }
+                    });
+                    await tx.journalEntry.create({
+                        data: {
+                            description: `Kliring Penyesuaian Lunas / Hapus Lebih Bayar: ${groupRef} (${groupParty})`,
+                            amount: clearingDiff as any,
+                            type: "CREDIT",
+                            accountId: clearingAcc.id,
+                            date: instRecDate,
+                            createdById: userId
+                        }
+                    });
+                }
             }
 
             for (const p of affectedParties) {
@@ -1048,6 +1089,10 @@ export async function editSettledPaymentService(
             const previouslyPaid = Math.round(Number(receipt.paidAmount || 0));
 
             // 2. Find and delete previous payment journal entries
+            const liquidityCodes = new Set(["101", "106", "107", "108", "109"]);
+            let deletedBankCreditNet = 0;
+            let fallbackBankAccountId = "";
+
             const entriesToDelete = await tx.journalEntry.findMany({
                 where: {
                     OR: [
@@ -1059,13 +1104,18 @@ export async function editSettledPaymentService(
                         { description: { startsWith: `Pembelian Tunai (Bank): ${reference}` } },
                         { description: { startsWith: `Kelebihan Bayar Supplier: ${reference}` } }
                     ]
-                }
+                },
+                include: { account: { select: { code: true } } }
             });
 
             let wasDirectCashPurchase = false;
             for (const entry of entriesToDelete) {
                 if (entry.description.startsWith(`Pembelian Tunai (Bank): ${reference}`)) {
                     wasDirectCashPurchase = true;
+                }
+                if (liquidityCodes.has(entry.account?.code)) {
+                    if (!fallbackBankAccountId) fallbackBankAccountId = entry.accountId;
+                    deletedBankCreditNet += entry.type === "CREDIT" ? Number(entry.amount || 0) : -Number(entry.amount || 0);
                 }
             }
 
@@ -1122,11 +1172,12 @@ export async function editSettledPaymentService(
                 }
 
                 const apAccount = await tx.financeAccount.findUnique({ where: { code: '201' } });
-                if (toPay > 0 && !bankAccountId) {
+                const resolvedBankId = bankAccountId || (preserveBankBalance ? fallbackBankAccountId : "");
+                if (toPay > 0 && !resolvedBankId) {
                     throw new Error("Rekening Kas/Bank wajib dipilih untuk mengubah pembayaran pembelian.");
                 }
-                const bankAccount = bankAccountId
-                    ? await tx.financeAccount.findUnique({ where: { id: bankAccountId } })
+                const bankAccount = resolvedBankId
+                    ? await tx.financeAccount.findUnique({ where: { id: resolvedBankId } })
                     : null;
                 const overpayAccount = overpayment > 0 ? await ensureOverpaymentAccount(tx, "PURCHASE") : null;
 
@@ -1166,6 +1217,35 @@ export async function editSettledPaymentService(
                             createdById: userId
                         }
                     });
+
+                    const roundedBankCreditBefore = Math.round(deletedBankCreditNet);
+                    if (preserveBankBalance && roundedBankCreditBefore > toPay) {
+                        const clearingDiff = roundedBankCreditBefore - toPay;
+                        const clearingAcc = await tx.financeAccount.findUnique({ where: { code: "115" } });
+                        if (!clearingAcc) {
+                            throw new Error("Akun Kliring Pencocokan Pembayaran (115) tidak ditemukan.");
+                        }
+                        await tx.journalEntry.create({
+                            data: {
+                                description: `Kliring Penyesuaian Lunas / Hapus Lebih Bayar AP: ${reference} (${party})`,
+                                amount: clearingDiff as any,
+                                type: "DEBIT",
+                                accountId: clearingAcc.id,
+                                date: activePayDate,
+                                createdById: userId
+                            }
+                        });
+                        await tx.journalEntry.create({
+                            data: {
+                                description: `Penyesuaian Lunas Non-Overpayment AP (Saldo Bank Tetap): ${reference} (${party})`,
+                                amount: clearingDiff as any,
+                                type: "CREDIT",
+                                accountId: bankAccount.id,
+                                date: activePayDate,
+                                createdById: userId
+                            }
+                        });
+                    }
                 }
             }
 

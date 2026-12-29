@@ -241,6 +241,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const [editPaymentDate, setEditPaymentDate] = useState("");
     const [editBankId, setEditBankId] = useState("");
     const [editPaymentStatusChoice, setEditPaymentStatusChoice] = useState<"PAID" | "PARTIAL">("PAID");
+    const [editPreserveBankBalance, setEditPreserveBankBalance] = useState(false);
     const [transferModal, setTransferModal] = useState(false);
     const [transferFrom, setTransferFrom] = useState("");
     const [transferTo, setTransferTo] = useState("");
@@ -292,6 +293,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         setEditPaymentDate(resolvedDate ? format(new Date(resolvedDate), "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"));
         setEditBankId(bankAcc?.id || "");
         setEditPaymentStatusChoice(item.paymentStatus === "PARTIAL" ? "PARTIAL" : "PAID");
+        setEditPreserveBankBalance(false);
 
         setEditPaymentModal({
             open: true,
@@ -326,9 +328,11 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             ? `Apakah Anda yakin ingin membatalkan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} ini? Status pembayaran akan dikembalikan menjadi CREDIT dan jurnal penerimaan Kas/Bank sebesar ${formatCurrency(editPaymentModal.alreadyPaid)} akan dihapus.`
             : overpayment > 0
                 ? `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?\n\nTerdapat Kelebihan Bayar sebesar ${formatCurrency(overpayment)} yang akan otomatis dicatat di data Kelebihan Bayar.`
-                : reducesBank
-                    ? `Konfirmasi penyesuaian pembayaran menjadi ${formatCurrency(amount)}?\n\nPERHATIAN: Penyesuaian ini akan ${editPaymentModal.type === "SALE" ? "MENGURANGI" : "MENAMBAH"} saldo rekening Kas/Bank sebesar ${formatCurrency(diffBank)} secara langsung (bukan potongan deposit ke faktur lain).`
-                    : `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?`;
+                : reducesBank && editPreserveBankBalance
+                    ? `Konfirmasi penyesuaian pembayaran menjadi ${formatCurrency(amount)} TANPA memotong saldo Rekening Bank/Kas?\n\nSaldo Rekening Bank/Kas tetap utuh, dan selisih ${formatCurrency(diffBank)} akan disesuaikan ke Akun Kliring (115).`
+                    : reducesBank
+                        ? `Konfirmasi penyesuaian pembayaran menjadi ${formatCurrency(amount)}?\n\nPERHATIAN: Penyesuaian ini akan ${editPaymentModal.type === "SALE" ? "MENGURANGI" : "MENAMBAH"} saldo rekening Kas/Bank sebesar ${formatCurrency(diffBank)} secara langsung (bukan potongan deposit ke faktur lain).`
+                        : `Konfirmasi perubahan pelunasan/pembayaran ${editPaymentModal.type === "SALE" ? "piutang" : "hutang"} menjadi ${formatCurrency(amount)}?`;
 
         if (!confirm(msg)) return;
 
@@ -346,7 +350,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 pDate,
                 editBankId,
                 editPaymentStatusChoice,
-                editPaymentModal.groupedIds
+                editPaymentModal.groupedIds,
+                Boolean(editPreserveBankBalance && amount > 0 && reducesBank)
             );
             alert("Perubahan pelunasan/pembayaran berhasil disimpan.");
             router.refresh();
@@ -4026,15 +4031,33 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 </div>
 
                                 {(editPaymentModal.alreadyPaid > remaining || currentAmount < editPaymentModal.alreadyPaid) && (
-                                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
-                                        <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <div className={cn(
+                                        "p-3 rounded-lg border flex items-start gap-2.5 text-xs",
+                                        editPreserveBankBalance && currentAmount > 0 && currentAmount < editPaymentModal.alreadyPaid
+                                            ? "bg-indigo-50 border-indigo-200 text-indigo-950"
+                                            : "bg-amber-50 border-amber-200 text-amber-900"
+                                    )}>
+                                        <AlertCircle className={cn(
+                                            "h-4 w-4 shrink-0 mt-0.5",
+                                            editPreserveBankBalance && currentAmount > 0 && currentAmount < editPaymentModal.alreadyPaid
+                                                ? "text-indigo-600"
+                                                : "text-amber-600"
+                                        )} />
                                         <div className="space-y-1">
-                                            <p className="font-semibold">Perhatian Dampak Saldo Kas/Bank</p>
-                                            <p className="leading-relaxed text-amber-800">
-                                                Tombol <strong>Sesuaikan</strong> mengubah nominal {isAR ? "penerimaan" : "pengeluaran"} langsung di rekening Bank/Kas (saat ini {formatCurrency(editPaymentModal.alreadyPaid)}).
-                                                {isAR && editPaymentModal.alreadyPaid > remaining
-                                                    ? ' Jika uang benar sudah masuk di bank dan ingin dipakai melunasi faktur lain, gunakan tombol "Potong Deposit" di tab Piutang (AR) — bukan di sini.'
-                                                    : ""}
+                                            <p className="font-semibold">
+                                                {editPreserveBankBalance && currentAmount > 0 && currentAmount < editPaymentModal.alreadyPaid
+                                                    ? "Saldo Rekening Bank / Kas Dipertahankan Tetap Utuh"
+                                                    : "Perhatian Dampak Saldo Kas/Bank"}
+                                            </p>
+                                            <p className={cn(
+                                                "leading-relaxed",
+                                                editPreserveBankBalance && currentAmount > 0 && currentAmount < editPaymentModal.alreadyPaid
+                                                    ? "text-indigo-800"
+                                                    : "text-amber-800"
+                                            )}>
+                                                {editPreserveBankBalance && currentAmount > 0 && currentAmount < editPaymentModal.alreadyPaid
+                                                    ? `Saldo Bank/Kas tetap sebesar ${formatCurrency(editPaymentModal.alreadyPaid)}. Selisih sebesar ${formatCurrency(editPaymentModal.alreadyPaid - currentAmount)} dicatat ke Akun Kliring (115).`
+                                                    : <>Tombol <strong>Sesuaikan</strong> mengubah nominal {isAR ? "penerimaan" : "pengeluaran"} langsung di rekening Bank/Kas (saat ini {formatCurrency(editPaymentModal.alreadyPaid)}).{isAR && editPaymentModal.alreadyPaid > remaining ? ' Jika hanya ingin merapikan/melunaskan status faktur tanpa mengubah saldo bank, centang opsi "Jangan potong / ubah saldo Rekening Bank/Kas" di bawah.' : ""}</>}
                                             </p>
                                         </div>
                                     </div>
@@ -4112,6 +4135,22 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             </button>
                                         )}
                                     </div>
+                                    {currentAmount > 0 && currentAmount < editPaymentModal.alreadyPaid && (
+                                        <label className="mt-2 p-3 rounded-lg border border-indigo-200 bg-indigo-50/70 flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={editPreserveBankBalance}
+                                                onChange={e => setEditPreserveBankBalance(e.target.checked)}
+                                                className="h-4 w-4 mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                                            />
+                                            <span>
+                                                <strong className="font-semibold text-indigo-950 block">Jangan potong / ubah saldo Rekening Bank/Kas</strong>
+                                                <span className="text-[11px] text-slate-600">
+                                                    Centang ini bila pembayaran lama sudah sesuai di rekening bank — selisih <strong className="font-mono">{formatCurrency(editPaymentModal.alreadyPaid - currentAmount)}</strong> akan diselesaikan via Akun Kliring (115) tanpa mengubah saldo Bank/Kas.
+                                                </span>
+                                            </span>
+                                        </label>
+                                    )}
                                 </div>
 
                                 <div className="space-y-2">

@@ -29,7 +29,8 @@ export function PurchaseRequestTab({
     const [paymentData, setPaymentData] = useState({
         bank: "",
         accountId: "",
-        bankAccountId: ""
+        bankAccountId: "",
+        skipBankDeduction: false
     });
 
     const activeCashBankAccounts = coa.filter((a: any) =>
@@ -37,8 +38,12 @@ export function PurchaseRequestTab({
     );
 
     const handleExecute = async (id: string) => {
-        if (!paymentData.accountId || !paymentData.bankAccountId) {
-            alert("Mohon pilih akun pengeluaran dan akun bank.");
+        if (!paymentData.accountId || (!paymentData.skipBankDeduction && !paymentData.bankAccountId)) {
+            alert(
+                paymentData.skipBankDeduction
+                    ? "Mohon pilih akun biaya terlebih dahulu."
+                    : "Mohon pilih akun pengeluaran dan akun bank."
+            );
             return;
         }
 
@@ -46,8 +51,13 @@ export function PurchaseRequestTab({
         try {
             const res = await callAction("executePurchaseRequest", id, paymentData);
             if (res.success) {
-                alert("Pengajuan berhasil dieksekusi dan dicatat di keuangan.");
+                alert(
+                    paymentData.skipBankDeduction
+                        ? "Pengajuan berhasil dilunaskan (EXECUTED) tanpa memotong saldo Kas/Bank utama."
+                        : "Pengajuan berhasil dieksekusi dan dicatat di keuangan."
+                );
                 setExecutingPr(null);
+                setPaymentData({ bank: "", accountId: "", bankAccountId: "", skipBankDeduction: false });
             } else {
                 alert(res.error || "Gagal mengeksekusi");
             }
@@ -382,11 +392,12 @@ export function PurchaseRequestTab({
                                     <tr className="bg-indigo-50/50">
                                         <td colSpan={8} className="px-6 py-6 border-b text-slate-900">
                                             <div className="flex flex-col md:flex-row items-end gap-4 max-w-4xl mx-auto">
-                                                <div className="flex-1 space-y-2">
+                                                <div className="flex-1 space-y-2.5">
                                                     <label className="text-[10px] font-black uppercase text-indigo-400 tracking-widest">Detail Pembayaran</label>
                                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                                         <select 
-                                                            className="w-full text-xs p-2 rounded-lg border border-indigo-200"
+                                                            disabled={paymentData.skipBankDeduction}
+                                                            className="w-full text-xs p-2 rounded-lg border border-indigo-200 disabled:bg-slate-100 disabled:text-slate-400"
                                                             value={paymentData.bank}
                                                             onChange={e => setPaymentData({...paymentData, bank: e.target.value})}
                                                         >
@@ -408,7 +419,8 @@ export function PurchaseRequestTab({
                                                             ))}
                                                         </select>
                                                         <select 
-                                                            className="w-full text-xs p-2 rounded-lg border border-indigo-200"
+                                                            disabled={paymentData.skipBankDeduction}
+                                                            className="w-full text-xs p-2 rounded-lg border border-indigo-200 disabled:bg-slate-100 disabled:text-slate-400"
                                                             value={paymentData.bankAccountId}
                                                             onChange={e => {
                                                                 const selectedId = e.target.value;
@@ -420,12 +432,26 @@ export function PurchaseRequestTab({
                                                                 });
                                                             }}
                                                         >
-                                                            <option value="">Pilih Sumber Dana (Kas/Bank)</option>
+                                                            <option value="">{paymentData.skipBankDeduction ? "Non-Kas (Kliring 113)" : "Pilih Sumber Dana (Kas/Bank)"}</option>
                                                             {activeCashBankAccounts.map((a: any) => (
                                                                 <option key={a.id} value={a.id}>{a.code} - {a.name}</option>
                                                             ))}
                                                         </select>
                                                     </div>
+                                                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer pt-1">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={paymentData.skipBankDeduction}
+                                                            onChange={e => setPaymentData({
+                                                                ...paymentData,
+                                                                skipBankDeduction: e.target.checked,
+                                                                bankAccountId: e.target.checked ? "" : paymentData.bankAccountId,
+                                                                bank: e.target.checked ? "" : paymentData.bank
+                                                            })}
+                                                            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                                        />
+                                                        <span>Tandai lunas (EXECUTED) tanpa memotong saldo Kas/Bank utama (catat ke Kliring 113)</span>
+                                                    </label>
                                                 </div>
                                                 <div className="flex gap-2">
                                                     <button 

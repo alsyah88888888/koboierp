@@ -524,7 +524,8 @@ export async function editSettledPaymentAction(
     paymentDate?: Date,
     bankAccountId?: string,
     overrideStatus?: "PAID" | "PARTIAL",
-    groupedIds?: string[]
+    groupedIds?: string[],
+    preserveBankBalance: boolean = false
 ) {
     const { getAuthOptions } = require("@/lib/auth");
     const { getServerSession } = require("next-auth");
@@ -586,7 +587,7 @@ export async function editSettledPaymentAction(
         if (bank) bankName = `${bank.name} (${bank.code})`;
     }
 
-    const res = await editSettledPaymentService(type, id, newPaidAmount, paymentDate, session.user.id, bankAccountId, overrideStatus, groupedIds);
+    const res = await editSettledPaymentService(type, id, newPaidAmount, paymentDate, session.user.id, bankAccountId, overrideStatus, groupedIds, preserveBankBalance);
 
     const cleanNewPaid = Math.round(Number(newPaidAmount || 0));
     await logAction({
@@ -606,7 +607,8 @@ export async function editSettledPaymentAction(
             newStatus: cleanNewPaid <= 0 ? "CREDIT" : (overrideStatus || (cleanNewPaid >= grandTotal ? "PAID" : "PARTIAL")),
             bankName,
             paymentDate: paymentDate || null,
-            groupedIds: groupedIds || null
+            groupedIds: groupedIds || null,
+            preserveBankBalance: Boolean(preserveBankBalance)
         }
     });
 
