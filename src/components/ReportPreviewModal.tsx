@@ -15,35 +15,36 @@ export function ReportPreviewModal({ title, data, onClose, onExport }: ReportPre
     const headers = Object.keys(data[0]);
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
                 {/* Header */}
-                <div className="p-4 md:p-6 border-b flex justify-between items-center bg-slate-50">
+                <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
                     <div className="flex items-center gap-3 pr-2">
-                        <div className="p-2 bg-primary/10 rounded-lg text-primary shrink-0">
-                            <TableIcon className="h-5 w-5" />
+                        <div className="h-9 w-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
+                            <TableIcon className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
-                            <h3 className="text-sm md:text-xl font-black text-slate-800 truncate">Preview: {title}</h3>
-                            <p className="text-[10px] md:text-xs text-slate-500 font-medium italic truncate">Pratinjau data sebelum di-export.</p>
+                            <h3 className="text-base font-semibold text-slate-900 truncate">Preview: {title}</h3>
+                            <p className="text-xs text-slate-500 truncate">Pratinjau data sebelum export Excel</p>
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-slate-600 shrink-0 border border-slate-100 bg-white"
+                        className="p-2 hover:bg-white rounded-lg transition-colors text-slate-400 hover:text-slate-700 shrink-0 border border-transparent hover:border-slate-200 cursor-pointer"
                     >
-                        <X className="h-5 w-5 md:h-6 md:w-6" />
+                        <X className="h-4 w-4" />
                     </button>
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-auto p-4 md:p-10 custom-scrollbar bg-slate-50/10">
-                    <div className="border border-slate-100 rounded-2xl overflow-x-auto shadow-sm custom-scrollbar scrollbar-hide bg-white p-4">
+                <div className="flex-1 overflow-auto p-5 custom-scrollbar bg-white">
+                    <div className="border border-slate-200 rounded-lg overflow-x-auto custom-scrollbar bg-white">
                         <table className="w-auto min-w-full mx-auto text-sm text-left border-collapse">
-                            <thead className="bg-slate-50 text-slate-500 border-b uppercase text-[10px] font-black tracking-widest sticky top-0 z-10">
+                            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase text-[11px] font-semibold tracking-wider sticky top-0 z-10">
                                 <tr>
                                     {headers.map((header) => (
-                                        <th key={header} className="px-4 py-3 border-r last:border-0 whitespace-nowrap bg-slate-50">
+                                        <th key={header} className="px-4 py-3 border-r border-slate-200 last:border-0 whitespace-nowrap bg-slate-50">
                                             {header}
                                         </th>
                                     ))}
@@ -51,9 +52,9 @@ export function ReportPreviewModal({ title, data, onClose, onExport }: ReportPre
                             </thead>
                             <tbody>
                                 {data.map((row, i) => (
-                                    <tr key={i} className="border-b last:border-0 hover:bg-slate-50 transition-colors">
+                                    <tr key={i} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70 transition-colors">
                                         {headers.map((header) => (
-                                            <td key={header} className="px-4 py-3 border-r last:border-0 text-slate-700 font-medium whitespace-nowrap">
+                                            <td key={header} className="px-4 py-2.5 border-r border-slate-100 last:border-0 text-slate-700 text-xs whitespace-nowrap">
                                                 {typeof row[header] === 'number' ? row[header].toLocaleString('id-ID') : String(row[header])}
                                             </td>
                                         ))}
@@ -65,21 +66,23 @@ export function ReportPreviewModal({ title, data, onClose, onExport }: ReportPre
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 md:p-6 border-t bg-slate-50 flex flex-col sm:flex-row justify-end gap-3">
+                <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row justify-end gap-2.5">
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="w-full sm:w-auto px-6 py-2.5 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:bg-slate-100 transition-all active:scale-95 text-sm"
+                        className="h-9 px-4 border border-slate-200 bg-white rounded-lg font-medium text-slate-700 hover:bg-slate-50 transition-colors text-xs cursor-pointer"
                     >
-                        Batal
+                        Tutup
                     </button>
                     <button
+                        type="button"
                         onClick={() => {
                             onExport();
                             onClose();
                         }}
-                        className="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 border-2 border-emerald-600 text-white rounded-xl font-black uppercase tracking-wider text-[10px] md:text-xs shadow-lg shadow-emerald-200 hover:bg-emerald-700 transition-all active:scale-95"
+                        className="h-9 px-4 bg-emerald-700 text-white rounded-lg font-medium text-xs hover:bg-emerald-800 transition-colors cursor-pointer"
                     >
-                        Download Excel Sekarang
+                        Download Excel
                     </button>
                 </div>
             </div>

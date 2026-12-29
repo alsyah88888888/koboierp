@@ -2,7 +2,7 @@
 import * as XLSX from 'xlsx';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Plus, Search, Wallet, ArrowUpCircle, ArrowDownCircle, FileText, Trash2, Download, Eye, FileCode2, X, Banknote, Calendar, Printer, Sparkles, ShoppingCart, AlertCircle, Pencil, BarChart3 } from "lucide-react";
+import { Plus, Search, Wallet, ArrowUpCircle, ArrowDownCircle, FileText, Trash2, Download, Eye, FileCode2, X, Banknote, Calendar, ShoppingCart, AlertCircle, Pencil, BarChart3, Coins, Info, CheckCircle2, Clock, Landmark } from "lucide-react";
 import { ReportPreviewModal } from "@/components/ReportPreviewModal";
 import { formatCurrency, cn } from "@/lib/utils";
 import { format } from "date-fns";
@@ -10,8 +10,6 @@ import { OperationalModal } from "../operational/OperationalModal";
 import { useSession } from "next-auth/react";
 import { callAction } from "@/proxy";
 import { DashboardStats } from "../components/DashboardStats";
-
-import { CheckCircle2, Clock, Landmark } from "lucide-react";
 import { exportToExcel, exportMultiSheetToExcel } from "@/lib/excel";
 import { useRouter } from "next/navigation";
 
@@ -1292,267 +1290,277 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const kurangLebihBayar = ppnKeluaran - ppnMasukan;
     // -----------------------------
     return (
-        <div className="space-y-8 pb-16 animate-fade-up">
-            {/* Header Section */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 px-2 py-4 bg-gradient-to-r from-slate-900/5 to-transparent rounded-3xl border border-slate-100">
-                <div className="flex items-center gap-4">
-                    <div className="p-3 bg-slate-950 text-white rounded-2xl shadow-xl shadow-slate-950/10">
-                        <Banknote className="h-6 w-6 text-primary-foreground" />
+        <div className="space-y-6 pb-16">
+            {/* Header Bar */}
+            <div className="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                <div className="flex items-center gap-3.5">
+                    <div className="h-10 w-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                        <Banknote className="h-5 w-5" />
                     </div>
                     <div>
-                        <h2 className="text-2xl md:text-3xl font-black tracking-tight text-slate-900 uppercase">
-                            Capital & Treasury
+                        <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                            Manajemen Kas &amp; Keuangan
                         </h2>
-                        <p className="text-slate-500 font-bold text-[10px] md:text-xs tracking-wider uppercase opacity-70">Financial oversight and ledger control</p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            Kontrol Kas, Piutang (AR), Hutang (AP), Uang Muka &amp; Rekonsiliasi Bank
+                        </p>
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                     <button
+                        type="button"
                         onClick={handlePreview}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs uppercase tracking-wider transition-all"
-                        title="Preview Report"
+                        className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Lihat Preview Data"
                     >
-                        <Eye className="h-4 w-4 text-slate-500" />
+                        <Eye className="h-3.5 w-3.5 text-slate-500" />
                         <span>Preview</span>
                     </button>
                     <button
+                        type="button"
                         onClick={handleExport}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200/50 text-emerald-800 font-bold text-xs uppercase tracking-wider transition-all shadow-sm"
+                        className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                        <Download className="h-4 w-4 text-emerald-600" />
-                        <span>Export</span>
+                        <Download className="h-3.5 w-3.5 text-emerald-700" />
+                        <span>Export Excel</span>
                     </button>
                     <button
+                        type="button"
                         onClick={() => router.push("/finance/aging")}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-semibold text-xs uppercase tracking-wider transition-all"
+                        className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                        <Clock className="h-4 w-4 text-blue-600" />
+                        <Clock className="h-3.5 w-3.5 text-slate-500" />
                         <span>Aging Report</span>
                     </button>
                     <button
+                        type="button"
                         onClick={() => router.push("/finance/approval-history")}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold text-xs uppercase tracking-wider transition-all"
+                        className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                        <CheckCircle2 className="h-4 w-4 text-purple-600" />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-slate-500" />
                         <span>Riwayat Approval</span>
                     </button>
                     {activeTab === "ar" && (
                         <button
+                            type="button"
                             onClick={handleExportCortex}
-                            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800 font-semibold text-xs uppercase tracking-wider transition-all"
+                            className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
-                            <FileCode2 className="h-4 w-4 text-orange-600" />
-                            <span>Cortex CSV</span>
+                            <FileCode2 className="h-3.5 w-3.5 text-slate-500" />
+                            <span>Cortex XML</span>
+                        </button>
+                    )}
+                    {isAdminOrFinance && (
+                        <button
+                            type="button"
+                            onClick={() => openDepositModal(activeTab === "ap" ? "PURCHASE" : "SALE")}
+                            className="h-9 px-3.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                            <Coins className="h-3.5 w-3.5 text-slate-600" />
+                            <span>+ Uang Muka</span>
                         </button>
                     )}
                     <button
+                        type="button"
                         onClick={() => { setEditingTransaction(null); setShowModal(true); }}
-                        className="flex-1 sm:flex-initial bg-slate-900 text-white px-6 py-3 rounded-2xl flex items-center justify-center gap-2 hover:bg-slate-800 transition-all font-bold shadow-lg shadow-slate-900/10 hover:shadow-slate-900/20 active:scale-98 group text-xs uppercase tracking-wider"
+                        className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                        <Plus className="h-4 w-4 text-emerald-400 group-hover:rotate-90 transition-transform duration-300" />
-                        <span>New Entry</span>
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Transaksi Baru</span>
                     </button>
                 </div>
             </div>
 
-            {/* Quick Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {/* Stat 1: AP */}
-                <div className="p-6 rounded-3xl border border-slate-200 bg-gradient-to-br from-white to-rose-50/10 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-rose-200 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-                    <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:scale-110 transition-transform text-rose-500">
-                        <ArrowDownCircle className="h-16 w-16" />
-                    </div>
-                    <div className="relative z-10 space-y-4">
+            {/* KPI Summary Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                    <div className="flex items-start justify-between gap-2">
                         <div>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Outstanding AP (Hutang)</p>
-                            <h3 className="text-2xl font-mono font-black text-rose-600 tracking-tighter">{formatCurrency(totalHutang)}</h3>
-                        </div>
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between p-2.5 bg-amber-500/10 rounded-2xl border border-amber-500/10">
-                                <div className="flex items-center gap-1.5">
-                                    <AlertCircle className="h-3.5 w-3.5 text-amber-600" />
-                                    <span className="text-[9px] font-black text-amber-900 uppercase">Jatuh Tempo (14hr+)</span>
-                                </div>
-                                <span className="text-[10px] font-mono font-black text-amber-700">{formatCurrency(dueSoonAP)}</span>
-                            </div>
-                            <div className="flex items-center justify-between px-2 pt-2 border-t border-slate-100">
-                                <span className="text-[9px] font-black text-slate-400 uppercase">Paid this month ({format(new Date(), "MMM")})</span>
-                                <span className="text-[10px] font-mono font-black text-slate-500">{formatCurrency(currentMonthPaidAP)}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Stat 2: AR */}
-                <div className="p-6 rounded-3xl border border-slate-200 bg-gradient-to-br from-white to-emerald-50/10 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-emerald-200 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-                    <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:scale-110 transition-transform text-emerald-500">
-                        <ArrowUpCircle className="h-16 w-16" />
-                    </div>
-                    <div className="relative z-10 space-y-4">
-                        <div>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Outstanding AR (Piutang)</p>
-                            <h3 className="text-2xl font-mono font-black text-emerald-600 tracking-tighter">{formatCurrency(totalPiutang)}</h3>
-                        </div>
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between p-2.5 bg-rose-500/10 rounded-2xl border border-rose-500/10">
-                                <div className="flex items-center gap-1.5">
-                                    <Clock className="h-3.5 w-3.5 text-rose-600" />
-                                    <span className="text-[9px] font-black text-rose-900 uppercase tracking-tight">Overdue (30hr+)</span>
-                                </div>
-                                <span className="text-[10px] font-mono font-black text-rose-700">{formatCurrency(overdueAR)}</span>
-                            </div>
-                            <div className="flex items-center justify-between px-2 pt-2 border-t border-slate-100">
-                                <span className="text-[9px] font-black text-slate-400 uppercase">Collected this month ({format(new Date(), "MMM")})</span>
-                                <span className="text-[10px] font-mono font-black text-slate-500">{formatCurrency(currentMonthPaidAR)}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Stat 3: Logistics Pendings */}
-                <div className="p-6 rounded-3xl border border-slate-200 bg-gradient-to-br from-white to-blue-50/10 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-blue-200 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-                    <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:scale-110 transition-transform text-blue-500">
-                        <FileText className="h-16 w-16" />
-                    </div>
-                    <div className="relative z-10 space-y-4">
-                        <div>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Logistics Pendings</p>
-                            <h3 className="text-2xl font-black text-blue-600 tracking-tighter">
-                                <span className="font-mono">{unverifiedReceipts.length}</span> <span className="text-xs text-slate-400 font-black ml-1">Receipts</span>
+                            <p className="text-xs font-medium text-slate-500">Hutang Usaha (AP)</p>
+                            <h3 className="text-xl font-bold font-mono tabular-nums text-rose-700 mt-1">
+                                {formatCurrency(totalHutang)}
                             </h3>
                         </div>
-                        <div className="pt-4 border-t border-slate-100 flex items-center gap-2 cursor-pointer hover:text-blue-700 transition-colors" onClick={() => setActiveTab("checker")}>
-                            <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest">Verify Goods Receipt</span>
+                        <ArrowDownCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Jatuh Tempo (14 hr+)</span>
+                            <span className="font-mono font-semibold text-amber-700 tabular-nums">{formatCurrency(dueSoonAP)}</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Dibayar ({format(new Date(), "MMM")})</span>
+                            <span className="font-mono font-medium text-slate-700 tabular-nums">{formatCurrency(currentMonthPaidAP)}</span>
                         </div>
                     </div>
                 </div>
 
-                {/* Stat 4: Pengajuan */}
-                <div className="p-6 rounded-3xl border border-slate-200 bg-gradient-to-br from-white to-amber-50/10 shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-amber-200 transition-all duration-300 relative overflow-hidden group flex flex-col justify-between">
-                    <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:scale-110 transition-transform text-amber-500">
-                        <ShoppingCart className="h-16 w-16" />
-                    </div>
-                    <div className="relative z-10 space-y-4">
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                    <div className="flex items-start justify-between gap-2">
                         <div>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Pengajuan (Draft)</p>
-                            <h3 className="text-2xl font-black text-amber-600 tracking-tighter">
-                                <span className="font-mono">{pendingPurchaseRequests.length}</span> <span className="text-xs text-slate-400 font-black ml-1">Docs</span>
+                            <p className="text-xs font-medium text-slate-500">Piutang Usaha (AR)</p>
+                            <h3 className="text-xl font-bold font-mono tabular-nums text-emerald-700 mt-1">
+                                {formatCurrency(totalPiutang)}
                             </h3>
                         </div>
-                        <div className="pt-4 border-t border-slate-100 flex items-center gap-2 cursor-pointer hover:text-amber-700 transition-colors" onClick={() => setActiveTab("purchase_requests")}>
-                            <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Open Approvals</span>
+                        <ArrowUpCircle className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Overdue (30 hr+)</span>
+                            <span className="font-mono font-semibold text-rose-700 tabular-nums">{formatCurrency(overdueAR)}</span>
                         </div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Tertagih ({format(new Date(), "MMM")})</span>
+                            <span className="font-mono font-medium text-slate-700 tabular-nums">{formatCurrency(currentMonthPaidAR)}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                    <div className="flex items-start justify-between gap-2">
+                        <div>
+                            <p className="text-xs font-medium text-slate-500">Antrean Checker Gudang</p>
+                            <h3 className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+                                {unverifiedReceipts.length} <span className="text-xs font-sans font-medium text-slate-500">Dokumen LPB</span>
+                            </h3>
+                        </div>
+                        <FileText className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-xs text-slate-500">Menunggu verifikasi stok</span>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("checker")}
+                            className="text-xs font-semibold text-slate-700 hover:text-slate-950 underline underline-offset-2 cursor-pointer"
+                        >
+                            Buka
+                        </button>
+                    </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                    <div className="flex items-start justify-between gap-2">
+                        <div>
+                            <p className="text-xs font-medium text-slate-500">Pengajuan Dana (PR)</p>
+                            <h3 className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+                                {pendingPurchaseRequests.length} <span className="text-xs font-sans font-medium text-slate-500">Dokumen</span>
+                            </h3>
+                        </div>
+                        <ShoppingCart className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                    </div>
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-xs text-slate-500">Antrean persetujuan Finance</span>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("purchase_requests")}
+                            className="text-xs font-semibold text-slate-700 hover:text-slate-950 underline underline-offset-2 cursor-pointer"
+                        >
+                            Buka
+                        </button>
                     </div>
                 </div>
             </div>
 
             {/* Main Content Area */}
             <div className="space-y-6">
-            {/* Interactive Charts Area */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                
-                {/* Chart 1: 12-Month Trend (Area Chart) */}
-                <div className="lg:col-span-2 erp-card p-6 bg-slate-900 text-white relative overflow-hidden group border-none shadow-2xl shadow-slate-200">
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(59,130,246,0.1),transparent_70%)]" />
-                    <div className="relative z-10 h-full flex flex-col">
-                        <div className="flex items-center justify-between mb-6">
-                            <div>
-                                <h2 className="text-sm font-black uppercase tracking-[0.2em] text-slate-400">Trend Penyelesaian Keuangan</h2>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase mt-1 tracking-widest">Pendapatan vs Pengeluaran (6 Bulan Terakhir)</p>
-                            </div>
-                            <div className="h-10 w-10 rounded-xl bg-slate-800 flex items-center justify-center">
-                                <BarChart3 className="h-5 w-5 text-blue-400" />
-                            </div>
+            {/* Charts Area */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col">
+                    <div className="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 className="text-sm font-semibold text-slate-900">Tren Pelunasan Keuangan</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">Penerimaan Piutang (AR) vs Pembayaran Hutang (AP) • 6 Bulan Terakhir</p>
                         </div>
-                        <div className="flex-1 min-h-[250px] w-full">
-                            {isClient ? (
-                            <ResponsiveContainer width="100%" height="100%" minHeight={250} minWidth={0}>
-                                <AreaChart data={reversedMonthlyStats} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                                    <defs>
-                                        <linearGradient id="colorAr" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#34d399" stopOpacity={0.3} />
-                                            <stop offset="95%" stopColor="#34d399" stopOpacity={0} />
-                                        </linearGradient>
-                                        <linearGradient id="colorAp" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#f87171" stopOpacity={0.3} />
-                                            <stop offset="95%" stopColor="#f87171" stopOpacity={0} />
-                                        </linearGradient>
-                                    </defs>
-                                    <XAxis dataKey="label" stroke="#475569" fontSize={10} tickLine={false} axisLine={false} />
-                                    <YAxis 
-                                        stroke="#475569" 
-                                        fontSize={10} 
-                                        tickLine={false} 
-                                        axisLine={false} 
-                                        tickFormatter={(value) => `Rp${(value / 1000000).toFixed(0)}M`}
-                                    />
-                                    <Tooltip 
-                                        contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', borderRadius: '12px' }}
-                                        itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
-                                        formatter={(value: any) => formatCurrency(Number(value))}
-                                    />
-                                    <Legend iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
-                                    <Area type="monotone" dataKey="ar" name="Penerimaan (AR)" stroke="#34d399" strokeWidth={3} fillOpacity={1} fill="url(#colorAr)" />
-                                    <Area type="monotone" dataKey="ap" name="Pembayaran (AP)" stroke="#f87171" strokeWidth={3} fillOpacity={1} fill="url(#colorAp)" />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                            ) : <div className="w-full h-full flex items-center justify-center"><div className="animate-pulse h-2 w-24 bg-slate-700 rounded-full" /></div>}
-                        </div>
+                        <BarChart3 className="h-4 w-4 text-slate-400" />
+                    </div>
+                    <div className="flex-1 min-h-[240px] w-full">
+                        {isClient ? (
+                        <ResponsiveContainer width="100%" height="100%" minHeight={240} minWidth={0}>
+                            <AreaChart data={reversedMonthlyStats} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                                <defs>
+                                    <linearGradient id="colorAr" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="5%" stopColor="#059669" stopOpacity={0.14} />
+                                        <stop offset="95%" stopColor="#059669" stopOpacity={0} />
+                                    </linearGradient>
+                                    <linearGradient id="colorAp" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="5%" stopColor="#dc2626" stopOpacity={0.12} />
+                                        <stop offset="95%" stopColor="#dc2626" stopOpacity={0} />
+                                    </linearGradient>
+                                </defs>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                                <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
+                                <YAxis
+                                    stroke="#64748b"
+                                    fontSize={11}
+                                    tickLine={false}
+                                    axisLine={false}
+                                    tickFormatter={(value) => `Rp${(value / 1000000).toFixed(0)}M`}
+                                />
+                                <Tooltip
+                                    contentStyle={{ backgroundColor: "#ffffff", borderColor: "#e2e8f0", borderRadius: "8px", boxShadow: "0 4px 12px rgba(15,23,42,0.08)" }}
+                                    itemStyle={{ fontSize: "12px", fontWeight: 600 }}
+                                    labelStyle={{ fontSize: "11px", color: "#475569", marginBottom: "4px" }}
+                                    formatter={(value: any) => formatCurrency(Number(value))}
+                                />
+                                <Legend iconType="circle" wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                                <Area type="monotone" dataKey="ar" name="Penerimaan (AR)" stroke="#059669" strokeWidth={2} fillOpacity={1} fill="url(#colorAr)" />
+                                <Area type="monotone" dataKey="ap" name="Pembayaran (AP)" stroke="#dc2626" strokeWidth={2} fillOpacity={1} fill="url(#colorAp)" />
+                            </AreaChart>
+                        </ResponsiveContainer>
+                        ) : <div className="w-full h-full bg-slate-50 rounded-lg" />}
                     </div>
                 </div>
 
-                {/* Chart 2: Cash Flow MTD & Top Expenses */}
-                <div className="space-y-6">
-                    {/* Cash Flow */}
-                    <div className="erp-card p-6 border-slate-200 shadow-sm bg-white flex flex-col">
+                <div className="space-y-4">
+                    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col">
                         <div>
-                            <h2 className="text-sm font-black uppercase tracking-[0.2em] text-slate-800">Arus Kas (MTD)</h2>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase mt-1 tracking-widest">Bulan Berjalan</p>
+                            <h3 className="text-sm font-semibold text-slate-900">Arus Kas (Bulan Berjalan)</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">Perbandingan kas masuk &amp; keluar MTD</p>
                         </div>
-                        <div className="flex-1 mt-4 h-[120px] w-full">
+                        <div className="flex-1 mt-3 h-[110px] w-full">
                             {isClient ? (
-                            <ResponsiveContainer width="100%" height="100%" minHeight={120} minWidth={0}>
-                                <BarChart data={cashFlowData} layout="vertical" margin={{ top: 0, right: 30, left: 0, bottom: 0 }}>
+                            <ResponsiveContainer width="100%" height="100%" minHeight={110} minWidth={0}>
+                                <BarChart data={cashFlowData} layout="vertical" margin={{ top: 0, right: 20, left: 0, bottom: 0 }}>
                                     <XAxis type="number" hide />
-                                    <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} fontSize={11} width={80} fontWeight="bold" />
-                                    <Tooltip 
-                                        cursor={{fill: '#f8fafc'}}
+                                    <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} fontSize={11} width={85} />
+                                    <Tooltip
+                                        cursor={{ fill: "#f8fafc" }}
                                         formatter={(value: any) => formatCurrency(Number(value))}
-                                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                        contentStyle={{ backgroundColor: "#ffffff", borderRadius: "8px", border: "1px solid #e2e8f0" }}
                                     />
-                                    <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>
+                                    <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={18}>
                                         {cashFlowData.map((entry, index) => (
                                             <Cell key={`cell-${index}`} fill={entry.fill} />
                                         ))}
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
-                            ) : <div className="w-full h-full animate-pulse bg-slate-100 rounded-xl" />}
+                            ) : <div className="w-full h-full bg-slate-50 rounded-lg" />}
                         </div>
                     </div>
 
-                    {/* Top 5 Expenses */}
-                    <div className="erp-card p-6 border-slate-200 shadow-sm bg-white flex flex-col">
+                    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col">
                         <div>
-                            <h2 className="text-sm font-black uppercase tracking-[0.2em] text-slate-800">Top Pengeluaran</h2>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase mt-1 tracking-widest">Kategori Tertinggi (MTD)</p>
+                            <h3 className="text-sm font-semibold text-slate-900">Top Pengeluaran Operasional</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">Kategori biaya tertinggi bulan ini</p>
                         </div>
-                        <div className="flex-1 mt-4 h-[150px] w-full relative flex items-center justify-center">
+                        <div className="flex-1 mt-3 h-[140px] w-full relative flex items-center justify-center">
                             {topExpenses.length > 0 ? (
                                 isClient ? (
-                                <ResponsiveContainer width="100%" height="100%" minHeight={150} minWidth={0}>
+                                <ResponsiveContainer width="100%" height="100%" minHeight={140} minWidth={0}>
                                     <PieChart>
-                                        <Tooltip 
+                                        <Tooltip
                                             formatter={(value: any) => formatCurrency(Number(value))}
-                                            contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                            contentStyle={{ backgroundColor: "#ffffff", borderRadius: "8px", border: "1px solid #e2e8f0" }}
                                         />
                                         <Pie
                                             data={topExpenses}
                                             cx="50%"
                                             cy="50%"
-                                            innerRadius={40}
-                                            outerRadius={60}
+                                            innerRadius={36}
+                                            outerRadius={56}
                                             paddingAngle={2}
                                             dataKey="value"
                                         >
@@ -1560,10 +1568,10 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                 <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
                                             ))}
                                         </Pie>
-                                        <Legend layout="vertical" verticalAlign="middle" align="right" iconType="circle" wrapperStyle={{ fontSize: '10px' }} />
+                                        <Legend layout="vertical" verticalAlign="middle" align="right" iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
                                     </PieChart>
                                 </ResponsiveContainer>
-                                ) : <div className="w-full h-full animate-pulse bg-slate-100 rounded-xl" />
+                                ) : <div className="w-full h-full bg-slate-50 rounded-lg" />
                             ) : (
                                 <div className="text-xs text-slate-400 text-center w-full">Belum ada data pengeluaran operasional bulan ini.</div>
                             )}
@@ -1572,35 +1580,36 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 </div>
             </div>
 
-            {/* Main Tabs */}
-            <div className="flex bg-slate-100/80 p-1.5 rounded-2xl w-full lg:w-fit gap-1 hide-print overflow-x-auto whitespace-nowrap scrollbar-hide">
+            {/* Module Navigation Tabs */}
+            <div className="flex bg-slate-100 border border-slate-200 p-1 rounded-lg w-full gap-1 hide-print overflow-x-auto whitespace-nowrap scrollbar-hide">
                 {[
-                    { id: "ledger", label: "Ledger", icon: FileText, count: 0 },
-                    { id: "ap", label: "AP (Hutang)", icon: ArrowDownCircle, count: pendingPurchases.filter((p: any) => p.paymentStatus !== 'PAID').length },
-                    { id: "ar", label: "AR (Piutang)", icon: ArrowUpCircle, count: pendingSales.filter((s: any) => s.paymentStatus !== 'PAID').length },
-                    { id: "overpayments", label: "Kelebihan Bayar", icon: Sparkles, count: (overpayments || []).length },
-                    { id: "checker", label: "Checker", icon: CheckCircle2, count: unverifiedReceipts.length },
-                    { id: "purchase_requests", label: "Pengajuan", icon: Wallet, count: pendingPurchaseRequests.length },
-                    { id: "history", label: "History", icon: Clock, count: (settledPurchases?.length || 0) + (settledSales?.length || 0) },
+                    { id: "ledger", label: "Jurnal / Ledger", icon: FileText, count: 0 },
+                    { id: "ap", label: "Hutang (AP)", icon: ArrowDownCircle, count: pendingPurchases.filter((p: any) => p.paymentStatus !== 'PAID').length },
+                    { id: "ar", label: "Piutang (AR)", icon: ArrowUpCircle, count: pendingSales.filter((s: any) => s.paymentStatus !== 'PAID').length },
+                    { id: "overpayments", label: "Kelebihan Bayar", icon: Coins, count: (overpayments || []).length },
+                    { id: "checker", label: "Checker Gudang", icon: CheckCircle2, count: unverifiedReceipts.length },
+                    { id: "purchase_requests", label: "Pengajuan (PR)", icon: Wallet, count: pendingPurchaseRequests.length },
+                    { id: "history", label: "Riwayat Pelunasan", icon: Clock, count: (settledPurchases?.length || 0) + (settledSales?.length || 0) },
                     { id: "tax_efaktur", label: "Pajak & e-Faktur", icon: FileCode2, count: 0 },
                     { id: "bank_reconciliation", label: "Rekonsiliasi Bank", icon: Landmark, count: bankMutations?.filter((m: any) => !m.isReconciled).length || 0 },
                 ].map((tab) => (
                     <button
                         key={tab.id}
+                        type="button"
                         onClick={() => setActiveTab(tab.id as any)}
                         className={cn(
-                            "flex-1 lg:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all duration-300 outline-none focus:outline-none",
+                            "flex-1 lg:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium transition-colors outline-none cursor-pointer",
                             activeTab === tab.id
-                                ? "bg-white text-slate-900 shadow-md scale-102"
-                                : "text-slate-500 hover:text-slate-800 hover:bg-white/30"
+                                ? "bg-white text-slate-900 font-semibold shadow-xs border border-slate-200/80"
+                                : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
                         )}
                     >
-                        <tab.icon className={cn("h-4 w-4", activeTab === tab.id ? "text-slate-900" : "text-slate-400")} />
+                        <tab.icon className={cn("h-3.5 w-3.5", activeTab === tab.id ? "text-slate-900" : "text-slate-400")} />
                         <span>{tab.label}</span>
                         {tab.count > 0 && (
                             <span className={cn(
-                                "px-1.5 py-0.5 rounded-md text-[9px] font-black leading-none",
-                                activeTab === tab.id ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-600"
+                                "px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold leading-none",
+                                activeTab === tab.id ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-700"
                             )}>
                                 {tab.count}
                             </span>
@@ -1609,54 +1618,67 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 ))}
             </div>
 
-                {/* Search & Results Panel */}
-                <div className="erp-card overflow-hidden border-slate-200/40">
-                    <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-white/50">
+                {/* Data Panel */}
+                <div className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                    <div className="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white">
                         <div>
-                            <h3 className="text-lg font-black text-slate-900 tracking-tight uppercase">
-                                {activeTab === "ledger" ? "General Ledger Feed" :
-                                 activeTab === "ap" ? "Accounts Payable Control" :
-                                 activeTab === "ar" ? "Accounts Receivable Control" :
-                                 activeTab === "overpayments" ? "Data Kelebihan Bayar (Deposit AR & AP)" :
-                                 activeTab === "checker" ? "Logistics Verification Gate" :
-                                 activeTab === "purchase_requests" ? "PR Approval Queue" :
-                                 "Master Transaction History"}
+                            <h3 className="text-sm font-semibold text-slate-900">
+                                {activeTab === "ledger" ? "Jurnal Keuangan (General Ledger)" :
+                                 activeTab === "ap" ? "Daftar Hutang Usaha (Accounts Payable)" :
+                                 activeTab === "ar" ? "Daftar Piutang Usaha (Accounts Receivable)" :
+                                 activeTab === "overpayments" ? "Data Kelebihan Bayar & Deposit Mitra (Akun 205 / 111)" :
+                                 activeTab === "checker" ? "Antrean Verifikasi Penerimaan Barang" :
+                                 activeTab === "purchase_requests" ? "Antrean Persetujuan Pengajuan (PR)" :
+                                 activeTab === "tax_efaktur" ? "Pajak & e-Faktur PPN" :
+                                 activeTab === "bank_reconciliation" ? "Rekonsiliasi Mutasi Bank" :
+                                 "Riwayat Pelunasan & Transaksi"}
                             </h3>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Filtering {
+                            <p className="text-xs text-slate-500 mt-0.5">Menampilkan {
                                 activeTab === "ledger" ? filteredLedger.length :
                                 activeTab === "ap" ? filteredPurchases.length :
                                 activeTab === "ar" ? filteredSales.length :
                                 activeTab === "overpayments" ? filteredOverpayments.length :
                                 activeTab === "checker" ? unverifiedReceipts.length :
                                 activeTab === "purchase_requests" ? filteredPurchaseRequests.length :
+                                activeTab === "history" ? filteredSettledSales.length + filteredSettledPurchases.length :
                                 0
-                            } records</p>
+                            } data</p>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
-                            <div className="relative group">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 group-focus-within:text-primary transition-colors" />
+                            {isAdminOrFinance && (activeTab === "ap" || activeTab === "ar") && (
+                                <button
+                                    type="button"
+                                    onClick={() => openDepositModal(activeTab === "ap" ? "PURCHASE" : "SALE")}
+                                    className="h-9 px-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                    <Coins className="h-3.5 w-3.5 text-slate-600" />
+                                    <span>{activeTab === "ap" ? "+ Uang Muka Supplier (111)" : "+ Uang Muka Buyer (205)"}</span>
+                                </button>
+                            )}
+                            <div className="relative">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                                 <input
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
-                                    placeholder="Search..."
-                                    className="pl-9 pr-4 py-2.5 bg-slate-50 border-2 border-slate-100 rounded-xl text-[10px] font-bold text-slate-600 uppercase tracking-widest outline-none focus:border-primary/50 focus:bg-white transition-all shadow-inner w-48"
+                                    placeholder="Cari referensi atau mitra..."
+                                    className="h-9 pl-8 pr-3 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-slate-900 w-52"
                                 />
                             </div>
-                            <select value={filterDay} onChange={e => setFilterDay(e.target.value)} className="bg-slate-50 border-2 border-slate-100 rounded-xl text-[10px] font-black text-slate-600 uppercase tracking-widest px-3 py-2.5 outline-none focus:border-primary/50 cursor-pointer">
+                            <select value={filterDay} onChange={e => setFilterDay(e.target.value)} className="h-9 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 px-2.5 outline-none focus:border-slate-900 cursor-pointer">
                                 <option value="ALL">Tanggal</option>
                                 {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={(i + 1).toString()}>{i + 1}</option>)}
                             </select>
-                            <select value={filterMonth} onChange={e => setFilterMonth(e.target.value)} className="bg-slate-50 border-2 border-slate-100 rounded-xl text-[10px] font-black text-slate-600 uppercase tracking-widest px-3 py-2.5 outline-none focus:border-primary/50 cursor-pointer">
+                            <select value={filterMonth} onChange={e => setFilterMonth(e.target.value)} className="h-9 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 px-2.5 outline-none focus:border-slate-900 cursor-pointer">
                                 <option value="ALL">Bulan</option>
                                 {['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'].map((m, i) => <option key={i + 1} value={(i + 1).toString()}>{m}</option>)}
                             </select>
-                            <select value={filterYear} onChange={e => setFilterYear(e.target.value)} className="bg-slate-50 border-2 border-slate-100 rounded-xl text-[10px] font-black text-slate-600 uppercase tracking-widest px-3 py-2.5 outline-none focus:border-primary/50 cursor-pointer">
+                            <select value={filterYear} onChange={e => setFilterYear(e.target.value)} className="h-9 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 px-2.5 outline-none focus:border-slate-900 cursor-pointer">
                                 <option value="ALL">Tahun</option>
                                 {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y.toString()}>{y}</option>)}
                             </select>
                             {(filterDay !== 'ALL' || filterMonth !== 'ALL' || filterYear !== 'ALL') && (
-                                <button onClick={() => { setFilterDay('ALL'); setFilterMonth('ALL'); setFilterYear('ALL'); }} className="bg-red-50 text-red-500 border-2 border-red-100 rounded-xl text-[10px] font-black uppercase tracking-widest px-3 py-2.5 hover:bg-red-100 transition-all cursor-pointer">
-                                    ✕ Reset
+                                <button type="button" onClick={() => { setFilterDay('ALL'); setFilterMonth('ALL'); setFilterYear('ALL'); }} className="h-9 px-2.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium hover:bg-rose-100 transition-colors cursor-pointer">
+                                    Reset
                                 </button>
                             )}
                         </div>
@@ -1666,58 +1688,55 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                     <div className="overflow-x-auto custom-scrollbar">
                         {/* Desktop Table View */}
                         <table className="w-full text-sm text-left min-w-[1000px] table-fixed hidden md:table">
-                            <thead className="bg-slate-50/50 text-slate-400 border-b border-slate-100 text-[10px] uppercase tracking-[0.2em] font-black">
+                            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                 <tr>
-                                    <th className="px-8 py-5 w-32 tracking-[0.3em]">Date</th>
-                                    <th className="px-8 py-5">Description / Ledger Ref</th>
-                                    <th className="px-8 py-5 w-60">Account</th>
-                                    <th className="px-8 py-5 w-28 text-center">Flow</th>
-                                    <th className="px-8 py-5 text-right w-44">Magnitude</th>
-                                    {isAdminOrFinance && <th className="px-8 py-5 text-center w-24">Actions</th>}
+                                    <th className="px-4 py-3 w-28">Tanggal</th>
+                                    <th className="px-4 py-3">Keterangan / Referensi</th>
+                                    <th className="px-4 py-3 w-56">Akun GL</th>
+                                    <th className="px-4 py-3 w-24 text-center">Posisi</th>
+                                    <th className="px-4 py-3 text-right w-44">Nominal</th>
+                                    {isAdminOrFinance && <th className="px-4 py-3 text-center w-24">Aksi</th>}
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-50 text-slate-700">
+                            <tbody className="divide-y divide-slate-100 text-slate-700">
                                 {filteredLedger.slice(0, ledgerLimit).map((tx: any) => (
-                                    <tr key={tx.id} className="hover:bg-slate-50/80 transition-all group/row">
-                                        <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums">
+                                    <tr key={tx.id} className="hover:bg-slate-50/70 transition-colors">
+                                        <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
                                             {isClient && tx.date ? format(new Date(tx.date), "dd/MM/yy") : "..."}
                                         </td>
-                                        <td className="px-8 py-5">
-                                            <div className="font-black text-slate-900 tracking-tight leading-none mb-1.5 truncate max-w-[400px]" title={tx.description}>{tx.description}</div>
+                                        <td className="px-4 py-3">
+                                            <div className="font-semibold text-slate-900 text-xs leading-snug truncate max-w-[400px]" title={tx.description}>{tx.description}</div>
                                             {tx.transaction && (
-                                                <div className="text-[9px] text-slate-400 font-black font-mono uppercase tracking-widest flex items-center gap-2">
-                                                    <div className="h-1 w-1 bg-slate-300 rounded-full" />
-                                                    {tx.transaction.bank} <span className="text-slate-300">/</span> {tx.transaction.referenceNumber || 'CASH'}
+                                                <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                                                    {tx.transaction.bank} / {tx.transaction.referenceNumber || 'CASH'}
                                                 </div>
                                             )}
                                         </td>
-                                        <td className="px-8 py-5">
-                                            <div className="inline-flex items-center gap-2 px-3 py-1 bg-slate-100/50 rounded-lg border border-slate-200/40">
-                                                <div className="h-1.5 w-1.5 rounded-full bg-primary/40" />
-                                                <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
-                                                    {tx.account?.name}
-                                                </span>
-                                            </div>
+                                        <td className="px-4 py-3">
+                                            <span className="inline-block px-2 py-0.5 bg-slate-100 rounded border border-slate-200 text-[11px] font-medium text-slate-700 truncate max-w-full">
+                                                {tx.account?.name}
+                                            </span>
                                         </td>
-                                        <td className="px-8 py-5 text-center">
+                                        <td className="px-4 py-3 text-center">
                                             <span className={cn(
-                                                "px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
-                                                tx.type === "DEBIT" ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-blue-50 text-blue-600 border-blue-100"
+                                                "px-2 py-0.5 rounded text-[11px] font-semibold border",
+                                                tx.type === "DEBIT" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-blue-50 text-blue-700 border-blue-200"
                                             )}>
                                                 {tx.type}
                                             </span>
                                         </td>
                                         <td className={cn(
-                                            "px-8 py-5 text-right font-black font-mono tabular-nums tracking-tighter text-base",
-                                            tx.type === "DEBIT" ? "text-emerald-500" : "text-slate-900"
+                                            "px-4 py-3 text-right font-semibold font-mono tabular-nums text-xs",
+                                            tx.type === "DEBIT" ? "text-emerald-700" : "text-slate-900"
                                         )}>
                                             {formatCurrency(Number(tx.amount))}
                                         </td>
                                         {isAdminOrFinance && (
-                                            <td className="px-8 py-5 text-center">
+                                            <td className="px-4 py-3 text-center">
                                                 <div className="flex items-center justify-center gap-1">
                                                     {tx.transactionId && (
                                                         <button
+                                                            type="button"
                                                             onClick={() => {
                                                                 const found = transactions.find(t => t.id === tx.transactionId);
                                                                 if (found) {
@@ -1727,18 +1746,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                                     alert("Transaksi utama tidak ditemukan.");
                                                                 }
                                                             }}
-                                                            className="p-2 text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
+                                                            className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                                                             title="Edit Transaksi"
                                                         >
-                                                            <Pencil className="h-4 w-4" />
+                                                            <Pencil className="h-3.5 w-3.5" />
                                                         </button>
                                                     )}
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleDelete(tx.transactionId || tx.id, !tx.transactionId)}
-                                                        className="p-2 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
-                                                        title={tx.transactionId ? "De-authorize Transaction" : "Prune Ledger Entry"}
+                                                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                                                        title={tx.transactionId ? "Hapus Transaksi" : "Hapus Jurnal"}
                                                     >
-                                                        <Trash2 className="h-4 w-4" />
+                                                        <Trash2 className="h-3.5 w-3.5" />
                                                     </button>
                                                 </div>
                                             </td>
@@ -1749,35 +1769,35 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                         </table>
 
                         {/* Mobile Card View */}
-                        <div className="md:hidden p-4 space-y-4">
+                        <div className="md:hidden p-4 space-y-3">
                             {filteredLedger.slice(0, ledgerLimit).map((tx: any) => (
-                                <div key={tx.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm active:scale-[0.98] transition-transform">
-                                    <div className="flex justify-between items-start mb-4">
+                                <div key={tx.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+                                    <div className="flex justify-between items-start mb-3">
                                         <div className="flex flex-col gap-1">
-                                            <span className="text-[10px] font-black font-mono text-slate-400 uppercase tracking-[0.2em]">
+                                            <span className="text-xs font-mono text-slate-600">
                                                 {isClient && tx.date ? format(new Date(tx.date), "dd MMM yyyy") : "..."}
                                             </span>
                                             <span className={cn(
-                                                "px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border w-fit",
-                                                tx.type === "DEBIT" ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-blue-50 text-blue-600 border-blue-100"
+                                                "px-2 py-0.5 rounded text-[11px] font-medium border w-fit",
+                                                tx.type === "DEBIT" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-blue-50 text-blue-700 border-blue-200"
                                             )}>
                                                 {tx.type}
                                             </span>
                                         </div>
                                         <div className="text-right">
                                             <div className={cn(
-                                                "text-lg font-black font-mono tracking-tighter tabular-nums",
-                                                tx.type === "DEBIT" ? "text-emerald-500" : "text-slate-900"
+                                                "text-base font-bold font-mono tabular-nums",
+                                                tx.type === "DEBIT" ? "text-emerald-700" : "text-slate-900"
                                             )}>
                                                 {formatCurrency(Number(tx.amount))}
                                             </div>
-                                            <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">{tx.account?.name}</span>
+                                            <span className="text-[11px] text-slate-500">{tx.account?.name}</span>
                                         </div>
                                     </div>
-                                    <div className="mb-4">
-                                        <div className="font-bold text-slate-900 text-sm leading-tight mb-2">{tx.description}</div>
+                                    <div className="mb-3">
+                                        <div className="font-semibold text-slate-900 text-sm leading-snug mb-1.5">{tx.description}</div>
                                         {tx.transaction && (
-                                            <div className="text-[10px] text-slate-400 font-bold font-mono bg-slate-50 p-2 rounded-lg border border-slate-100/50">
+                                            <div className="text-[11px] text-slate-500 font-mono bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/70">
                                                 Ref: {tx.transaction.bank} / {tx.transaction.referenceNumber || 'CASH'}
                                             </div>
                                         )}
@@ -1786,6 +1806,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         <div className="flex gap-2 w-full">
                                             {tx.transactionId && (
                                                 <button
+                                                    type="button"
                                                     onClick={() => {
                                                         const found = transactions.find(t => t.id === tx.transactionId);
                                                         if (found) {
@@ -1795,16 +1816,17 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                             alert("Transaksi utama tidak ditemukan.");
                                                         }
                                                     }}
-                                                    className="flex-1 flex items-center justify-center gap-2 py-2.5 text-indigo-600 bg-indigo-50 rounded-xl text-[10px] font-black uppercase tracking-widest active:bg-indigo-100"
+                                                    className="flex-1 h-8 flex items-center justify-center gap-1.5 text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg text-xs font-medium cursor-pointer"
                                                 >
-                                                    <Pencil className="h-3 w-3" /> Edit Transaksi
+                                                    <Pencil className="h-3 w-3" /> Edit
                                                 </button>
                                             )}
                                             <button
+                                                type="button"
                                                 onClick={() => handleDelete(tx.transactionId || tx.id, !tx.transactionId)}
-                                                className="flex-1 flex items-center justify-center gap-2 py-2.5 text-rose-600 bg-rose-50 rounded-xl text-[10px] font-black uppercase tracking-widest active:bg-rose-100"
+                                                className="flex-1 h-8 flex items-center justify-center gap-1.5 text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-lg text-xs font-medium cursor-pointer"
                                             >
-                                                <Trash2 className="h-3 w-3" /> Remove Record
+                                                <Trash2 className="h-3 w-3" /> Hapus
                                             </button>
                                         </div>
                                     )}
@@ -1812,10 +1834,11 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             ))}
                         </div>
                         {filteredLedger.length > ledgerLimit && (
-                            <div className="py-5 text-center border-t border-slate-100 bg-slate-50/40">
+                            <div className="py-3 text-center border-t border-slate-200 bg-slate-50/50">
                                 <button
+                                    type="button"
                                     onClick={() => setLedgerLimit(prev => prev + 100)}
-                                    className="px-6 py-2.5 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-black text-[10px] uppercase tracking-widest rounded-xl shadow-xs transition-all"
+                                    className="px-4 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs rounded-lg cursor-pointer"
                                 >
                                     Muat Lebih Banyak ({Math.min(ledgerLimit, filteredLedger.length)} / {filteredLedger.length} Jurnal)
                                 </button>
@@ -1826,128 +1849,116 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
                 {activeTab === "ap" && (
                     <>
-                        {isAdminOrFinance && (
-                            <div className="px-6 py-3 bg-amber-50/70 border-b border-amber-100 flex flex-wrap items-center justify-between gap-3">
-                                <span className="text-[11px] font-bold text-amber-800">
-                                    Bayar Uang Muka / DP ke Supplier sebelum nota LPB terbit?
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => openDepositModal("PURCHASE")}
-                                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-[10px] uppercase tracking-widest shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
-                                >
-                                    <Sparkles className="h-3.5 w-3.5" />
-                                    + Input Uang Muka Supplier (111)
-                                </button>
-                            </div>
-                        )}
                         <div className="overflow-x-auto custom-scrollbar">
                             {/* Desktop Table */}
-                            <table className="w-full text-sm text-left min-w-[900px] table-fixed hidden md:table">
-                                <thead className="bg-slate-50/50 text-slate-400 border-b border-slate-100 text-[10px] uppercase tracking-[0.2em] font-black">
+                            <table className="w-full text-sm text-left min-w-[960px] table-fixed hidden md:table">
+                                <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                     <tr>
-                                        <th className="px-8 py-5 w-44">Timeline / Ref</th>
-                                        <th className="px-8 py-5">Creditor Entity</th>
-                                        <th className="px-8 py-5 w-40">Payment State</th>
-                                        <th className="px-8 py-5 w-32 text-center">Bank / Tgl</th>
-                                        <th className="px-8 py-5 text-right w-40">Gross Value</th>
-                                        <th className="px-8 py-5 text-right w-40">Due Balance</th>
-                                        <th className="px-8 py-5 text-center w-48 tracking-[0.3em]">Validation</th>
+                                        <th className="px-4 py-3 w-40">Tgl / No. LPB</th>
+                                        <th className="px-4 py-3">Supplier / Rincian Barang</th>
+                                        <th className="px-4 py-3 w-32">Status</th>
+                                        <th className="px-4 py-3 w-28 text-center">Bank / Tgl</th>
+                                        <th className="px-4 py-3 text-right w-36">Nilai Tagihan</th>
+                                        <th className="px-4 py-3 text-right w-36">Sisa Hutang</th>
+                                        <th className="px-4 py-3 text-right w-60">Aksi</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-50 text-slate-700">
+                                <tbody className="divide-y divide-slate-100 text-slate-700">
                                     {filteredPurchases.map((p: any) => {
                                         const vendorDep = getPartnerOverpayment("PURCHASE", p.receivedFrom, p.receiptNumber);
                                         return (
-                                        <tr key={p.id} className="hover:bg-slate-50/80 transition-all group/row">
-                                            <td className="px-8 py-5">
-                                                <div className="text-[11px] font-black font-mono text-slate-400 uppercase tracking-widest leading-none mb-2">{isClient && p.createdAt ? format(new Date(p.createdAt), "dd/MM/yy") : "..."}</div>
-                                                <div className="font-mono text-[9px] font-black text-slate-300 uppercase tracking-tighter truncate" title={p.receiptNumber || ""}>{p.receiptNumber || "-"}</div>
+                                        <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                                            <td className="px-4 py-3 align-top">
+                                                <div className="text-xs font-mono font-medium text-slate-700">{isClient && p.createdAt ? format(new Date(p.createdAt), "dd/MM/yy") : "..."}</div>
+                                                <div className="font-mono text-[11px] text-slate-400 truncate mt-0.5" title={p.receiptNumber || ""}>{p.receiptNumber || "-"}</div>
                                             </td>
-                                            <td className="px-8 py-5">
-                                                <div className="font-black text-slate-900 tracking-tight mb-1 truncate max-w-[250px]" title={p.receivedFrom}>{p.receivedFrom}</div>
-                                                <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                                                    <div className={cn(
-                                                        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-[0.2em] border",
-                                                        p.isVerified ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-amber-50 text-amber-600 border-amber-100"
+                                            <td className="px-4 py-3 align-top">
+                                                <div className="font-semibold text-slate-900 text-xs mb-1 truncate max-w-[260px]" title={p.receivedFrom}>{p.receivedFrom}</div>
+                                                <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                                                    <span className={cn(
+                                                        "inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border",
+                                                        p.isVerified ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"
                                                     )}>
-                                                        {p.isVerified ? "Warehouse Verified" : "Awaiting Warehouse"}
-                                                    </div>
+                                                        {p.isVerified ? "Terverifikasi Gudang" : "Menunggu Gudang"}
+                                                    </span>
                                                     {vendorDep.total > 0 && (
-                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                                            <Sparkles className="h-2.5 w-2.5" />
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                            <Coins className="h-3 w-3" />
                                                             Deposit: {formatCurrency(vendorDep.total)}
                                                         </span>
                                                     )}
                                                 </div>
-                                                <div className="flex flex-col gap-0.5 max-h-16 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-1.5 mt-0.5">
+                                                <div className="flex flex-col gap-0.5 max-h-16 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-1">
                                                     {p.items?.map((item: any) => (
-                                                        <div key={item.id} className="text-[9px] text-slate-500 font-medium truncate flex justify-between gap-2 border-b border-slate-50 pb-0.5" title={item.product?.name}>
-                                                            <span className="truncate">{item.product?.name || 'Unknown Item'}</span>
-                                                            <span className="font-mono flex-shrink-0">{item.quantity} {item.uom || 'PCS'}</span>
+                                                        <div key={item.id} className="text-[11px] text-slate-500 truncate flex justify-between gap-2" title={item.product?.name}>
+                                                            <span className="truncate">{item.product?.name || 'Item'}</span>
+                                                            <span className="font-mono shrink-0">{item.quantity} {item.uom || 'PCS'}</span>
                                                         </div>
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="px-8 py-5">
-                                                <div className="flex flex-col gap-1">
-                                                    <span className={cn(
-                                                        "flex items-center gap-1.5 font-black text-[10px] uppercase tracking-widest",
-                                                        p.paymentStatus === 'PAID' ? 'text-emerald-500' : 'text-amber-500'
-                                                    )}>
-                                                        <Clock className={cn("h-3 w-3", p.paymentStatus === 'PAID' ? 'hidden' : '')} /> {p.paymentStatus === 'PAID' ? 'DONE' : p.paymentStatus}
-                                                    </span>
-                                                </div>
+                                            <td className="px-4 py-3 align-top">
+                                                <span className={cn(
+                                                    "inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border",
+                                                    p.paymentStatus === 'PAID'
+                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        : "bg-amber-50 text-amber-700 border-amber-200"
+                                                )}>
+                                                    {p.paymentStatus === 'PAID' ? 'LUNAS' : p.paymentStatus}
+                                                </span>
                                             </td>
-                                            <td className="px-8 py-5 text-center">
+                                            <td className="px-4 py-3 text-center align-top">
                                                 {(() => {
                                                     const info = getBankInfo(p.receiptNumber);
-                                                    if (!info) return <span className="text-[10px] text-slate-300 font-bold font-mono">-</span>;
+                                                    if (!info) return <span className="text-xs text-slate-300 font-mono">-</span>;
                                                     return (
-                                                        <div className="flex flex-col gap-1">
-                                                            <span className="text-[10px] font-black text-rose-500 uppercase font-mono">{info.code}</span>
-                                                            <span className="text-[8px] font-black text-slate-400 font-mono">{isClient && info.date ? format(new Date(info.date), "dd/MM") : ""}</span>
+                                                        <div className="flex flex-col gap-0.5">
+                                                            <span className="text-[11px] font-semibold text-rose-700 font-mono">{info.code}</span>
+                                                            <span className="text-[10px] text-slate-400 font-mono">{isClient && info.date ? format(new Date(info.date), "dd/MM") : ""}</span>
                                                         </div>
                                                     );
                                                 })()}
                                             </td>
-                                            <td className="px-8 py-5 text-right">
-                                                <div className="font-black font-mono text-slate-900 tabular-nums tracking-tighter text-base">{formatCurrency(p.total)}</div>
+                                            <td className="px-4 py-3 text-right align-top">
+                                                <div className="font-semibold font-mono text-slate-900 tabular-nums text-xs">{formatCurrency(p.total)}</div>
                                                 {Number(p.paidAmount || 0) > 0 && (
-                                                    <div className="text-[9px] text-emerald-500 font-black font-mono uppercase tracking-widest mt-1">
-                                                        Settled: {formatCurrency(Number(p.paidAmount))}
+                                                    <div className="text-[11px] text-emerald-700 font-mono mt-0.5">
+                                                        Dibayar: {formatCurrency(Number(p.paidAmount))}
                                                     </div>
                                                 )}
                                             </td>
-                                            <td className="px-8 py-5 text-right">
-                                                <div className="font-black font-mono text-rose-500 tabular-nums tracking-tighter text-base">{formatCurrency(Number(p.total) - Number(p.paidAmount || 0))}</div>
+                                            <td className="px-4 py-3 text-right align-top">
+                                                <div className="font-semibold font-mono text-rose-700 tabular-nums text-xs">{formatCurrency(Number(p.total) - Number(p.paidAmount || 0))}</div>
                                             </td>
-                                            <td className="px-8 py-5">
-                                                <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-[280px] ml-auto">
+                                            <td className="px-4 py-3 align-top">
+                                                <div className="flex flex-wrap items-center justify-end gap-1.5">
                                                     {vendorDep.total > 0 && isAdminOrFinance && (
                                                         <button
+                                                            type="button"
                                                             disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                             onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "OVERPAYMENT")}
-                                                            className="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50 inline-flex items-center gap-1"
+                                                            className="px-2.5 py-1 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                                                             title={`Potong dari Kelebihan Bayar Supplier (${formatCurrency(vendorDep.total)})`}
                                                         >
-                                                            <Sparkles className="h-3 w-3" />
+                                                            <Coins className="h-3 w-3" />
                                                             Potong Deposit
                                                         </button>
                                                     )}
                                                     {p.paymentStatus === 'PENDING' && (
                                                         <>
                                                             <button
+                                                                type="button"
                                                                 disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                                 onClick={() => handleVerifyPayment("PURCHASE", p.id, "CREDIT")}
-                                                                className="px-2.5 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
+                                                                className="px-2.5 py-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                             >
                                                                 {loading === p.id ? "..." : "Jadikan Hutang"}
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                                 onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), 0, p.receivedFrom, p.receiptNumber)}
-                                                                className="px-2.5 py-1.5 border border-blue-200 bg-blue-50/50 hover:bg-blue-50 text-blue-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
+                                                                className="px-2.5 py-1 border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                             >
                                                                 {loading === p.id ? "..." : "Bayar DP"}
                                                             </button>
@@ -1955,17 +1966,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     )}
                                                     {(p.paymentStatus === 'CREDIT' || p.paymentStatus === 'PARTIAL') && (
                                                         <button
+                                                            type="button"
                                                             disabled={loading === p.id}
                                                             onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber)}
-                                                            className="px-2.5 py-1.5 border border-amber-200 bg-amber-50/50 hover:bg-amber-50 text-amber-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
+                                                            className="px-2.5 py-1 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                         >
                                                             Bayar Cicil
                                                         </button>
                                                     )}
                                                     <button
+                                                        type="button"
                                                         disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                         onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "BANK", Math.max(0, Number(p.total) - Number(p.paidAmount || 0)), "PAID")}
-                                                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black rounded-xl uppercase tracking-wider transition-all shadow-md shadow-slate-900/10 disabled:opacity-50"
+                                                        className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                     >
                                                         {loading === p.id ? "..." : (p.paymentStatus === 'PENDING' ? "Lunas Tunai" : "Lunasi Sisa")}
                                                     </button>
@@ -1978,51 +1991,51 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             </table>
 
                             {/* Mobile Card View */}
-                            <div className="md:hidden p-4 space-y-4">
+                            <div className="md:hidden p-4 space-y-3">
                                 {filteredPurchases.map((p: any) => {
                                     const vendorDep = getPartnerOverpayment("PURCHASE", p.receivedFrom, p.receiptNumber);
                                     return (
-                                    <div key={p.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
-                                        <div className="flex justify-between items-start mb-4">
-                                            <div className="flex flex-col gap-1">
-                                                <span className="text-[10px] font-black font-mono text-slate-400 uppercase tracking-widest">{isClient && p.createdAt ? format(new Date(p.createdAt), "dd MMM yyyy") : "..."}</span>
-                                                <div className="font-mono text-[9px] text-slate-300 uppercase tracking-tighter truncate w-32">{p.receiptNumber || "-"}</div>
+                                    <div key={p.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+                                        <div className="flex justify-between items-start mb-3">
+                                            <div className="flex flex-col gap-0.5">
+                                                <span className="text-xs font-mono font-medium text-slate-600">{isClient && p.createdAt ? format(new Date(p.createdAt), "dd MMM yyyy") : "..."}</span>
+                                                <div className="font-mono text-[11px] text-slate-400 truncate w-40">{p.receiptNumber || "-"}</div>
                                             </div>
-                                            <div className={cn(
-                                                "px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border",
-                                                p.isVerified ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-amber-50 text-amber-600 border-amber-100"
+                                            <span className={cn(
+                                                "px-2 py-0.5 rounded text-[10px] font-medium border",
+                                                p.isVerified ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"
                                             )}>
-                                                {p.isVerified ? "Stock Verified" : "Stock Pending"}
-                                            </div>
+                                                {p.isVerified ? "Terverifikasi" : "Menunggu Gudang"}
+                                            </span>
                                         </div>
-                                        <div className="mb-4">
-                                            <div className="font-black text-slate-900 text-sm leading-tight mb-1.5">{p.receivedFrom}</div>
+                                        <div className="mb-3">
+                                            <div className="font-semibold text-slate-900 text-sm mb-1">{p.receivedFrom}</div>
                                             {vendorDep.total > 0 && (
-                                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
-                                                    <Sparkles className="h-2.5 w-2.5" />
-                                                    Kelebihan Bayar: {formatCurrency(vendorDep.total)}
+                                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
+                                                    <Coins className="h-3 w-3" />
+                                                    Deposit: {formatCurrency(vendorDep.total)}
                                                 </div>
                                             )}
-                                            <div className="flex flex-col gap-1 max-h-24 overflow-y-auto custom-scrollbar mb-3 bg-slate-50/50 p-2 rounded-xl border border-slate-100">
+                                            <div className="flex flex-col gap-1 max-h-24 overflow-y-auto custom-scrollbar mb-2.5 bg-slate-50 p-2 rounded-lg border border-slate-200/70">
                                                 {p.items?.map((item: any) => (
-                                                    <div key={item.id} className="text-[10px] text-slate-600 font-medium truncate flex justify-between gap-2 border-b border-slate-100/50 pb-1" title={item.product?.name}>
-                                                        <span className="truncate">{item.product?.name || 'Unknown Item'}</span>
-                                                        <span className="font-mono flex-shrink-0 font-bold">{item.quantity} {item.uom || 'PCS'}</span>
+                                                    <div key={item.id} className="text-[11px] text-slate-600 truncate flex justify-between gap-2" title={item.product?.name}>
+                                                        <span className="truncate">{item.product?.name || 'Item'}</span>
+                                                        <span className="font-mono shrink-0 font-medium">{item.quantity} {item.uom || 'PCS'}</span>
                                                     </div>
                                                 ))}
                                             </div>
-                                            <div className="flex justify-between items-center bg-slate-50/50 p-3 rounded-xl border border-slate-100/50">
+                                            <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
                                                 <div className="flex flex-col">
-                                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Due Balance</span>
-                                                    <span className="text-sm font-black font-mono text-rose-500 tabular-nums">{formatCurrency(Number(p.total) - Number(p.paidAmount || 0))}</span>
+                                                    <span className="text-[11px] text-slate-500">Sisa Hutang</span>
+                                                    <span className="text-sm font-semibold font-mono text-rose-700 tabular-nums">{formatCurrency(Number(p.total) - Number(p.paidAmount || 0))}</span>
                                                 </div>
                                                 <div className="text-right">
-                                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">State</span>
+                                                    <span className="text-[11px] text-slate-500">Status</span>
                                                     <div className={cn(
-                                                        "text-[10px] font-black uppercase tracking-widest",
-                                                        p.paymentStatus === 'PAID' ? "text-emerald-500" : "text-amber-500"
+                                                        "text-xs font-semibold",
+                                                        p.paymentStatus === 'PAID' ? "text-emerald-700" : "text-amber-700"
                                                     )}>
-                                                        {p.paymentStatus === 'PAID' ? 'DONE' : p.paymentStatus}
+                                                        {p.paymentStatus === 'PAID' ? 'LUNAS' : p.paymentStatus}
                                                     </div>
                                                 </div>
                                             </div>
@@ -2030,29 +2043,32 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         <div className="grid grid-cols-2 gap-2">
                                             {vendorDep.total > 0 && isAdminOrFinance && (
                                                 <button
+                                                    type="button"
                                                     disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                     onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "OVERPAYMENT")}
-                                                    className="col-span-2 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black rounded-lg uppercase tracking-wider inline-flex items-center justify-center gap-1.5"
+                                                    className="col-span-2 h-8 px-3 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-medium rounded-lg inline-flex items-center justify-center gap-1.5"
                                                 >
-                                                    <Sparkles className="h-3 w-3" />
-                                                    Potong Kelebihan Bayar ({formatCurrency(vendorDep.total)})
+                                                    <Coins className="h-3.5 w-3.5" />
+                                                    Potong Deposit ({formatCurrency(vendorDep.total)})
                                                 </button>
                                             )}
                                             {p.paymentStatus === 'PENDING' && (
                                                 <button
+                                                    type="button"
                                                     disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                     onClick={() => handleVerifyPayment("PURCHASE", p.id, "CREDIT")}
-                                                    className="erp-btn-secondary !py-2 !text-[9px] !rounded-lg"
+                                                    className="h-8 px-3 border border-slate-200 bg-white text-slate-700 text-xs font-medium rounded-lg"
                                                 >
-                                                    DEBT
+                                                    Jadikan Hutang
                                                 </button>
                                             )}
                                             <button
+                                                type="button"
                                                 disabled={loading === p.id || (!p.isVerified && !isAdminOrFinance)}
                                                 onClick={() => handlePartialPayment("PURCHASE", p.id, Number(p.total), Number(p.paidAmount || 0), p.receivedFrom, p.receiptNumber, "BANK", Math.max(0, Number(p.total) - Number(p.paidAmount || 0)), "PAID")}
-                                                className="erp-btn-primary !py-2 !text-[9px] !rounded-lg col-span-1"
+                                                className={cn("h-8 px-3 bg-slate-900 text-white text-xs font-medium rounded-lg", p.paymentStatus === 'PENDING' ? "col-span-1" : "col-span-2")}
                                             >
-                                                SETTLE
+                                                Lunasi
                                             </button>
                                         </div>
                                     </div>
@@ -2062,36 +2078,37 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                         </div>
 
 
-                        <div className="mt-8 border-t pt-6">
-                            <h3 className="text-lg font-bold text-rose-800 mb-4 capitalize">Pengajuan Retur Pembelian (Pending)</h3>
-                            <div className="overflow-x-auto">
+                        <div className="mt-6 border-t border-slate-200 p-5">
+                            <h3 className="text-sm font-semibold text-rose-800 mb-3">Pengajuan Retur Pembelian (Pending)</h3>
+                            <div className="overflow-x-auto border border-slate-200 rounded-lg">
                                 <table className="w-full text-sm text-left">
-                                    <thead className="bg-rose-50 border-b border-rose-100 text-rose-800 text-xs uppercase tracking-wider">
+                                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase tracking-wider font-semibold">
                                         <tr>
-                                            <th className="px-6 py-4">No. Retur</th>
-                                            <th className="px-6 py-4">Tanggal Pengajuan</th>
-                                            <th className="px-6 py-4">Ref. LPB</th>
-                                            <th className="px-6 py-4">Vendor</th>
-                                            <th className="px-6 py-4 text-center">Qty Diretur</th>
-                                            <th className="px-6 py-4 text-center">Aksi</th>
+                                            <th className="px-4 py-3">No. Retur</th>
+                                            <th className="px-4 py-3">Tanggal Pengajuan</th>
+                                            <th className="px-4 py-3">Ref. LPB</th>
+                                            <th className="px-4 py-3">Supplier</th>
+                                            <th className="px-4 py-3 text-center">Qty Diretur</th>
+                                            <th className="px-4 py-3 text-center">Aksi</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-rose-50">
+                                    <tbody className="divide-y divide-slate-100">
                                         {Array.isArray(filteredReturns) && filteredReturns.map((r: any) => (
-                                            <tr key={r.id} className="hover:bg-rose-50/50 transition-colors">
+                                            <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
 
-                                                <td className="px-6 py-4 font-mono font-bold text-rose-600">{r.returnNumber}</td>
-                                                <td className="px-6 py-4 text-slate-500 font-mono">{format(new Date(r.date || r.createdAt), "dd/MM/yyyy")}</td>
-                                                <td className="px-6 py-4 text-slate-600 font-mono">{r.receipt?.receiptNumber}</td>
-                                                <td className="px-6 py-4 font-medium text-slate-700">{r.receipt?.receivedFrom}</td>
-                                                <td className="px-6 py-4 text-center font-bold font-mono text-rose-600">
-                                                    {r.items?.reduce((acc: number, i: any) => acc + i.quantity, 0)} Items
+                                                <td className="px-4 py-3 font-mono text-xs font-semibold text-rose-700">{r.returnNumber}</td>
+                                                <td className="px-4 py-3 text-slate-500 text-xs font-mono">{format(new Date(r.date || r.createdAt), "dd/MM/yyyy")}</td>
+                                                <td className="px-4 py-3 text-slate-600 text-xs font-mono">{r.receipt?.receiptNumber}</td>
+                                                <td className="px-4 py-3 text-xs font-medium text-slate-800">{r.receipt?.receivedFrom}</td>
+                                                <td className="px-4 py-3 text-center text-xs font-semibold font-mono text-rose-700">
+                                                    {r.items?.reduce((acc: number, i: any) => acc + i.quantity, 0)} Item
                                                 </td>
-                                                <td className="px-6 py-4 text-center">
+                                                <td className="px-4 py-3 text-center">
                                                     <button
+                                                        type="button"
                                                         disabled={loading === r.id}
                                                         onClick={() => handleVerifyReturn(r.id, r.receipt?.receivedFrom)}
-                                                        className="bg-rose-600 text-white px-4 py-1.5 rounded text-xs font-bold hover:bg-rose-700 shadow-sm transition-all disabled:opacity-50"
+                                                        className="bg-rose-700 text-white px-3 py-1 rounded-md text-xs font-medium hover:bg-rose-800 transition-colors disabled:opacity-50 cursor-pointer"
                                                     >
                                                         {loading === r.id ? "..." : "Verifikasi Retur"}
                                                     </button>
@@ -2100,8 +2117,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         ))}
                                         {filteredReturns.length === 0 && (
                                             <tr>
-                                                <td colSpan={6} className="px-6 py-12 text-center text-rose-400 italic">
-                                                    Tidak ada pengajuan retur pembelian yang pending.
+                                                <td colSpan={6} className="px-4 py-8 text-center text-slate-400 text-xs">
+                                                    Tidak ada pengajuan retur pembelian yang menunggu verifikasi.
                                                 </td>
                                             </tr>
                                         )}
@@ -2114,121 +2131,105 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
                 {activeTab === "ar" && (
                     <>
-                        {isAdminOrFinance && (
-                            <div className="px-6 py-3 bg-indigo-50/70 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-3">
-                                <span className="text-[11px] font-bold text-indigo-800">
-                                    Ada buyer setor DP / cash duluan sebelum terbit faktur KB-TRN / KB-TRD?
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => openDepositModal("SALE")}
-                                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] uppercase tracking-widest shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
-                                >
-                                    <Sparkles className="h-3.5 w-3.5" />
-                                    + Input Uang Muka Buyer (Deposit 205)
-                                </button>
-                            </div>
-                        )}
                         <div className="overflow-x-auto custom-scrollbar">
                             {/* Desktop Table */}
-                            <table className="w-full text-sm text-left min-w-[900px] table-fixed hidden md:table">
-                                <thead className="bg-slate-50/50 text-slate-400 border-b border-slate-100 text-[10px] uppercase tracking-[0.2em] font-black">
+                            <table className="w-full text-sm text-left min-w-[960px] table-fixed hidden md:table">
+                                <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                     <tr>
-                                        <th className="px-8 py-5 w-44">Timeline / Ref</th>
-                                        <th className="px-8 py-5">Customer Profile</th>
-                                        <th className="px-8 py-5 w-40">Credit State</th>
-                                        <th className="px-8 py-5 w-32 text-center">Bank / Tgl</th>
-                                        <th className="px-8 py-5 text-right w-40">Gross Value</th>
-                                        <th className="px-8 py-5 text-right w-40">Current Unpaid</th>
-                                        <th className="px-8 py-5 text-center w-48 tracking-[0.3em]">Validation</th>
+                                        <th className="px-4 py-3 w-40">Tgl / No. SJ</th>
+                                        <th className="px-4 py-3">Pelanggan / Rincian Barang</th>
+                                        <th className="px-4 py-3 w-28">Status</th>
+                                        <th className="px-4 py-3 w-28 text-center">Bank / Tgl</th>
+                                        <th className="px-4 py-3 text-right w-36">Nilai Faktur</th>
+                                        <th className="px-4 py-3 text-right w-36">Sisa Piutang</th>
+                                        <th className="px-4 py-3 text-right w-60">Aksi</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-50 text-slate-700">
+                                <tbody className="divide-y divide-slate-100 text-slate-700">
                                     {Array.isArray(filteredSales) && filteredSales.map((s: any) => {
                                         const customerDep = getPartnerOverpayment("SALE", s.buyerName, s.deliveryNumber);
                                         return (
-                                        <tr key={s.id} className="hover:bg-slate-50/80 transition-all group/row">
-                                            <td className="px-8 py-5">
-                                                <div className="text-[11px] font-black font-mono text-slate-400 uppercase tracking-widest leading-none mb-2">{isClient ? format(new Date(s.createdAt), "dd/MM/yy") : "..."}</div>
-                                                <div className="font-mono text-[9px] font-black text-slate-300 uppercase tracking-tighter truncate" title={s.deliveryNumber}>{s.deliveryNumber}</div>
+                                        <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
+                                            <td className="px-4 py-3 align-top">
+                                                <div className="text-xs font-mono font-medium text-slate-700">{isClient ? format(new Date(s.createdAt), "dd/MM/yy") : "..."}</div>
+                                                <div className="font-mono text-[11px] text-slate-400 truncate mt-0.5" title={s.deliveryNumber}>{s.deliveryNumber}</div>
                                             </td>
-                                            <td className="px-8 py-5">
-                                                <div className="font-black text-slate-900 tracking-tight truncate max-w-[250px]" title={s.buyerName}>{s.buyerName}</div>
+                                            <td className="px-4 py-3 align-top">
+                                                <div className="font-semibold text-slate-900 text-xs truncate max-w-[260px]" title={s.buyerName}>{s.buyerName}</div>
                                                 {customerDep.total > 0 && (
-                                                    <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                                        <Sparkles className="h-2.5 w-2.5" />
+                                                    <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                        <Coins className="h-3 w-3" />
                                                         Deposit: {formatCurrency(customerDep.total)}
                                                     </div>
                                                 )}
-                                                <div className="mt-2 flex flex-col gap-0.5 max-h-16 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-1.5">
+                                                <div className="mt-1.5 flex flex-col gap-0.5 max-h-16 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-1">
                                                     {s.items?.map((item: any) => (
-                                                        <div key={item.id} className="text-[9px] text-slate-500 font-medium truncate flex justify-between gap-2 border-b border-slate-50 pb-0.5" title={item.product?.name}>
-                                                            <span className="truncate">{item.product?.name || 'Unknown Item'}</span>
-                                                            <span className="font-mono flex-shrink-0">{item.quantity} {item.uom || 'PCS'}</span>
+                                                        <div key={item.id} className="text-[11px] text-slate-500 truncate flex justify-between gap-2" title={item.product?.name}>
+                                                            <span className="truncate">{item.product?.name || 'Item'}</span>
+                                                            <span className="font-mono shrink-0">{item.quantity} {item.uom || 'PCS'}</span>
                                                         </div>
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="px-8 py-5">
-                                                <div className="flex items-center gap-2">
-                                                    <div className={cn(
-                                                        "h-1.5 w-1.5 rounded-full animate-pulse",
-                                                        s.paymentStatus === 'PAID' ? 'bg-emerald-500 !animate-none' : 'bg-blue-500'
-                                                    )} />
-                                                    <span className={cn(
-                                                        "font-black text-[10px] uppercase tracking-widest",
-                                                        s.paymentStatus === 'PAID' ? 'text-emerald-500' : 'text-blue-500'
-                                                    )}>
-                                                        {s.paymentStatus === 'PAID' ? 'DONE' : s.paymentStatus}
-                                                    </span>
-                                                </div>
+                                            <td className="px-4 py-3 align-top">
+                                                <span className={cn(
+                                                    "inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border",
+                                                    s.paymentStatus === 'PAID'
+                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        : "bg-blue-50 text-blue-700 border-blue-200"
+                                                )}>
+                                                    {s.paymentStatus === 'PAID' ? 'LUNAS' : s.paymentStatus}
+                                                </span>
                                             </td>
-                                            <td className="px-8 py-5 text-center">
+                                            <td className="px-4 py-3 text-center align-top">
                                                 {(() => {
                                                     const info = getBankInfo(s.deliveryNumber);
-                                                    if (!info) return <span className="text-[10px] text-slate-300 font-bold font-mono">-</span>;
+                                                    if (!info) return <span className="text-xs text-slate-300 font-mono">-</span>;
                                                     return (
-                                                        <div className="flex flex-col gap-1">
-                                                            <span className="text-[10px] font-black text-emerald-500 uppercase font-mono">{info.code}</span>
-                                                            <span className="text-[8px] font-black text-slate-400 font-mono">{isClient && info.date ? format(new Date(info.date), "dd/MM") : ""}</span>
+                                                        <div className="flex flex-col gap-0.5">
+                                                            <span className="text-[11px] font-semibold text-emerald-700 font-mono">{info.code}</span>
+                                                            <span className="text-[10px] text-slate-400 font-mono">{isClient && info.date ? format(new Date(info.date), "dd/MM") : ""}</span>
                                                         </div>
                                                     );
                                                 })()}
                                             </td>
-                                            <td className="px-8 py-5 text-right">
-                                                <div className="font-black font-mono text-slate-900 tabular-nums tracking-tighter text-base">{formatCurrency(s.total)}</div>
+                                            <td className="px-4 py-3 text-right align-top">
+                                                <div className="font-semibold font-mono text-slate-900 tabular-nums text-xs">{formatCurrency(s.total)}</div>
                                             </td>
-                                            <td className="px-8 py-5 text-right">
-                                                <div className="font-black font-mono text-emerald-600 tabular-nums tracking-tighter text-base">
+                                            <td className="px-4 py-3 text-right align-top">
+                                                <div className="font-semibold font-mono text-emerald-700 tabular-nums text-xs">
                                                     {formatCurrency(Number(s.total) - Number(s.paidAmount || 0))}
                                                 </div>
                                             </td>
-                                            <td className="px-8 py-5">
-                                                <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-[280px] ml-auto">
+                                            <td className="px-4 py-3 align-top">
+                                                <div className="flex flex-wrap items-center justify-end gap-1.5">
                                                     {customerDep.total > 0 && isAdminOrFinance && (
                                                         <button
+                                                            type="button"
                                                             disabled={loading === s.id}
                                                             onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "OVERPAYMENT")}
-                                                            className="px-2.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50 inline-flex items-center gap-1"
+                                                            className="px-2.5 py-1 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                                                             title={`Potong dari Kelebihan Bayar Pelanggan (${formatCurrency(customerDep.total)})`}
                                                         >
-                                                            <Sparkles className="h-3 w-3" />
+                                                            <Coins className="h-3 w-3" />
                                                             Potong Deposit
                                                         </button>
                                                     )}
                                                     {s.paymentStatus === 'PENDING' && (
                                                         <>
                                                             <button
+                                                                type="button"
                                                                 disabled={loading === s.id}
                                                                 onClick={() => handleVerifyPayment("SALE", s.id, "CREDIT")}
-                                                                className="px-2.5 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
+                                                                className="px-2.5 py-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                             >
                                                                 {loading === s.id ? "..." : "Jadikan Piutang"}
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 disabled={loading === s.id}
                                                                 onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), 0, s.buyerName, s.deliveryNumber)}
-                                                                className="px-2.5 py-1.5 border border-emerald-200 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
+                                                                className="px-2.5 py-1 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                             >
                                                                 {loading === s.id ? "..." : "Terima DP"}
                                                             </button>
@@ -2236,17 +2237,19 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     )}
                                                     {(s.paymentStatus === 'CREDIT' || s.paymentStatus === 'PARTIAL') && (
                                                         <button
+                                                            type="button"
                                                             disabled={loading === s.id}
                                                             onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber)}
-                                                            className="px-2.5 py-1.5 border border-amber-200 bg-amber-50/50 hover:bg-amber-50 text-amber-700 text-[10px] font-black rounded-xl uppercase tracking-wider transition-all disabled:opacity-50"
+                                                            className="px-2.5 py-1 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                         >
                                                             Cicil Lagi
                                                         </button>
                                                     )}
                                                     <button
+                                                        type="button"
                                                         disabled={loading === s.id}
                                                         onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "BANK", Math.max(0, Number(s.total) - Number(s.paidAmount || 0)), "PAID")}
-                                                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black rounded-xl uppercase tracking-wider transition-all shadow-md shadow-slate-900/10 disabled:opacity-50"
+                                                        className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                                     >
                                                         {loading === s.id ? "..." : (s.paymentStatus === 'PENDING' ? "Lunas Tunai" : "Lunasi Sisa")}
                                                     </button>
@@ -2259,67 +2262,69 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             </table>
 
                             {/* Mobile Card View */}
-                            <div className="md:hidden p-4 space-y-4">
+                            <div className="md:hidden p-4 space-y-3">
                                 {Array.isArray(filteredSales) && filteredSales.map((s: any) => {
                                     const customerDep = getPartnerOverpayment("SALE", s.buyerName, s.deliveryNumber);
                                     return (
-                                    <div key={s.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
-                                        <div className="flex justify-between items-start mb-4">
-                                            <div className="flex flex-col gap-1">
-                                                <span className="text-[10px] font-black font-mono text-slate-400 uppercase tracking-widest">{isClient ? format(new Date(s.createdAt), "dd MMM yyyy") : "..."}</span>
-                                                <div className="font-mono text-[9px] text-slate-300 uppercase tracking-tighter truncate w-32">{s.deliveryNumber}</div>
+                                    <div key={s.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+                                        <div className="flex justify-between items-start mb-3">
+                                            <div className="flex flex-col gap-0.5">
+                                                <span className="text-xs font-mono font-medium text-slate-600">{isClient ? format(new Date(s.createdAt), "dd MMM yyyy") : "..."}</span>
+                                                <div className="font-mono text-[11px] text-slate-400 truncate w-40">{s.deliveryNumber}</div>
                                             </div>
-                                            <div className={cn(
-                                                "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border",
-                                                s.paymentStatus === 'PAID' ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-blue-50 text-blue-600 border-blue-100"
+                                            <span className={cn(
+                                                "px-2 py-0.5 rounded text-[10px] font-medium border",
+                                                s.paymentStatus === 'PAID' ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-blue-50 text-blue-700 border-blue-200"
                                             )}>
-                                                {s.paymentStatus === 'PAID' ? 'DONE' : s.paymentStatus}
-                                            </div>
+                                                {s.paymentStatus === 'PAID' ? 'LUNAS' : s.paymentStatus}
+                                            </span>
                                         </div>
-                                        <div className="mb-4">
-                                            <div className="font-black text-slate-900 text-sm leading-tight mb-1.5">{s.buyerName}</div>
+                                        <div className="mb-3">
+                                            <div className="font-semibold text-slate-900 text-sm mb-1">{s.buyerName}</div>
                                             {customerDep.total > 0 && (
-                                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
-                                                    <Sparkles className="h-2.5 w-2.5" />
-                                                    Kelebihan Bayar: {formatCurrency(customerDep.total)}
+                                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
+                                                    <Coins className="h-3 w-3" />
+                                                    Deposit: {formatCurrency(customerDep.total)}
                                                 </div>
                                             )}
-                                            <div className="flex flex-col gap-1 max-h-24 overflow-y-auto custom-scrollbar mb-3 bg-slate-50/50 p-2 rounded-xl border border-slate-100">
+                                            <div className="flex flex-col gap-1 max-h-24 overflow-y-auto custom-scrollbar mb-2.5 bg-slate-50 p-2 rounded-lg border border-slate-200/70">
                                                 {s.items?.map((item: any) => (
-                                                    <div key={item.id} className="text-[10px] text-slate-600 font-medium truncate flex justify-between gap-2 border-b border-slate-100/50 pb-1" title={item.product?.name}>
-                                                        <span className="truncate">{item.product?.name || 'Unknown Item'}</span>
-                                                        <span className="font-mono flex-shrink-0 font-bold">{item.quantity} {item.uom || 'PCS'}</span>
+                                                    <div key={item.id} className="text-[11px] text-slate-600 truncate flex justify-between gap-2" title={item.product?.name}>
+                                                        <span className="truncate">{item.product?.name || 'Item'}</span>
+                                                        <span className="font-mono shrink-0 font-medium">{item.quantity} {item.uom || 'PCS'}</span>
                                                     </div>
                                                 ))}
                                             </div>
-                                            <div className="flex justify-between items-center bg-slate-50/50 p-3 rounded-xl border border-slate-100/50">
+                                            <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
                                                 <div className="flex flex-col">
-                                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Value</span>
-                                                    <span className="text-sm font-black font-mono text-slate-900 tabular-nums">{formatCurrency(s.total)}</span>
+                                                    <span className="text-[11px] text-slate-500">Nilai Faktur</span>
+                                                    <span className="text-sm font-semibold font-mono text-slate-900 tabular-nums">{formatCurrency(s.total)}</span>
                                                 </div>
                                                 <div className="text-right">
-                                                    <span className="text-[9px] font-black text-emerald-500 uppercase tracking-widest mb-1">Unpaid</span>
-                                                    <div className="text-sm font-black font-mono text-emerald-600 tabular-nums">{formatCurrency(Number(s.total) - Number(s.paidAmount || 0))}</div>
+                                                    <span className="text-[11px] text-slate-500">Sisa Piutang</span>
+                                                    <div className="text-sm font-semibold font-mono text-emerald-700 tabular-nums">{formatCurrency(Number(s.total) - Number(s.paidAmount || 0))}</div>
                                                 </div>
                                             </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2">
                                             {customerDep.total > 0 && isAdminOrFinance && (
                                                 <button
+                                                    type="button"
                                                     disabled={loading === s.id}
                                                     onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "OVERPAYMENT")}
-                                                    className="col-span-2 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black rounded-xl uppercase tracking-wider inline-flex items-center justify-center gap-1.5"
+                                                    className="col-span-2 h-8 px-3 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-medium rounded-lg inline-flex items-center justify-center gap-1.5"
                                                 >
-                                                    <Sparkles className="h-3.5 w-3.5" />
-                                                    Potong Kelebihan Bayar ({formatCurrency(customerDep.total)})
+                                                    <Coins className="h-3.5 w-3.5" />
+                                                    Potong Deposit ({formatCurrency(customerDep.total)})
                                                 </button>
                                             )}
                                             <button
+                                                type="button"
                                                 disabled={loading === s.id}
                                                 onClick={() => handlePartialPayment("SALE", s.id, Number(s.total), Number(s.paidAmount || 0), s.buyerName, s.deliveryNumber, "BANK", Math.max(0, Number(s.total) - Number(s.paidAmount || 0)), "PAID")}
-                                                className="erp-btn-primary !py-2.5 !text-[10px] !rounded-xl col-span-2"
+                                                className="col-span-2 h-8 px-3 bg-slate-900 text-white text-xs font-medium rounded-lg"
                                             >
-                                                SETTLE PAYMENT
+                                                Lunasi Pembayaran
                                             </button>
                                         </div>
                                     </div>
@@ -2328,42 +2333,42 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             </div>
                         </div>
 
-                        {/* Returns Panel (Refined) */}
-                        <div className="mx-6 md:mx-4 mb-8 mt-12 bg-blue-50/30 rounded-[2rem] border border-blue-100 p-8">
-                            <h3 className="text-xl font-black text-blue-900 tracking-tight uppercase flex items-center gap-3 mb-8">
-                                <div className="h-2 w-4 bg-blue-600 rounded-full" />
-                                Pending Sales Returns
+                        {/* Pending Sales Returns */}
+                        <div className="p-5 mt-2 border-t border-slate-200 bg-slate-50/40">
+                            <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                                Pengajuan Retur Penjualan (Pending)
                             </h3>
-                            <div className="overflow-x-auto custom-scrollbar">
+                            <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-lg bg-white">
                                 <table className="w-full text-sm text-left hidden md:table">
-                                    <thead className="text-[10px] uppercase font-black tracking-widest text-blue-400">
+                                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase font-semibold tracking-wider text-slate-500">
                                         <tr>
-                                            <th className="pb-6">Return Number</th>
-                                            <th className="pb-6">Log Date</th>
-                                            <th className="pb-6">SJ Reference</th>
-                                            <th className="pb-6 text-right">Items Retured</th>
-                                            <th className="pb-6 text-center">Authorization</th>
+                                            <th className="px-4 py-3">No. Retur</th>
+                                            <th className="px-4 py-3">Tanggal</th>
+                                            <th className="px-4 py-3">Referensi SJ</th>
+                                            <th className="px-4 py-3 text-right">Qty Diretur</th>
+                                            <th className="px-4 py-3 text-center">Aksi</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-blue-100/50">
+                                    <tbody className="divide-y divide-slate-100">
                                         {Array.isArray(filteredSalesReturns) && filteredSalesReturns.map((r: any) => (
-                                            <tr key={r.id} className="group/ret">
-                                                <td className="py-4 font-black text-blue-600">
-                                                    <div>{r.returnNumber}</div>
-                                                    <div className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">{r.delivery?.buyerName}</div>
+                                            <tr key={r.id} className="hover:bg-slate-50/70">
+                                                <td className="px-4 py-3">
+                                                    <div className="font-mono text-xs font-semibold text-slate-900">{r.returnNumber}</div>
+                                                    <div className="text-[11px] text-slate-500">{r.delivery?.buyerName}</div>
                                                 </td>
-                                                <td className="py-4 text-slate-500 font-bold font-mono">{format(new Date(r.date || r.createdAt), "dd/MM/yyyy")}</td>
-                                                <td className="py-4 text-slate-600 font-mono text-[10px]">{r.delivery?.deliveryNumber}</td>
-                                                <td className="py-4 text-right font-black font-mono text-blue-500 text-base tabular-nums">
-                                                    {r.items?.reduce((acc: number, i: any) => acc + i.quantity, 0)} <span className="text-[9px] tracking-widest">PCS</span>
+                                                <td className="px-4 py-3 text-slate-500 text-xs font-mono">{format(new Date(r.date || r.createdAt), "dd/MM/yyyy")}</td>
+                                                <td className="px-4 py-3 text-slate-600 font-mono text-xs">{r.delivery?.deliveryNumber}</td>
+                                                <td className="px-4 py-3 text-right font-semibold font-mono text-slate-900 text-xs tabular-nums">
+                                                    {r.items?.reduce((acc: number, i: any) => acc + i.quantity, 0)} PCS
                                                 </td>
-                                                <td className="py-4 text-center">
+                                                <td className="px-4 py-3 text-center">
                                                     <button
+                                                        type="button"
                                                         disabled={loading === r.id}
                                                         onClick={() => handleVerifySalesReturn(r.id, r.delivery?.buyerName)}
-                                                        className="erp-btn-primary !bg-blue-600 hover:!bg-blue-700 !py-2 !px-6 !text-[10px] !rounded-xl"
+                                                        className="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md cursor-pointer"
                                                     >
-                                                        {loading === r.id ? "..." : "APPROVE RETURN"}
+                                                        {loading === r.id ? "..." : "Setujui Retur"}
                                                     </button>
                                                 </td>
                                             </tr>
@@ -2376,35 +2381,34 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 )}
 
                 {activeTab === "checker" && (
-                    <div className="overflow-x-auto custom-scrollbar p-0">
-                         {/* Desktop Layout */}
-                        <table className="w-full text-sm text-left min-w-[900px] table-fixed hidden md:table">
-                            <thead className="bg-slate-50/50 text-slate-400 border-b border-slate-100 text-[10px] uppercase tracking-[0.2em] font-black">
+                    <div className="overflow-x-auto custom-scrollbar">
+                        <table className="w-full text-sm text-left min-w-[820px] table-fixed hidden md:table">
+                            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                 <tr>
-                                    <th className="px-8 py-5 w-44">Log Date / LPB Ref</th>
-                                    <th className="px-8 py-5">Vendor Entity</th>
-                                    <th className="px-8 py-5 w-32 text-center">SKU Count</th>
-                                    <th className="px-8 py-5 w-48">Storage Target</th>
-                                    <th className="px-8 py-5 text-center w-40 tracking-[0.2em]">Flow State</th>
+                                    <th className="px-4 py-3 w-44">Tanggal / No. LPB</th>
+                                    <th className="px-4 py-3">Supplier / Vendor</th>
+                                    <th className="px-4 py-3 w-28 text-center">Jumlah SKU</th>
+                                    <th className="px-4 py-3 w-44">Gudang Tujuan</th>
+                                    <th className="px-4 py-3 text-center w-40">Status</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-50 text-slate-700">
+                            <tbody className="divide-y divide-slate-100 text-slate-700">
                                 {Array.isArray(unverifiedReceipts) && unverifiedReceipts.map((r: any) => (
-                                    <tr key={r.id} className="hover:bg-slate-50/80 transition-all">
-                                        <td className="px-8 py-5">
-                                            <div className="text-[11px] font-black font-mono text-slate-400 uppercase tracking-widest leading-none mb-2">{isClient ? format(new Date(r.createdAt), "dd/MM/yy") : "..."}</div>
-                                            <div className="font-mono text-[9px] font-black text-slate-300 uppercase tracking-tighter truncate">{r.receiptNumber}</div>
+                                    <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
+                                        <td className="px-4 py-3">
+                                            <div className="text-xs font-mono font-medium text-slate-700">{isClient ? format(new Date(r.createdAt), "dd/MM/yy") : "..."}</div>
+                                            <div className="font-mono text-[11px] text-slate-400 truncate mt-0.5">{r.receiptNumber}</div>
                                         </td>
-                                        <td className="px-8 py-5 font-black text-slate-900 tracking-tight">{r.receivedFrom}</td>
-                                        <td className="px-8 py-5 text-center font-black font-mono tabular-nums">{r.items.length}</td>
-                                        <td className="px-8 py-5">
-                                            <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest bg-slate-100/50 px-3 py-1.5 rounded-lg border border-slate-100 inline-block">
+                                        <td className="px-4 py-3 font-semibold text-slate-900 text-xs">{r.receivedFrom}</td>
+                                        <td className="px-4 py-3 text-center font-semibold font-mono text-xs tabular-nums">{r.items.length}</td>
+                                        <td className="px-4 py-3">
+                                            <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2.5 py-1 rounded border border-slate-200 inline-block">
                                                 {r.warehouse?.name}
-                                            </div>
+                                            </span>
                                         </td>
-                                        <td className="px-8 py-5 text-center">
-                                            <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center gap-2">
-                                                <Clock className="h-3 w-3" /> PENDING CHECK
+                                        <td className="px-4 py-3 text-center">
+                                            <span className="px-2.5 py-1 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1.5">
+                                                <Clock className="h-3 w-3" /> Menunggu Checker
                                             </span>
                                         </td>
                                     </tr>
@@ -2413,22 +2417,22 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                         </table>
 
                         {/* Mobile Cards for Checker */}
-                        <div className="md:hidden p-4 space-y-4">
+                        <div className="md:hidden p-4 space-y-3">
                             {Array.isArray(unverifiedReceipts) && unverifiedReceipts.map((r: any) => (
-                                <div key={r.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm border-l-4 border-l-amber-400">
-                                    <div className="flex justify-between items-start mb-4">
-                                        <div className="flex flex-col gap-1">
-                                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{isClient ? format(new Date(r.createdAt), "dd MMM yyyy") : "..."}</span>
-                                            <div className="font-mono text-[9px] text-slate-300 uppercase tracking-tighter truncate w-32">{r.receiptNumber}</div>
+                                <div key={r.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+                                    <div className="flex justify-between items-start mb-2.5">
+                                        <div className="flex flex-col gap-0.5">
+                                            <span className="text-xs font-mono text-slate-600">{isClient ? format(new Date(r.createdAt), "dd MMM yyyy") : "..."}</span>
+                                            <div className="font-mono text-[11px] text-slate-400 truncate w-40">{r.receiptNumber}</div>
                                         </div>
-                                        <div className="px-2 py-1 bg-amber-50 rounded-lg text-[9px] font-black text-amber-600 uppercase border border-amber-100">
-                                            Awaiting Gudang
-                                        </div>
+                                        <span className="px-2 py-0.5 bg-amber-50 rounded text-[10px] font-medium text-amber-800 border border-amber-200">
+                                            Menunggu Gudang
+                                        </span>
                                     </div>
-                                    <div className="mb-0">
-                                        <div className="font-black text-slate-900 text-sm leading-tight mb-2">{r.receivedFrom}</div>
-                                        <div className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Destination: {r.warehouse?.name}</div>
-                                        <div className="text-[10px] font-black text-primary uppercase tracking-widest mt-2"><span className="font-mono">{r.items.length}</span> Product SKU in shipment</div>
+                                    <div>
+                                        <div className="font-semibold text-slate-900 text-sm mb-1">{r.receivedFrom}</div>
+                                        <div className="text-xs text-slate-500">Gudang: {r.warehouse?.name}</div>
+                                        <div className="text-xs font-medium text-slate-700 mt-1.5 font-mono">{r.items.length} SKU dalam pengiriman</div>
                                     </div>
                                 </div>
                             ))}
@@ -2437,44 +2441,45 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 )}
 
                 {activeTab === "purchase_requests" && (
-                     <div className="overflow-x-auto custom-scrollbar p-0">
+                     <div className="overflow-x-auto custom-scrollbar">
                         {/* Desktop View */}
-                        <table className="w-full text-sm text-left min-w-[900px] table-fixed hidden md:table">
-                            <thead className="bg-slate-50/50 text-slate-400 border-b border-slate-100 text-[10px] uppercase tracking-[0.2em] font-black">
+                        <table className="w-full text-sm text-left min-w-[820px] table-fixed hidden md:table">
+                            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                 <tr>
-                                    <th className="px-8 py-5 w-44">Timeline / Ref</th>
-                                    <th className="px-8 py-5">Pemohon</th>
-                                    <th className="px-8 py-5">Kategori</th>
-                                    <th className="px-8 py-5 text-right w-40">Load (Items)</th>
-                                    <th className="px-8 py-5 text-center w-48 tracking-[0.3em]">Decision</th>
+                                    <th className="px-4 py-3 w-44">Tanggal / No. PR</th>
+                                    <th className="px-4 py-3">Pemohon</th>
+                                    <th className="px-4 py-3 w-36">Kategori</th>
+                                    <th className="px-4 py-3 text-right w-32">Jumlah Item</th>
+                                    <th className="px-4 py-3 text-center w-44">Aksi</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-50 text-slate-700">
+                            <tbody className="divide-y divide-slate-100 text-slate-700">
                                 {Array.isArray(filteredPurchaseRequests) && filteredPurchaseRequests.map((r: any) => (
-                                    <tr key={r.id} className="hover:bg-slate-50/80 transition-all">
-                                        <td className="px-8 py-5">
-                                            <div className="text-[11px] font-black font-mono text-slate-400 uppercase tracking-widest leading-none mb-2">{isClient ? format(new Date(r.createdAt), "dd/MM/yy") : "..."}</div>
-                                            <div className="font-mono text-[9px] font-black text-slate-300 uppercase tracking-tighter truncate">{r.number}</div>
+                                    <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
+                                        <td className="px-4 py-3">
+                                            <div className="text-xs font-mono font-medium text-slate-700">{isClient ? format(new Date(r.createdAt), "dd/MM/yy") : "..."}</div>
+                                            <div className="font-mono text-[11px] text-slate-400 truncate mt-0.5">{r.number}</div>
                                         </td>
-                                        <td className="px-8 py-5 font-black text-slate-900 tracking-tight">{r.requestedBy?.name}</td>
-                                        <td className="px-8 py-5">
+                                        <td className="px-4 py-3 font-semibold text-slate-900 text-xs">{r.requestedBy?.name}</td>
+                                        <td className="px-4 py-3">
                                             <span className={cn(
-                                                "text-[9px] font-black uppercase px-2 py-0.5 rounded border",
+                                                "text-[11px] font-medium px-2 py-0.5 rounded border",
                                                 r.category === "OPERASIONAL" 
-                                                    ? "bg-indigo-50 text-indigo-600 border-indigo-100" 
-                                                    : "bg-emerald-50 text-emerald-600 border-emerald-100"
+                                                    ? "bg-indigo-50 text-indigo-700 border-indigo-200" 
+                                                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
                                             )}>
                                                 {r.category || "PEMBELIAN"}
                                             </span>
                                         </td>
-                                        <td className="px-8 py-5 text-right font-black font-mono tabular-nums">{r.items.length} Items</td>
-                                        <td className="px-8 py-5 text-center">
+                                        <td className="px-4 py-3 text-right font-semibold font-mono text-xs tabular-nums">{r.items.length} Item</td>
+                                        <td className="px-4 py-3 text-center">
                                             <button
+                                                type="button"
                                                 disabled={loading === r.id}
                                                 onClick={() => handleVerifyPurchaseRequest(r.id, r.number)}
-                                                className="erp-btn-primary !bg-amber-500 hover:!bg-amber-600 !py-2 !px-6 !text-[10px] !rounded-xl shadow-lg shadow-amber-100 w-full"
+                                                className="h-8 px-4 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-colors w-full cursor-pointer"
                                             >
-                                                {loading === r.id ? "..." : "VERIFIKASI FINANCE"}
+                                                {loading === r.id ? "..." : "Verifikasi Finance"}
                                             </button>
                                         </td>
                                     </tr>
@@ -2483,29 +2488,30 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                         </table>
 
                         {/* Mobile Cards for PR */}
-                        <div className="md:hidden p-4 space-y-4">
+                        <div className="md:hidden p-4 space-y-3">
                              {Array.isArray(filteredPurchaseRequests) && filteredPurchaseRequests.map((r: any) => (
-                                <div key={r.id} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm border-l-4 border-l-amber-500">
-                                    <div className="flex justify-between items-start mb-4">
-                                        <div className="flex flex-col gap-1">
-                                            <span className="text-[10px] font-black font-mono text-slate-400 uppercase tracking-widest">{isClient ? format(new Date(r.createdAt), "dd MMM yyyy") : "..."}</span>
-                                            <div className="font-mono text-[9px] text-slate-300 uppercase tracking-tighter truncate w-32">{r.number}</div>
+                                <div key={r.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+                                    <div className="flex justify-between items-start mb-2.5">
+                                        <div className="flex flex-col gap-0.5">
+                                            <span className="text-xs font-mono text-slate-600">{isClient ? format(new Date(r.createdAt), "dd MMM yyyy") : "..."}</span>
+                                            <div className="font-mono text-[11px] text-slate-400 truncate w-40">{r.number}</div>
                                         </div>
-                                        <div className="px-2 py-1 bg-amber-50 rounded-lg text-[9px] font-black text-amber-600 uppercase border border-amber-100">
+                                        <span className="px-2 py-0.5 bg-amber-50 rounded text-[10px] font-medium text-amber-800 border border-amber-200">
                                             {r.category || "PEMBELIAN"}
-                                        </div>
+                                        </span>
                                     </div>
-                                    <div className="mb-4">
-                                        <div className="font-black text-slate-900 text-sm leading-tight mb-2">Requester: {r.requestedBy?.name}</div>
-                                        <div className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Warehouse: {r.warehouse?.name}</div>
-                                        <p className="text-[10px] font-black text-primary uppercase tracking-widest mt-2"><span className="font-mono">{r.items.length}</span> Requested SKU Line Items</p>
+                                    <div className="mb-3">
+                                        <div className="font-semibold text-slate-900 text-sm mb-1">Pemohon: {r.requestedBy?.name}</div>
+                                        <div className="text-xs text-slate-500">Gudang: {r.warehouse?.name}</div>
+                                        <p className="text-xs font-medium text-slate-700 mt-1.5 font-mono">{r.items.length} baris item pengajuan</p>
                                     </div>
                                     <button
+                                        type="button"
                                         disabled={loading === r.id}
                                         onClick={() => handleVerifyPurchaseRequest(r.id, r.number)}
-                                        className="w-full erp-btn-primary !bg-amber-500 hover:!bg-amber-600 !py-3 !rounded-xl"
+                                        className="w-full h-9 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium"
                                     >
-                                        APPROVE & REALIZE
+                                        Setujui &amp; Verifikasi
                                     </button>
                                 </div>
                             ))}
@@ -2514,38 +2520,38 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 )}
 
                 {activeTab === "overpayments" && (
-                    <div className="p-6 md:p-8 space-y-6">
+                    <div className="p-5 space-y-5">
                         {/* Summary Cards */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="p-6 rounded-2xl bg-indigo-50/70 border border-indigo-100 flex items-center justify-between">
+                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                                 <div>
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-indigo-500">Kelebihan Bayar Pelanggan (Deposit AR)</p>
-                                    <p className="text-2xl font-black font-mono text-indigo-700 mt-1">{formatCurrency(totalOverpaymentAR)}</p>
-                                    <p className="text-[10px] font-bold text-slate-500 mt-1">
-                                        {(overpayments || []).filter((o: any) => o.type === "SALE").length} Faktur Penjualan • Uang lebih dari customer di kita (Akun 205)
+                                    <p className="text-xs font-medium text-slate-600">Kelebihan Bayar Pelanggan (Akun 205)</p>
+                                    <p className="text-xl font-bold font-mono tabular-nums text-indigo-700 mt-1">{formatCurrency(totalOverpaymentAR)}</p>
+                                    <p className="text-xs text-slate-500 mt-1">
+                                        {(overpayments || []).filter((o: any) => o.type === "SALE").length} dokumen • Saldo titipan / deposit customer di perusahaan
                                     </p>
                                 </div>
-                                <div className="p-3 bg-indigo-100 text-indigo-600 rounded-2xl">
-                                    <ArrowUpCircle className="h-6 w-6" />
+                                <div className="p-2.5 bg-white border border-slate-200 text-indigo-700 rounded-lg">
+                                    <ArrowUpCircle className="h-5 w-5" />
                                 </div>
                             </div>
-                            <div className="p-6 rounded-2xl bg-amber-50/70 border border-amber-100 flex items-center justify-between">
+                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                                 <div>
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-amber-600">Kelebihan Bayar Supplier (Deposit AP)</p>
-                                    <p className="text-2xl font-black font-mono text-amber-700 mt-1">{formatCurrency(totalOverpaymentAP)}</p>
-                                    <p className="text-[10px] font-bold text-slate-500 mt-1">
-                                        {(overpayments || []).filter((o: any) => o.type === "PURCHASE").length} Nota LPB • Uang lebih pembayaran kita ke supplier (Akun 111)
+                                    <p className="text-xs font-medium text-slate-600">Kelebihan Bayar Supplier (Akun 111)</p>
+                                    <p className="text-xl font-bold font-mono tabular-nums text-amber-700 mt-1">{formatCurrency(totalOverpaymentAP)}</p>
+                                    <p className="text-xs text-slate-500 mt-1">
+                                        {(overpayments || []).filter((o: any) => o.type === "PURCHASE").length} dokumen • Saldo uang muka / kelebihan bayar ke supplier
                                     </p>
                                 </div>
-                                <div className="p-3 bg-amber-100 text-amber-600 rounded-2xl">
-                                    <ArrowDownCircle className="h-6 w-6" />
+                                <div className="p-2.5 bg-white border border-slate-200 text-amber-700 rounded-lg">
+                                    <ArrowDownCircle className="h-5 w-5" />
                                 </div>
                             </div>
                         </div>
 
-                        {/* Filter Pills & Export Excel Button */}
+                        {/* Filter & Action Toolbar */}
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 {[
                                     { key: "ALL", label: `Semua (${(overpayments || []).length})` },
                                     { key: "SALE", label: `Pelanggan / AR (${(overpayments || []).filter((o: any) => o.type === "SALE").length})` },
@@ -2556,9 +2562,9 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         type="button"
                                         onClick={() => setOverpaymentFilter(f.key as any)}
                                         className={cn(
-                                            "px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border",
+                                            "h-8 px-3 rounded-lg text-xs font-medium transition-colors border cursor-pointer",
                                             overpaymentFilter === f.key
-                                                ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                                                ? "bg-slate-900 text-white border-slate-900"
                                                 : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                                         )}
                                     >
@@ -2571,116 +2577,117 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     <button
                                         type="button"
                                         onClick={() => openDepositModal(overpaymentFilter === "PURCHASE" ? "PURCHASE" : "SALE")}
-                                        className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[10px] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+                                        className="h-9 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                                     >
-                                        <Sparkles className="h-3.5 w-3.5" />
-                                        <span>+ Input Uang Muka / Deposit</span>
+                                        <Coins className="h-3.5 w-3.5" />
+                                        <span>+ Input Uang Muka</span>
                                     </button>
                                 )}
                                 <button
                                     type="button"
                                     onClick={handleExportOverpayments}
                                     disabled={filteredOverpayments.length === 0}
-                                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[10px] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2 disabled:opacity-50"
+                                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                                 >
-                                    <Download className="h-3.5 w-3.5" />
-                                    <span>Export Excel Kelebihan Bayar</span>
+                                    <Download className="h-3.5 w-3.5 text-emerald-700" />
+                                    <span>Export Excel</span>
                                 </button>
                             </div>
                         </div>
 
                         {/* Overpayments Table */}
-                        <div className="overflow-x-auto custom-scrollbar border border-slate-100 rounded-2xl">
-                            <table className="w-full text-sm text-left min-w-[1060px]">
-                                <thead className="bg-slate-50/80 text-slate-500 border-b border-slate-100 text-[10px] uppercase tracking-widest font-black">
+                        <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-lg">
+                            <table className="w-full text-sm text-left min-w-[1000px]">
+                                <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                     <tr>
-                                        <th className="px-5 py-4">Posting Date</th>
-                                        <th className="px-5 py-4">Kategori</th>
-                                        <th className="px-5 py-4">Mitra (Pelanggan / Supplier)</th>
-                                        <th className="px-5 py-4">No. Invoice / LPB</th>
-                                        <th className="px-5 py-4">Akun Bank / Kas</th>
-                                        <th className="px-5 py-4 text-right">Total Tagihan</th>
-                                        <th className="px-5 py-4 text-right">Total Dibayar</th>
-                                        <th className="px-5 py-4 text-right">Kelebihan Bayar</th>
-                                        {isAdminOrFinance && <th className="px-5 py-4 text-center">Aksi</th>}
+                                        <th className="px-4 py-3">Posting Date</th>
+                                        <th className="px-4 py-3">Kategori</th>
+                                        <th className="px-4 py-3">Mitra</th>
+                                        <th className="px-4 py-3">No. Referensi</th>
+                                        <th className="px-4 py-3">Akun Kas / Bank</th>
+                                        <th className="px-4 py-3 text-right">Total Tagihan</th>
+                                        <th className="px-4 py-3 text-right">Total Dibayar</th>
+                                        <th className="px-4 py-3 text-right">Saldo Deposit</th>
+                                        {isAdminOrFinance && <th className="px-4 py-3 text-center">Aksi</th>}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {filteredOverpayments.length === 0 ? (
                                         <tr>
-                                            <td colSpan={isAdminOrFinance ? 9 : 8} className="px-6 py-12 text-center text-slate-400 italic font-bold text-xs">
-                                                Belum ada data kelebihan bayar.
+                                            <td colSpan={isAdminOrFinance ? 9 : 8} className="px-4 py-10 text-center text-slate-400 text-xs">
+                                                Belum ada data kelebihan bayar atau uang muka mitra.
                                             </td>
                                         </tr>
                                     ) : (
                                         filteredOverpayments.map((op: any) => (
                                             <tr key={`${op.type}-${op.id}-${op.ref}`} className="hover:bg-slate-50/70 transition-colors">
-                                                <td className="px-5 py-4 whitespace-nowrap">
-                                                    <div className="font-mono text-xs font-bold text-slate-700">
+                                                <td className="px-4 py-3 whitespace-nowrap">
+                                                    <div className="font-mono text-xs font-medium text-slate-700">
                                                         {isClient && (op.postingDate || op.updatedAt || op.date) ? format(new Date(op.postingDate || op.updatedAt || op.date), "dd MMM yyyy") : "..."}
                                                     </div>
                                                     {isClient && op.date && (
-                                                        <div className="font-mono text-[9px] font-bold text-slate-400 mt-0.5">
-                                                            Faktur: {format(new Date(op.date), "dd/MM/yy")}
+                                                        <div className="font-mono text-[11px] text-slate-400 mt-0.5">
+                                                            Tgl Dok: {format(new Date(op.date), "dd/MM/yy")}
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="px-5 py-4 whitespace-nowrap">
+                                                <td className="px-4 py-3 whitespace-nowrap">
                                                     <span className={cn(
-                                                        "px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
+                                                        "px-2 py-0.5 rounded text-[11px] font-medium border",
                                                         op.type === "SALE"
                                                             ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                                            : "bg-amber-50 text-amber-700 border-amber-200"
+                                                            : "bg-amber-50 text-amber-800 border-amber-200"
                                                     )}>
                                                         {op.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)"}
                                                     </span>
                                                 </td>
-                                                <td className="px-5 py-4 font-black text-slate-900">{op.partner}</td>
-                                                <td className="px-5 py-4 font-mono text-xs font-bold text-slate-600 whitespace-nowrap">
+                                                <td className="px-4 py-3 font-semibold text-xs text-slate-900">{op.partner}</td>
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-700 whitespace-nowrap">
                                                     <div>{op.ref}</div>
                                                     {op.isStandaloneDeposit && (
-                                                        <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-sans font-black uppercase tracking-wider">
+                                                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-sans font-medium">
                                                             Uang Muka Awal
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-5 py-4 whitespace-nowrap">
+                                                <td className="px-4 py-3 whitespace-nowrap">
                                                     {op.bankName ? (
                                                         <div className="flex items-center gap-1.5">
-                                                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-black border border-slate-200">
+                                                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px] font-medium border border-slate-200">
                                                                 {op.bankCode}
                                                             </span>
-                                                            <span className="text-xs font-bold text-slate-700">{op.bankName}</span>
+                                                            <span className="text-xs text-slate-700">{op.bankName}</span>
                                                         </div>
                                                     ) : (
                                                         <span className="text-xs font-mono text-slate-300">-</span>
                                                     )}
                                                 </td>
-                                                <td className="px-5 py-4 text-right font-mono text-xs font-bold text-slate-600 whitespace-nowrap">
-                                                    {op.isStandaloneDeposit ? <span className="text-slate-400 italic">Deposit Awal</span> : formatCurrency(op.grandTotal)}
+                                                <td className="px-4 py-3 text-right font-mono text-xs text-slate-600 whitespace-nowrap">
+                                                    {op.isStandaloneDeposit ? <span className="text-slate-400">Deposit Awal</span> : formatCurrency(op.grandTotal)}
                                                 </td>
-                                                <td className="px-5 py-4 text-right font-mono text-xs font-black text-slate-900 whitespace-nowrap">
+                                                <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
                                                     <div>{formatCurrency(op.paidAmount)}</div>
                                                     {op.isStandaloneDeposit && Number(op.usedAmount || 0) > 0 && (
-                                                        <div className="text-[9px] font-bold text-slate-400 mt-0.5">
+                                                        <div className="text-[11px] font-normal text-slate-500 mt-0.5">
                                                             Terpakai: {formatCurrency(op.usedAmount)}
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                                <td className="px-4 py-3 text-right whitespace-nowrap">
                                                     <span className={cn(
-                                                        "px-3 py-1.5 rounded-xl font-mono text-xs font-black border",
+                                                        "px-2.5 py-1 rounded font-mono text-xs font-semibold border",
                                                         op.type === "SALE"
                                                             ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                                            : "bg-amber-50 text-amber-700 border-amber-200"
+                                                            : "bg-amber-50 text-amber-800 border-amber-200"
                                                     )}>
                                                         +{formatCurrency(op.overpayment)}
                                                     </span>
                                                 </td>
                                                 {isAdminOrFinance && (
-                                                    <td className="px-5 py-4 text-center whitespace-nowrap">
+                                                    <td className="px-4 py-3 text-center whitespace-nowrap">
                                                         {op.isStandaloneDeposit ? (
                                                             <button
+                                                                type="button"
                                                                 disabled={Number(op.usedAmount || 0) > 0}
                                                                 onClick={async () => {
                                                                     if (!confirm(`Hapus Uang Muka ${op.ref} (${op.partner}) sebesar ${formatCurrency(op.paidAmount)}?`)) return;
@@ -2692,13 +2699,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                                         alert(e?.message || "Gagal menghapus Uang Muka.");
                                                                     }
                                                                 }}
-                                                                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-medium rounded-md transition-colors inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                                                 title={Number(op.usedAmount || 0) > 0 ? "Sebagian saldo sudah dipakai melunasi faktur" : "Hapus Uang Muka ini"}
                                                             >
                                                                 <Trash2 className="h-3 w-3" /> {Number(op.usedAmount || 0) > 0 ? "Terpakai" : "Hapus"}
                                                             </button>
                                                         ) : (
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleOpenEditPayment({
                                                                     id: op.id,
                                                                     deliveryNumber: op.ref,
@@ -2712,8 +2720,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                                     postingDate: op.postingDate,
                                                                     bankCode: op.bankCode
                                                                 }, op.type)}
-                                                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest inline-flex items-center gap-1"
-                                                                title="Sesuaikan Nominal / Refund"
+                                                                className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-medium rounded-md transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                                                title="Sesuaikan Nominal"
                                                             >
                                                                 <Pencil className="h-3 w-3" /> Sesuaikan
                                                             </button>
@@ -2730,304 +2738,302 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 )}
 
                 {activeTab === "history" && (
-                    <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                        {/* Settled Invoices Section */}
-                        <div className="space-y-8">
-                            {/* Settled Sales (AR) */}
-                            <div className="space-y-4">
-                                <div className="flex items-center gap-3 px-1">
-                                    <h3 className="text-sm font-black text-emerald-800 uppercase tracking-widest">History Pelunasan Piutang (AR Settlements)</h3>
-                                    <div className="flex items-center gap-2 ml-auto">
-                                        <select 
-                                            value={arHistoryMonth}
-                                            onChange={(e) => setArHistoryMonth(e.target.value)}
-                                            className="text-[10px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-emerald-500/20 transition-all"
-                                        >
-                                            <option value="ALL">All Months</option>
-                                            <option value="1">Januari</option>
-                                            <option value="2">Februari</option>
-                                            <option value="3">Maret</option>
-                                            <option value="4">April</option>
-                                            <option value="5">Mei</option>
-                                            <option value="6">Juni</option>
-                                            <option value="7">Juli</option>
-                                            <option value="8">Agustus</option>
-                                            <option value="9">September</option>
-                                            <option value="10">Oktober</option>
-                                            <option value="11">November</option>
-                                            <option value="12">Desember</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="overflow-x-auto custom-scrollbar">
-                                    <table className="w-full text-sm text-left min-w-[1000px] table-fixed">
-                                        <thead className="bg-emerald-50/50 text-emerald-800 border-b border-emerald-100 text-[10px] uppercase tracking-[0.2em] font-black">
-                                            <tr>
-                                                <th className="px-8 py-5 w-40 whitespace-nowrap">Tgl Lunas</th>
-                                                <th className="px-8 py-5">Customer</th>
-                                                <th className="px-8 py-5 w-48 whitespace-nowrap">Ref Number</th>
-                                                <th className="px-8 py-5 w-40 text-center whitespace-nowrap">Tipe</th>
-                                                <th className="px-8 py-5 text-right w-44 whitespace-nowrap">Settled Amount</th>
-                                                {isAdminOrFinance && <th className="px-8 py-5 w-44 text-center whitespace-nowrap">Aksi</th>}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-emerald-50 text-slate-700">
-                                            {filteredSettledSales.slice(0, arHistoryLimit).map((s: any) => (
-                                                <tr key={`sale-${s.id}`} onClick={() => setSelectedHistoryItem({ ...s, historyType: 'AR' })} className="hover:bg-emerald-50/50 transition-all group/row cursor-pointer">
-                                                    <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums whitespace-nowrap">
-                                                        {isClient && s.updatedAt ? format(new Date(s.updatedAt), "dd/MM/yy") : "..."}
-                                                    </td>
-                                                    <td className="px-8 py-5">
-                                                        <div className="font-black text-slate-900 tracking-tight mb-1 truncate">{s.buyerName}</div>
-                                                        <div className="text-[9px] text-emerald-500 font-black font-mono uppercase tracking-widest flex items-center gap-2">
-                                                            <span>Customer Payment (AR)</span>
-                                                            <span className="h-1 w-1 bg-slate-300 rounded-full" />
-                                                            <span className="text-slate-400">By: {s.createdBy?.name || 'Finance'}</span>
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-8 py-5 font-mono text-[10px] font-bold text-slate-500 whitespace-nowrap">{s.deliveryNumber}</td>
-                                                    <td className="px-8 py-5 text-center whitespace-nowrap">
-                                                        <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border bg-emerald-50 text-emerald-600 border-emerald-100">PELUNASAN</span>
-                                                    </td>
-                                                    <td className="px-8 py-5 text-right font-black font-mono tabular-nums tracking-tighter text-base text-emerald-600 whitespace-nowrap">
-                                                        <div>{formatCurrency(Number(s.paidAmount || s.total))}</div>
-                                                        {Number(s.paidAmount || 0) > Number(s.total || 0) && (
-                                                            <div className="text-[9px] font-black text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md inline-block mt-1">
-                                                                +Lebih {formatCurrency(Number(s.paidAmount) - Number(s.total))}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    {isAdminOrFinance && (
-                                                        <td className="px-8 py-5 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                                                            <div className="flex items-center justify-center gap-2">
-                                                                <button
-                                                                    onClick={() => handleOpenEditPayment(s, 'SALE')}
-                                                                    className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest flex items-center gap-1"
-                                                                    title="Edit Pelunasan"
-                                                                >
-                                                                    <Pencil className="h-3 w-3" /> Edit
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => {
-                                                                        if (confirm(`Batalkan pelunasan piutang ini? Status akan kembali ke CREDIT.`)) {
-                                                                            const id = (s.isGrouped && s.groupedIds?.length > 0) ? s.groupedIds[0] : s.id;
-                                                                            setLoading(id);
-                                                                            callAction("editSettledPayment", 'SALE', id, 0, new Date(), "")
-                                                                                .then(() => { alert("Pelunasan berhasil dibatalkan."); router.refresh(); })
-                                                                                .catch(() => alert("Gagal membatalkan pelunasan."))
-                                                                                .finally(() => setLoading(null));
-                                                                        }
-                                                                    }}
-                                                                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest flex items-center gap-1"
-                                                                    title="Batal Pelunasan"
-                                                                >
-                                                                    <X className="h-3 w-3" /> Batal
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    )}
-                                                </tr>
-                                            ))}
-                                            {filteredSettledSales.length === 0 && (
-                                                <tr>
-                                                    <td colSpan={isAdminOrFinance ? 6 : 5} className="px-8 py-12 text-center text-slate-400 italic font-medium uppercase tracking-widest text-[10px]">No settled AR invoices found for {arHistoryMonth === "ALL" ? "all months" : "selected month"}</td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                    {filteredSettledSales.length > arHistoryLimit && (
-                                        <div className="py-4 text-center border-t border-emerald-50">
-                                            <button
-                                                onClick={() => setArHistoryLimit(prev => prev + 50)}
-                                                className="px-5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-black text-[10px] uppercase tracking-widest rounded-xl transition-all"
-                                            >
-                                                Muat Lebih Banyak AR ({Math.min(arHistoryLimit, filteredSettledSales.length)} / {filteredSettledSales.length})
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
+                    <div className="p-5 space-y-8">
+                        {/* Settled Sales (AR) */}
+                        <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h4 className="text-xs font-semibold uppercase tracking-wider text-emerald-800">Riwayat Pelunasan Piutang (AR)</h4>
+                                <select
+                                    value={arHistoryMonth}
+                                    onChange={(e) => setArHistoryMonth(e.target.value)}
+                                    className="h-8 text-xs font-medium bg-white text-slate-700 border border-slate-200 rounded-lg px-2.5 outline-none focus:border-slate-900 cursor-pointer"
+                                >
+                                    <option value="ALL">Semua Bulan</option>
+                                    <option value="1">Januari</option>
+                                    <option value="2">Februari</option>
+                                    <option value="3">Maret</option>
+                                    <option value="4">April</option>
+                                    <option value="5">Mei</option>
+                                    <option value="6">Juni</option>
+                                    <option value="7">Juli</option>
+                                    <option value="8">Agustus</option>
+                                    <option value="9">September</option>
+                                    <option value="10">Oktober</option>
+                                    <option value="11">November</option>
+                                    <option value="12">Desember</option>
+                                </select>
                             </div>
-
-                            {/* Settled Purchases (AP) */}
-                            <div className="space-y-4 pt-4 border-t border-slate-100">
-                                <div className="flex items-center gap-3 px-1">
-                                    <h3 className="text-sm font-black text-rose-800 uppercase tracking-widest">History Pembayaran Hutang (AP Settlements)</h3>
-                                    <div className="flex items-center gap-2 ml-auto">
-                                        <select 
-                                            value={apHistoryMonth}
-                                            onChange={(e) => setApHistoryMonth(e.target.value)}
-                                            className="text-[10px] font-black uppercase tracking-widest bg-rose-50 text-rose-800 border border-rose-200 rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-rose-500/20 transition-all"
-                                        >
-                                            <option value="ALL">All Months</option>
-                                            <option value="1">Januari</option>
-                                            <option value="2">Februari</option>
-                                            <option value="3">Maret</option>
-                                            <option value="4">April</option>
-                                            <option value="5">Mei</option>
-                                            <option value="6">Juni</option>
-                                            <option value="7">Juli</option>
-                                            <option value="8">Agustus</option>
-                                            <option value="9">September</option>
-                                            <option value="10">Oktober</option>
-                                            <option value="11">November</option>
-                                            <option value="12">Desember</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="overflow-x-auto custom-scrollbar">
-                                    <table className="w-full text-sm text-left min-w-[1000px] table-fixed">
-                                        <thead className="bg-rose-50/50 text-rose-800 border-b border-rose-100 text-[10px] uppercase tracking-[0.2em] font-black">
-                                            <tr>
-                                                <th className="px-8 py-5 w-40 whitespace-nowrap">Tgl Lunas</th>
-                                                <th className="px-8 py-5">Vendor</th>
-                                                <th className="px-8 py-5 w-48 whitespace-nowrap">Ref Number</th>
-                                                <th className="px-8 py-5 w-40 text-center whitespace-nowrap">Tipe</th>
-                                                <th className="px-8 py-5 text-right w-44 whitespace-nowrap">Settled Amount</th>
-                                                {isAdminOrFinance && <th className="px-8 py-5 w-44 text-center whitespace-nowrap">Aksi</th>}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-rose-50 text-slate-700">
-                                            {filteredSettledPurchases.slice(0, apHistoryLimit).map((p: any) => (
-                                                <tr key={`purchase-${p.id}`} onClick={() => setSelectedHistoryItem({ ...p, historyType: 'AP' })} className="hover:bg-rose-50/50 transition-all group/row cursor-pointer">
-                                                    <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums whitespace-nowrap">
-                                                        {isClient && p.updatedAt ? format(new Date(p.updatedAt), "dd/MM/yy") : "..."}
-                                                    </td>
-                                                    <td className="px-8 py-5">
-                                                        <div className="font-black text-slate-900 tracking-tight mb-1 truncate">{p.receivedFrom}</div>
-                                                        <div className="text-[9px] text-rose-500 font-black font-mono uppercase tracking-widest flex items-center gap-2">
-                                                            <span>Vendor Settlement (AP)</span>
-                                                            <span className="h-1 w-1 bg-slate-300 rounded-full" />
-                                                            <span className="text-slate-400">By: {p.createdBy?.name || 'Finance'}</span>
+                            <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-lg">
+                                <table className="w-full text-sm text-left min-w-[920px] table-fixed">
+                                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
+                                        <tr>
+                                            <th className="px-4 py-3 w-28 whitespace-nowrap">Tgl Lunas</th>
+                                            <th className="px-4 py-3">Pelanggan</th>
+                                            <th className="px-4 py-3 w-44 whitespace-nowrap">No. Referensi</th>
+                                            <th className="px-4 py-3 w-28 text-center whitespace-nowrap">Tipe</th>
+                                            <th className="px-4 py-3 text-right w-40 whitespace-nowrap">Nominal Lunas</th>
+                                            {isAdminOrFinance && <th className="px-4 py-3 w-40 text-center whitespace-nowrap">Aksi</th>}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {filteredSettledSales.slice(0, arHistoryLimit).map((s: any) => (
+                                            <tr key={`sale-${s.id}`} onClick={() => setSelectedHistoryItem({ ...s, historyType: 'AR' })} className="hover:bg-slate-50/70 transition-colors cursor-pointer">
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                                                    {isClient && s.updatedAt ? format(new Date(s.updatedAt), "dd/MM/yy") : "..."}
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <div className="font-semibold text-slate-900 text-xs truncate">{s.buyerName}</div>
+                                                    <div className="text-[11px] text-slate-500 mt-0.5">
+                                                        Pelunasan Piutang • {s.createdBy?.name || 'Finance'}
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{s.deliveryNumber}</td>
+                                                <td className="px-4 py-3 text-center whitespace-nowrap">
+                                                    <span className="px-2 py-0.5 rounded text-[11px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200">PELUNASAN</span>
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-semibold font-mono tabular-nums text-xs text-emerald-700 whitespace-nowrap">
+                                                    <div>{formatCurrency(Number(s.paidAmount || s.total))}</div>
+                                                    {Number(s.paidAmount || 0) > Number(s.total || 0) && (
+                                                        <div className="text-[10px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded inline-block mt-1">
+                                                            +Lebih {formatCurrency(Number(s.paidAmount) - Number(s.total))}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                {isAdminOrFinance && (
+                                                    <td className="px-4 py-3 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                                                        <div className="flex items-center justify-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenEditPayment(s, 'SALE')}
+                                                                className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-medium rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                                                title="Edit Pelunasan"
+                                                            >
+                                                                <Pencil className="h-3 w-3" /> Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (confirm(`Batalkan pelunasan piutang ini? Status akan kembali ke CREDIT.`)) {
+                                                                        const id = (s.isGrouped && s.groupedIds?.length > 0) ? s.groupedIds[0] : s.id;
+                                                                        setLoading(id);
+                                                                        callAction("editSettledPayment", 'SALE', id, 0, new Date(), "")
+                                                                            .then(() => { alert("Pelunasan berhasil dibatalkan."); router.refresh(); })
+                                                                            .catch(() => alert("Gagal membatalkan pelunasan."))
+                                                                            .finally(() => setLoading(null));
+                                                                    }
+                                                                }}
+                                                                className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-medium rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                                                title="Batal Pelunasan"
+                                                            >
+                                                                <X className="h-3 w-3" /> Batal
+                                                            </button>
                                                         </div>
                                                     </td>
-                                                    <td className="px-8 py-5 font-mono text-[10px] font-bold text-slate-500 whitespace-nowrap">{p.receiptNumber}</td>
-                                                    <td className="px-8 py-5 text-center whitespace-nowrap">
-                                                        <span className="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border bg-rose-50 text-rose-600 border-rose-100">PEMBAYARAN</span>
-                                                    </td>
-                                                    <td className="px-8 py-5 text-right font-black font-mono tabular-nums tracking-tighter text-base text-rose-600 whitespace-nowrap">
-                                                        <div>{formatCurrency(Number(p.paidAmount || p.total))}</div>
-                                                        {Number(p.paidAmount || 0) > Number(p.total || 0) && (
-                                                            <div className="text-[9px] font-black text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md inline-block mt-1">
-                                                                +Lebih {formatCurrency(Number(p.paidAmount) - Number(p.total))}
-                                                            </div>
-                                                        )}
-                                                    </td>
-                                                    {isAdminOrFinance && (
-                                                        <td className="px-8 py-5 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                                                            <div className="flex items-center justify-center gap-2">
-                                                                <button
-                                                                    onClick={() => handleOpenEditPayment(p, 'PURCHASE')}
-                                                                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest flex items-center gap-1"
-                                                                    title="Edit Pembayaran"
-                                                                >
-                                                                    <Pencil className="h-3 w-3" /> Edit
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => {
-                                                                        if (confirm(`Batalkan pembayaran hutang ini? Status akan kembali ke CREDIT.`)) {
-                                                                            const id = p.id;
-                                                                            setLoading(id);
-                                                                            callAction("editSettledPayment", 'PURCHASE', id, 0, new Date(), "")
-                                                                                .then(() => { alert("Pembayaran berhasil dibatalkan."); router.refresh(); })
-                                                                                .catch(() => alert("Gagal membatalkan pembayaran."))
-                                                                                .finally(() => setLoading(null));
-                                                                        }
-                                                                    }}
-                                                                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-black rounded-xl transition-all uppercase tracking-widest flex items-center gap-1"
-                                                                    title="Batal Pembayaran"
-                                                                >
-                                                                    <X className="h-3 w-3" /> Batal
-                                                                </button>
-                                                            </div>
-                                                        </td>
+                                                )}
+                                            </tr>
+                                        ))}
+                                        {filteredSettledSales.length === 0 && (
+                                            <tr>
+                                                <td colSpan={isAdminOrFinance ? 6 : 5} className="px-4 py-8 text-center text-slate-400 text-xs">
+                                                    Tidak ada riwayat pelunasan piutang untuk periode ini.
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                                {filteredSettledSales.length > arHistoryLimit && (
+                                    <div className="py-3 text-center border-t border-slate-200 bg-slate-50/50">
+                                        <button
+                                            type="button"
+                                            onClick={() => setArHistoryLimit(prev => prev + 50)}
+                                            className="px-4 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs rounded-lg cursor-pointer"
+                                        >
+                                            Muat Lebih Banyak ({Math.min(arHistoryLimit, filteredSettledSales.length)} / {filteredSettledSales.length})
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Settled Purchases (AP) */}
+                        <div className="space-y-3 pt-4 border-t border-slate-200">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h4 className="text-xs font-semibold uppercase tracking-wider text-rose-800">Riwayat Pembayaran Hutang (AP)</h4>
+                                <select
+                                    value={apHistoryMonth}
+                                    onChange={(e) => setApHistoryMonth(e.target.value)}
+                                    className="h-8 text-xs font-medium bg-white text-slate-700 border border-slate-200 rounded-lg px-2.5 outline-none focus:border-slate-900 cursor-pointer"
+                                >
+                                    <option value="ALL">Semua Bulan</option>
+                                    <option value="1">Januari</option>
+                                    <option value="2">Februari</option>
+                                    <option value="3">Maret</option>
+                                    <option value="4">April</option>
+                                    <option value="5">Mei</option>
+                                    <option value="6">Juni</option>
+                                    <option value="7">Juli</option>
+                                    <option value="8">Agustus</option>
+                                    <option value="9">September</option>
+                                    <option value="10">Oktober</option>
+                                    <option value="11">November</option>
+                                    <option value="12">Desember</option>
+                                </select>
+                            </div>
+                            <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-lg">
+                                <table className="w-full text-sm text-left min-w-[920px] table-fixed">
+                                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
+                                        <tr>
+                                            <th className="px-4 py-3 w-28 whitespace-nowrap">Tgl Lunas</th>
+                                            <th className="px-4 py-3">Supplier</th>
+                                            <th className="px-4 py-3 w-44 whitespace-nowrap">No. Referensi</th>
+                                            <th className="px-4 py-3 w-28 text-center whitespace-nowrap">Tipe</th>
+                                            <th className="px-4 py-3 text-right w-40 whitespace-nowrap">Nominal Lunas</th>
+                                            {isAdminOrFinance && <th className="px-4 py-3 w-40 text-center whitespace-nowrap">Aksi</th>}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                        {filteredSettledPurchases.slice(0, apHistoryLimit).map((p: any) => (
+                                            <tr key={`purchase-${p.id}`} onClick={() => setSelectedHistoryItem({ ...p, historyType: 'AP' })} className="hover:bg-slate-50/70 transition-colors cursor-pointer">
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                                                    {isClient && p.updatedAt ? format(new Date(p.updatedAt), "dd/MM/yy") : "..."}
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <div className="font-semibold text-slate-900 text-xs truncate">{p.receivedFrom}</div>
+                                                    <div className="text-[11px] text-slate-500 mt-0.5">
+                                                        Pembayaran Supplier • {p.createdBy?.name || 'Finance'}
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{p.receiptNumber}</td>
+                                                <td className="px-4 py-3 text-center whitespace-nowrap">
+                                                    <span className="px-2 py-0.5 rounded text-[11px] font-medium border bg-rose-50 text-rose-700 border-rose-200">PEMBAYARAN</span>
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-semibold font-mono tabular-nums text-xs text-rose-700 whitespace-nowrap">
+                                                    <div>{formatCurrency(Number(p.paidAmount || p.total))}</div>
+                                                    {Number(p.paidAmount || 0) > Number(p.total || 0) && (
+                                                        <div className="text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded inline-block mt-1">
+                                                            +Lebih {formatCurrency(Number(p.paidAmount) - Number(p.total))}
+                                                        </div>
                                                     )}
-                                                </tr>
-                                            ))}
-                                            {filteredSettledPurchases.length === 0 && (
-                                                <tr>
-                                                    <td colSpan={isAdminOrFinance ? 6 : 5} className="px-8 py-12 text-center text-slate-400 italic font-medium uppercase tracking-widest text-[10px]">No settled AP invoices found for {apHistoryMonth === "ALL" ? "all months" : "selected month"}</td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                    {filteredSettledPurchases.length > apHistoryLimit && (
-                                        <div className="py-4 text-center border-t border-rose-50">
-                                            <button
-                                                onClick={() => setApHistoryLimit(prev => prev + 50)}
-                                                className="px-5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-black text-[10px] uppercase tracking-widest rounded-xl transition-all"
-                                            >
-                                                Muat Lebih Banyak AP ({Math.min(apHistoryLimit, filteredSettledPurchases.length)} / {filteredSettledPurchases.length})
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
+                                                </td>
+                                                {isAdminOrFinance && (
+                                                    <td className="px-4 py-3 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                                                        <div className="flex items-center justify-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenEditPayment(p, 'PURCHASE')}
+                                                                className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-medium rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                                                title="Edit Pembayaran"
+                                                            >
+                                                                <Pencil className="h-3 w-3" /> Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (confirm(`Batalkan pembayaran hutang ini? Status akan kembali ke CREDIT.`)) {
+                                                                        const id = p.id;
+                                                                        setLoading(id);
+                                                                        callAction("editSettledPayment", 'PURCHASE', id, 0, new Date(), "")
+                                                                            .then(() => { alert("Pembayaran berhasil dibatalkan."); router.refresh(); })
+                                                                            .catch(() => alert("Gagal membatalkan pembayaran."))
+                                                                            .finally(() => setLoading(null));
+                                                                    }
+                                                                }}
+                                                                className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-medium rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                                                title="Batal Pembayaran"
+                                                            >
+                                                                <X className="h-3 w-3" /> Batal
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        ))}
+                                        {filteredSettledPurchases.length === 0 && (
+                                            <tr>
+                                                <td colSpan={isAdminOrFinance ? 6 : 5} className="px-4 py-8 text-center text-slate-400 text-xs">
+                                                    Tidak ada riwayat pembayaran hutang untuk periode ini.
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                                {filteredSettledPurchases.length > apHistoryLimit && (
+                                    <div className="py-3 text-center border-t border-slate-200 bg-slate-50/50">
+                                        <button
+                                            type="button"
+                                            onClick={() => setApHistoryLimit(prev => prev + 50)}
+                                            className="px-4 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs rounded-lg cursor-pointer"
+                                        >
+                                            Muat Lebih Banyak ({Math.min(apHistoryLimit, filteredSettledPurchases.length)} / {filteredSettledPurchases.length})
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
                         {/* Operational Transactions Section */}
-                        <div className="space-y-6 pt-6 border-t border-slate-100">
-                            <div className="flex items-center gap-3 px-1">
-                                <div className="h-8 w-1 bg-blue-500 rounded-full" />
-                                <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest">Operational & Cash Movements</h3>
-                            </div>
-                            <div className="overflow-x-auto custom-scrollbar">
-                                <table className="w-full text-sm text-left min-w-[1000px] table-fixed hidden md:table">
-                                    <thead className="bg-slate-50/50 text-slate-400 border-b border-slate-100 text-[10px] uppercase tracking-[0.2em] font-black">
+                        <div className="space-y-3 pt-4 border-t border-slate-200">
+                            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700">Transaksi Operasional &amp; Mutasi Kas</h4>
+                            <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-lg">
+                                <table className="w-full text-sm text-left min-w-[920px] table-fixed hidden md:table">
+                                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
                                         <tr>
-                                            <th className="px-8 py-5 w-32 tracking-[0.3em]">Tgl Log</th>
-                                            <th className="px-8 py-5">Main Description</th>
-                                            <th className="px-8 py-5 w-40">Entry Type</th>
-                                            <th className="px-8 py-5 w-40 text-right">Magnitude</th>
-                                            <th className="px-8 py-5 w-48">Logged By</th>
-                                            {isAdminOrFinance && <th className="px-8 py-5 text-center w-28">Actions</th>}
+                                            <th className="px-4 py-3 w-28">Tanggal</th>
+                                            <th className="px-4 py-3">Keterangan / Referensi</th>
+                                            <th className="px-4 py-3 w-32">Tipe</th>
+                                            <th className="px-4 py-3 w-40 text-right">Nominal</th>
+                                            <th className="px-4 py-3 w-40">Dicatat Oleh</th>
+                                            {isAdminOrFinance && <th className="px-4 py-3 text-center w-24">Aksi</th>}
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-50 text-slate-700">
+                                    <tbody className="divide-y divide-slate-100 text-slate-700">
                                         {Array.isArray(transactions) && transactions.slice(0, txHistoryLimit).map((tx: any) => (
-                                            <tr key={tx.id} className="hover:bg-slate-50/80 transition-all">
-                                                <td className="px-8 py-5 font-mono text-slate-400 font-bold tabular-nums">
+                                            <tr key={tx.id} className="hover:bg-slate-50/70 transition-colors">
+                                                <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
                                                     {isClient && tx.date ? format(new Date(tx.date), "dd/MM/yy") : "..."}
                                                 </td>
-                                                <td className="px-8 py-5">
-                                                    <div className="font-black text-slate-900 tracking-tight leading-none mb-1.5 truncate max-w-[400px]">{tx.description}</div>
-                                                    <div className="text-[9px] text-slate-400 font-black font-mono uppercase tracking-widest">REF: {tx.referenceNumber || 'INTERNAL'}</div>
+                                                <td className="px-4 py-3">
+                                                    <div className="font-semibold text-slate-900 text-xs truncate max-w-[400px]">{tx.description}</div>
+                                                    <div className="text-[11px] text-slate-400 font-mono mt-0.5">Ref: {tx.referenceNumber || 'INTERNAL'}</div>
                                                 </td>
-                                                <td className="px-8 py-5">
+                                                <td className="px-4 py-3">
                                                     <span className={cn(
-                                                        "px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
-                                                        tx.amount >= 0 ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-blue-50 text-blue-600 border-blue-100"
+                                                        "px-2 py-0.5 rounded text-[11px] font-medium border",
+                                                        tx.amount >= 0 ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-blue-50 text-blue-700 border-blue-200"
                                                     )}>
                                                         {tx.transactionType || (tx.amount >= 0 ? 'IN' : 'OUT')}
                                                     </span>
                                                 </td>
                                                 <td className={cn(
-                                                    "px-8 py-5 text-right font-black font-mono tabular-nums tracking-tighter text-base",
-                                                    tx.amount >= 0 ? "text-slate-900" : "text-rose-500"
+                                                    "px-4 py-3 text-right font-semibold font-mono tabular-nums text-xs",
+                                                    tx.amount >= 0 ? "text-slate-900" : "text-rose-700"
                                                 )}>
                                                     {formatCurrency(Math.abs(Number(tx.amount)))}
                                                 </td>
-                                                <td className="px-8 py-5">
-                                                    <div className="text-[10px] font-black text-slate-600 uppercase tracking-widest">{tx.createdBy?.name || 'Authorized'}</div>
+                                                <td className="px-4 py-3">
+                                                    <div className="text-xs text-slate-700">{tx.createdBy?.name || 'System'}</div>
                                                 </td>
                                                 {isAdminOrFinance && (
-                                                    <td className="px-8 py-5 text-center">
+                                                    <td className="px-4 py-3 text-center">
                                                         <div className="flex items-center justify-center gap-1">
                                                             <button
+                                                                type="button"
                                                                 onClick={() => {
                                                                     setEditingTransaction(tx);
                                                                     setShowModal(true);
                                                                 }}
-                                                                className="p-2 text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
+                                                                className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                                                                 title="Edit Transaksi"
                                                             >
-                                                                <Pencil className="h-4 w-4" />
+                                                                <Pencil className="h-3.5 w-3.5" />
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleDelete(tx.id, false)}
-                                                                className="p-2 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
+                                                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
                                                                 title="Hapus Transaksi"
                                                             >
-                                                                <Trash2 className="h-4 w-4" />
+                                                                <Trash2 className="h-3.5 w-3.5" />
                                                             </button>
                                                         </div>
                                                     </td>
@@ -3037,12 +3043,13 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </tbody>
                                 </table>
                                 {Array.isArray(transactions) && transactions.length > txHistoryLimit && (
-                                    <div className="py-4 text-center border-t border-slate-100">
+                                    <div className="py-3 text-center border-t border-slate-200 bg-slate-50/50">
                                         <button
+                                            type="button"
                                             onClick={() => setTxHistoryLimit(prev => prev + 50)}
-                                            className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-[10px] uppercase tracking-widest rounded-xl transition-all"
+                                            className="px-4 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs rounded-lg cursor-pointer"
                                         >
-                                            Muat Lebih Banyak Transaksi ({Math.min(txHistoryLimit, transactions.length)} / {transactions.length})
+                                            Muat Lebih Banyak ({Math.min(txHistoryLimit, transactions.length)} / {transactions.length})
                                         </button>
                                     </div>
                                 )}
@@ -3052,73 +3059,66 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 )}
 
                 {activeTab === "tax_efaktur" && (
-                    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                        {/* Header Tax */}
-                        <div className="bg-gradient-to-br from-slate-900 to-slate-800 rounded-3xl p-8 text-white shadow-xl relative overflow-hidden">
-                            <div className="absolute top-0 right-0 w-64 h-64 bg-primary/20 rounded-full blur-[80px] -translate-y-1/2 translate-x-1/3"></div>
-                            <div className="relative z-10 flex flex-col md:flex-row gap-8 justify-between">
-                                <div className="space-y-2">
-                                    <h3 className="text-sm font-black uppercase tracking-[0.2em] text-slate-400">Rekonsiliasi Pajak (Bulan Ini)</h3>
-                                    <p className="text-3xl font-black">
-                                        {formatCurrency(Math.abs(kurangLebihBayar))}
-                                    </p>
-                                    <div className={cn(
-                                        "inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider",
-                                        kurangLebihBayar > 0 ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/20 text-emerald-300"
-                                    )}>
-                                        {kurangLebihBayar > 0 ? "Kurang Bayar (Hutang PPN)" : "Lebih Bayar (Kompensasi)"}
-                                    </div>
+                    <div className="p-5 space-y-5">
+                        {/* Tax Summary */}
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
+                            <div>
+                                <p className="text-xs font-medium text-slate-500">Rekonsiliasi PPN Bulan Berjalan</p>
+                                <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+                                    {formatCurrency(Math.abs(kurangLebihBayar))}
+                                </p>
+                                <span className={cn(
+                                    "inline-flex items-center px-2.5 py-0.5 rounded text-[11px] font-medium border mt-2",
+                                    kurangLebihBayar > 0 ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                )}>
+                                    {kurangLebihBayar > 0 ? "Kurang Bayar (Hutang PPN)" : "Lebih Bayar (Kompensasi)"}
+                                </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 w-full md:w-auto">
+                                <div className="bg-white rounded-lg p-3.5 min-w-[170px] border border-slate-200">
+                                    <div className="text-[11px] font-medium text-slate-500">PPN Keluaran</div>
+                                    <div className="text-sm font-bold font-mono text-slate-900 mt-1 tabular-nums">{formatCurrency(ppnKeluaran)}</div>
                                 </div>
-                                <div className="flex gap-4">
-                                    <div className="bg-white/10 rounded-2xl p-4 min-w-[160px] border border-white/5">
-                                        <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">PPN Keluaran</div>
-                                        <div className="text-lg font-black text-blue-300">{formatCurrency(ppnKeluaran)}</div>
-                                    </div>
-                                    <div className="bg-white/10 rounded-2xl p-4 min-w-[160px] border border-white/5">
-                                        <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">PPN Masukan (Kredit)</div>
-                                        <div className="text-lg font-black text-amber-300">{formatCurrency(ppnMasukan)}</div>
-                                    </div>
+                                <div className="bg-white rounded-lg p-3.5 min-w-[170px] border border-slate-200">
+                                    <div className="text-[11px] font-medium text-slate-500">PPN Masukan (Kredit)</div>
+                                    <div className="text-sm font-bold font-mono text-slate-900 mt-1 tabular-nums">{formatCurrency(ppnMasukan)}</div>
                                 </div>
                             </div>
                         </div>
 
                         {/* Export Buttons */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div className="erp-card p-6 bg-white border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="rounded-xl p-5 bg-white border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                                 <div>
-                                    <div className="flex items-center gap-3 mb-1">
-                                        <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-                                            <ArrowUpCircle className="h-5 w-5" />
-                                        </div>
-                                        <h4 className="font-black text-slate-900 uppercase tracking-tight text-sm">Faktur Keluaran</h4>
+                                    <div className="flex items-center gap-2.5 mb-1">
+                                        <ArrowUpCircle className="h-4 w-4 text-blue-700" />
+                                        <h4 className="font-semibold text-slate-900 text-sm">Faktur Pajak Keluaran</h4>
                                     </div>
-                                    <p className="text-xs text-slate-500 pl-11">Download CSV format e-Faktur DJP untuk transaksi Penjualan.</p>
+                                    <p className="text-xs text-slate-500">Unduh file CSV format e-Faktur DJP untuk transaksi Penjualan.</p>
                                 </div>
-                                <a 
-                                    href={`/api/reports/e-faktur?type=keluaran&month=${currentMonth + 1}&year=${currentYear}`} 
+                                <a
+                                    href={`/api/reports/e-faktur?type=keluaran&month=${currentMonth + 1}&year=${currentYear}`}
                                     download
-                                    className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all"
+                                    className="h-9 px-4 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium transition-colors"
                                 >
-                                    <Download className="h-4 w-4" /> CSV Keluaran
+                                    <Download className="h-3.5 w-3.5" /> CSV Keluaran
                                 </a>
                             </div>
 
-                            <div className="erp-card p-6 bg-white border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                            <div className="rounded-xl p-5 bg-white border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                                 <div>
-                                    <div className="flex items-center gap-3 mb-1">
-                                        <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
-                                            <ArrowDownCircle className="h-5 w-5" />
-                                        </div>
-                                        <h4 className="font-black text-slate-900 uppercase tracking-tight text-sm">Faktur Masukan</h4>
+                                    <div className="flex items-center gap-2.5 mb-1">
+                                        <ArrowDownCircle className="h-4 w-4 text-amber-700" />
+                                        <h4 className="font-semibold text-slate-900 text-sm">Faktur Pajak Masukan</h4>
                                     </div>
-                                    <p className="text-xs text-slate-500 pl-11">Download CSV format e-Faktur DJP untuk transaksi Pembelian (Bisa Dikreditkan).</p>
+                                    <p className="text-xs text-slate-500">Unduh file CSV format e-Faktur DJP untuk transaksi Pembelian (Kredit).</p>
                                 </div>
-                                <a 
-                                    href={`/api/reports/e-faktur?type=masukan&month=${currentMonth + 1}&year=${currentYear}`} 
+                                <a
+                                    href={`/api/reports/e-faktur?type=masukan&month=${currentMonth + 1}&year=${currentYear}`}
                                     download
-                                    className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all"
+                                    className="h-9 px-4 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium transition-colors"
                                 >
-                                    <Download className="h-4 w-4" /> CSV Masukan
+                                    <Download className="h-3.5 w-3.5" /> CSV Masukan
                                 </a>
                             </div>
                         </div>
@@ -3510,18 +3510,18 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                                 
                                                                 <div className="flex flex-col gap-1 ml-2 shrink-0">
                                                                     {tx.isAmountMatch && (
-                                                                        <span className="px-2 py-0.5 rounded-full text-[8px] font-black bg-emerald-500 text-white uppercase tracking-wider whitespace-nowrap">
-                                                                            ✓ Nominal Sama
+                                                                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                                                            Nominal Sama
                                                                         </span>
                                                                     )}
                                                                     {tx.isAmountClose && !tx.isAmountMatch && (
-                                                                        <span className="px-2 py-0.5 rounded-full text-[8px] font-black bg-amber-400 text-white uppercase tracking-wider whitespace-nowrap">
-                                                                            ≈ Nominal Mirip
+                                                                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                                                            Nominal Mendekati
                                                                         </span>
                                                                     )}
                                                                     {tx.hasNameMatch && (
-                                                                        <span className="px-2 py-0.5 rounded-full text-[8px] font-black bg-blue-100 text-blue-700 uppercase tracking-wider whitespace-nowrap">
-                                                                            ✓ Nama Cocok
+                                                                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
+                                                                            Nama Cocok
                                                                         </span>
                                                                     )}
                                                                 </div>
@@ -3561,31 +3561,31 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 )}
             </div>
 
-            {/* Partner Summaries & Insights */}
+            {/* Partner Balances */}
             {(activeTab === "ap" || activeTab === "ar") && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    <div className="lg:col-span-2 erp-card overflow-hidden bg-white/40">
-                        <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-                            <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em]">
-                                {activeTab === "ap" ? "Top Creditor Entities" : "Top Debtors / Active Accounts"}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+                        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                            <h3 className="text-sm font-semibold text-slate-900">
+                                {activeTab === "ap" ? "Ringkasan Saldo Supplier (AP)" : "Ringkasan Saldo Pelanggan (AR)"}
                             </h3>
-                            <button className="text-[10px] font-black text-primary uppercase tracking-widest hover:underline">View All Balances</button>
+                            <span className="text-xs text-slate-500">8 mitra saldo terbesar</span>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm text-left">
-                                <thead className="bg-slate-50/50 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                                     <tr>
-                                        <th className="px-8 py-4">Counterparty</th>
-                                        <th className="px-8 py-4 text-right">Commitment Value</th>
+                                        <th className="px-5 py-2.5">Nama Mitra</th>
+                                        <th className="px-5 py-2.5 text-right">Saldo Berjalan</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-50">
+                                <tbody className="divide-y divide-slate-100">
                                     {(activeTab === "ap" ? vendors : customers).slice(0, 8).map((v: any) => (
-                                        <tr key={v.id} className="hover:bg-white/60 transition-colors">
-                                            <td className="px-8 py-4 font-bold text-slate-700">{v.name}</td>
+                                        <tr key={v.id} className="hover:bg-slate-50/70 transition-colors">
+                                            <td className="px-5 py-3 text-xs font-medium text-slate-800">{v.name}</td>
                                             <td className={cn(
-                                                "px-8 py-4 text-right font-black font-mono tabular-nums tracking-tighter",
-                                                activeTab === "ap" ? "text-rose-500" : "text-emerald-500"
+                                                "px-5 py-3 text-right font-semibold font-mono text-xs tabular-nums",
+                                                activeTab === "ap" ? "text-rose-700" : "text-emerald-700"
                                             )}>
                                                 {formatCurrency(v.balance || 0)}
                                             </td>
@@ -3595,24 +3595,26 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             </table>
                         </div>
                     </div>
-                    
-                    {/* Visual Insight Card (placeholder for future charts) */}
-                    <div className="erp-card p-8 bg-slate-900 text-white relative overflow-hidden flex flex-col justify-between">
-                        <div className="absolute top-0 right-0 p-8 opacity-10">
-                            <Banknote className="h-40 w-40" />
+
+                    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col justify-between">
+                        <div>
+                            <p className="text-xs font-medium text-slate-500">Ringkasan Posisi</p>
+                            <h4 className="text-base font-bold text-slate-900 mt-0.5">
+                                {activeTab === "ap" ? "Kewajiban Pembayaran (AP)" : "Tagihan Berjalan (AR)"}
+                            </h4>
                         </div>
-                        <div className="relative z-10">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Liquidity Snapshot</p>
-                            <h4 className="text-2xl font-black tracking-tight">{activeTab === "ap" ? 'Liability Portfolio' : 'Receivable Health'}</h4>
-                        </div>
-                        <div className="relative z-10 mt-12 space-y-6">
-                            <div className="flex justify-between items-end border-b border-white/10 pb-4">
-                                <span className="text-xs font-bold text-slate-400">Aging {">"} 30 Days</span>
-                                <span className="text-xl font-black tabular-nums">{formatCurrency(0)}</span>
+                        <div className="mt-6 space-y-3 text-xs">
+                            <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+                                <span className="text-slate-500">{activeTab === "ap" ? "Jatuh Tempo (14 hr+)" : "Overdue (30 hr+)"}</span>
+                                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                                    {formatCurrency(activeTab === "ap" ? dueSoonAP : overdueAR)}
+                                </span>
                             </div>
-                            <div className="flex justify-between items-end border-b border-white/10 pb-4">
-                                <span className="text-xs font-bold text-slate-400">Due This Week</span>
-                                <span className="text-xl font-black tabular-nums">{formatCurrency(activeTab === "ap" ? totalHutang : totalPiutang)}</span>
+                            <div className="flex justify-between items-center border-b border-slate-100 pb-2.5">
+                                <span className="text-slate-500">Total Belum Lunas</span>
+                                <span className="font-mono font-bold text-slate-900 tabular-nums">
+                                    {formatCurrency(activeTab === "ap" ? totalHutang : totalPiutang)}
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -3621,15 +3623,15 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
             {/* Account Matrix for Ledger */}
             {activeTab === "ledger" && (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 px-1">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                     {Array.isArray(accounts) && accounts.map((account: any) => (
-                        <div key={account.id} className="erp-card p-5 bg-white/60 hover:border-primary/40 transition-all group cursor-pointer border-slate-200/50">
-                            <div className="flex justify-between items-start mb-4">
-                                <div className="text-[9px] font-black font-mono text-slate-400 uppercase tracking-widest bg-slate-100 px-1.5 py-0.5 rounded-md group-hover:bg-primary group-hover:text-white transition-colors">{account.code}</div>
-                                <Wallet className="h-3.5 w-3.5 text-slate-300 group-hover:text-primary transition-colors" />
+                        <div key={account.id} className="rounded-lg border border-slate-200 bg-white p-3.5 hover:border-slate-300 transition-colors">
+                            <div className="flex justify-between items-center mb-2">
+                                <span className="text-[11px] font-mono font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">{account.code}</span>
+                                <Wallet className="h-3.5 w-3.5 text-slate-400" />
                             </div>
-                            <h3 className="text-[11px] font-black text-slate-800 leading-tight mb-2 uppercase tracking-tight line-clamp-1">{account.name}</h3>
-                            <p className="text-sm font-black font-mono text-slate-900 tracking-tighter tabular-nums">{formatCurrency(account.balance || 0)}</p>
+                            <h3 className="text-xs font-medium text-slate-700 truncate mb-1" title={account.name}>{account.name}</h3>
+                            <p className="text-sm font-bold font-mono text-slate-900 tabular-nums">{formatCurrency(account.balance || 0)}</p>
                         </div>
                     ))}
                 </div>
@@ -3649,111 +3651,89 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             />
 
             {showPreview && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-300" onClick={() => setShowPreview(false)} />
-                    <div className="relative w-full max-w-6xl bg-white rounded-[3rem] shadow-2xl overflow-hidden h-[90vh] flex flex-col animate-in zoom-in-95 duration-300">
-                        <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50 flex-shrink-0">
-                            <div className="flex items-center gap-4">
-                                <div className="p-3 bg-white rounded-2xl shadow-sm border border-slate-100 text-primary">
-                                    <Eye className="h-5 w-5" />
-                                </div>
-                                <div>
-                                    <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight">{previewTitle}</h3>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Internal Verification Engine</p>
-                                </div>
-                            </div>
-                            <button onClick={() => setShowPreview(false)} className="p-3 hover:bg-white hover:text-rose-500 rounded-2xl transition-all"><X className="h-6 w-6" /></button>
-                        </div>
-                        <div className="flex-1 overflow-auto p-12 custom-scrollbar">
-                            <ReportPreviewModal
-                                title={previewTitle}
-                                data={previewData}
-                                onClose={() => setShowPreview(false)}
-                                onExport={handleExport}
-                            />
-                        </div>
-                    </div>
-                </div>
+                <ReportPreviewModal
+                    title={previewTitle}
+                    data={previewData}
+                    onClose={() => setShowPreview(false)}
+                    onExport={handleExport}
+                />
             )}
 
             {selectedHistoryItem && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-300" onClick={() => setSelectedHistoryItem(null)} />
-                    <div className="relative w-full max-w-4xl bg-white rounded-[3rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
-                        <div className={cn(
-                            "p-8 border-b border-slate-100 flex items-center justify-between",
-                            selectedHistoryItem.historyType === 'AR' ? "bg-emerald-50/50" : "bg-rose-50/50"
-                        )}>
-                            <div className="flex items-center gap-4">
-                                <div className={cn(
-                                    "p-3 rounded-2xl shadow-sm border",
-                                    selectedHistoryItem.historyType === 'AR' ? "bg-white text-emerald-600 border-emerald-100" : "bg-white text-rose-600 border-rose-100"
+                    <div className="absolute inset-0 bg-slate-900/50" onClick={() => setSelectedHistoryItem(null)} />
+                    <div className="relative w-full max-w-4xl bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden">
+                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
+                            <div className="flex items-center gap-3">
+                                <span className={cn(
+                                    "px-2 py-0.5 rounded text-[11px] font-medium border",
+                                    selectedHistoryItem.historyType === 'AR' ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200"
                                 )}>
-                                    <Clock className="h-5 w-5" />
+                                    {selectedHistoryItem.historyType === 'AR' ? 'Piutang (AR)' : 'Hutang (AP)'}
+                                </span>
+                                <h3 className="text-base font-semibold text-slate-900">
+                                    {selectedHistoryItem.historyType === 'AR' ? 'Detail Pelunasan Piutang' : 'Detail Pembayaran Hutang'}
+                                </h3>
+                            </div>
+                            <button type="button" onClick={() => setSelectedHistoryItem(null)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"><X className="h-4 w-4" /></button>
+                        </div>
+
+                        <div className="p-6 space-y-5 overflow-y-auto max-h-[70vh] custom-scrollbar">
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                                <div>
+                                    <p className="text-[11px] text-slate-500">No. Dokumen</p>
+                                    <p className="font-mono text-xs font-semibold text-slate-900 mt-0.5">{selectedHistoryItem.deliveryNumber || selectedHistoryItem.receiptNumber}</p>
                                 </div>
                                 <div>
-                                    <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight">{selectedHistoryItem.historyType === 'AR' ? 'AR Settlement Detail' : 'AP Settlement Detail'}</h3>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Verified History Log</p>
+                                    <p className="text-[11px] text-slate-500">Mitra</p>
+                                    <p className="text-xs font-semibold text-slate-900 mt-0.5">{selectedHistoryItem.buyerName || selectedHistoryItem.receivedFrom}</p>
                                 </div>
-                            </div>
-                            <button onClick={() => setSelectedHistoryItem(null)} className="p-3 hover:bg-white hover:text-rose-500 rounded-2xl transition-all"><X className="h-6 w-6" /></button>
-                        </div>
-                        
-                        <div className="p-10 space-y-8 overflow-y-auto max-h-[70vh] custom-scrollbar">
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                                <div className="space-y-1">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Doc Number</p>
-                                    <p className="font-black text-slate-900">{selectedHistoryItem.deliveryNumber || selectedHistoryItem.receiptNumber}</p>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Tanggal Lunas</p>
+                                    <p className="text-xs font-mono font-semibold text-slate-900 mt-0.5">{selectedHistoryItem.updatedAt ? format(new Date(selectedHistoryItem.updatedAt), "dd MMMM yyyy") : "-"}</p>
                                 </div>
-                                <div className="space-y-1">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Counterparty</p>
-                                    <p className="font-black text-slate-900">{selectedHistoryItem.buyerName || selectedHistoryItem.receivedFrom}</p>
-                                </div>
-                                <div className="space-y-1">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Settlement Date</p>
-                                    <p className="font-black text-slate-900">{selectedHistoryItem.updatedAt ? format(new Date(selectedHistoryItem.updatedAt), "dd MMMM yyyy") : "-"}</p>
-                                </div>
-                                <div className="space-y-1">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Verified By</p>
-                                    <p className="font-black text-emerald-600">{selectedHistoryItem.createdBy?.name || 'Finance Authorized'}</p>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Diverifikasi Oleh</p>
+                                    <p className="text-xs font-semibold text-emerald-700 mt-0.5">{selectedHistoryItem.createdBy?.name || 'Finance'}</p>
                                 </div>
                             </div>
 
-                            <div className="erp-card overflow-hidden">
+                            <div className="border border-slate-200 rounded-lg overflow-hidden">
                                 <table className="w-full text-sm">
-                                    <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                    <thead className="bg-slate-50 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                                         <tr>
-                                            <th className="px-6 py-4 text-left">Product SKU & Name</th>
-                                            <th className="px-6 py-4 text-center">Qty</th>
-                                            <th className="px-6 py-4 text-right">Price</th>
-                                            <th className="px-6 py-4 text-right">Subtotal</th>
+                                            <th className="px-4 py-3 text-left">SKU &amp; Nama Barang</th>
+                                            <th className="px-4 py-3 text-center">Qty</th>
+                                            <th className="px-4 py-3 text-right">Harga</th>
+                                            <th className="px-4 py-3 text-right">Subtotal</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {selectedHistoryItem.items?.map((item: any, idx: number) => (
                                             <tr key={idx}>
-                                                <td className="px-6 py-4">
-                                                    <div className="font-black font-mono text-slate-900 leading-none mb-1">{item.product?.sku}</div>
-                                                    <div className="text-[10px] font-bold text-slate-400 uppercase truncate max-w-[250px]">{item.product?.name}</div>
+                                                <td className="px-4 py-3">
+                                                    <div className="font-mono text-xs font-semibold text-slate-900">{item.product?.sku}</div>
+                                                    <div className="text-[11px] text-slate-500 truncate max-w-[260px]">{item.product?.name}</div>
                                                 </td>
-                                                <td className="px-6 py-4 text-center font-black font-mono tabular-nums">{item.quantity} {item.uom || item.product?.uom}</td>
-                                                <td className="px-6 py-4 text-right font-black font-mono tabular-nums text-slate-500">{formatCurrency(Number(item.purchasePrice || item.salesPrice || 0))}</td>
-                                                <td className="px-6 py-4 text-right font-black font-mono tabular-nums text-slate-900">{formatCurrency(Number(item.quantity) * Number(item.purchasePrice || item.salesPrice || 0))}</td>
+                                                <td className="px-4 py-3 text-center font-mono text-xs tabular-nums">{item.quantity} {item.uom || item.product?.uom}</td>
+                                                <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-slate-600">{formatCurrency(Number(item.purchasePrice || item.salesPrice || 0))}</td>
+                                                <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-slate-900">{formatCurrency(Number(item.quantity) * Number(item.purchasePrice || item.salesPrice || 0))}</td>
                                             </tr>
                                         ))}
                                     </tbody>
-                                    <tfoot className="bg-slate-50/50 font-black">
+                                    <tfoot className="bg-slate-50 border-t border-slate-200">
                                         <tr>
-                                            <td colSpan={3} className="px-6 py-4 text-right text-slate-500 uppercase text-[10px]">Grand Total Settled</td>
-                                            <td className="px-6 py-4 text-right font-mono text-lg tracking-tighter text-slate-900">{formatCurrency(Number(selectedHistoryItem.total || selectedHistoryItem.grandTotal || 0))}</td>
+                                            <td colSpan={3} className="px-4 py-3 text-right text-slate-600 text-xs font-semibold">Total Nilai Dokumen</td>
+                                            <td className="px-4 py-3 text-right font-mono text-sm font-bold text-slate-900">{formatCurrency(Number(selectedHistoryItem.total || selectedHistoryItem.grandTotal || 0))}</td>
                                         </tr>
                                     </tfoot>
                                 </table>
                             </div>
                         </div>
                         {(selectedHistoryItem.historyType === 'AR' || selectedHistoryItem.historyType === 'AP') && isAdminOrFinance && (
-                            <div className="bg-slate-50 px-10 py-6 border-t border-slate-100 flex items-center justify-end gap-3">
+                            <div className="bg-slate-50 px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-2.5">
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         const isAR = selectedHistoryItem.historyType === 'AR';
                                         const type = isAR ? 'SALE' : 'PURCHASE';
@@ -3771,13 +3751,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                 .finally(() => setLoading(null));
                                         }
                                     }}
-                                    className="px-6 py-3 border-2 border-rose-100 hover:border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-black rounded-2xl transition-all uppercase tracking-widest"
+                                    className="h-9 px-4 border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
                                 >
                                     Batal Pelunasan
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={() => handleOpenEditPayment(selectedHistoryItem, selectedHistoryItem.historyType === 'AR' ? 'SALE' : 'PURCHASE')}
-                                    className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black rounded-2xl transition-all uppercase tracking-widest shadow-lg shadow-emerald-500/20"
+                                    className="h-9 px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg transition-colors cursor-pointer"
                                 >
                                     Edit Pelunasan
                                 </button>
@@ -3794,142 +3775,138 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 const currentAmount = Number(editPaymentAmount) || 0;
                 const overpayment = Math.max(0, currentAmount - remaining);
                 const isLunas = currentAmount >= remaining;
-                const isValid = currentAmount >= 0; // 0 = batal, > remaining = kelebihan bayar
+                const isValid = currentAmount >= 0;
                 const isAR = editPaymentModal.type === "SALE";
 
                 return (
-                    <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
+                    <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-4 bg-slate-900/50">
                         <div className="absolute inset-0" onClick={() => setEditPaymentModal(null)} />
-                        <div className="relative w-full max-w-lg bg-white rounded-[2.5rem] shadow-2xl overflow-hidden animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-300">
-                            {/* Visual Header */}
-                            <div className={cn("p-8 text-white relative", isAR ? "bg-emerald-950" : "bg-rose-950")}>
-                                <div className="absolute top-0 right-0 p-8 opacity-10">
-                                    <Banknote className="h-24 w-24" />
+                        <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto custom-scrollbar bg-white rounded-xl border border-slate-200 shadow-2xl">
+                            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h3 className="text-base font-semibold text-slate-900">
+                                            {isAR ? "Edit Pelunasan Piutang" : "Edit Pembayaran Hutang"}
+                                        </h3>
+                                        <span className={cn("px-2 py-0.5 rounded text-[11px] font-medium border", isAR ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200")}>
+                                            {isAR ? "AR" : "AP"}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-0.5">Penyesuaian nominal, rekening bank, atau tanggal posting</p>
                                 </div>
-                                <div className="relative z-10">
-                                    <h3 className="text-2xl font-black tracking-tight uppercase">{isAR ? 'Edit Pelunasan Piutang' : 'Edit Pembayaran Hutang'}</h3>
-                                    <p className={cn("text-[10px] font-black uppercase tracking-[0.2em] mt-1", isAR ? "text-emerald-400" : "text-rose-400")}>
-                                        {isAR ? 'Adjust Settled AR details' : 'Adjust Settled AP details'}
-                                    </p>
-                                </div>
+                                <button type="button" onClick={() => setEditPaymentModal(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+                                    <X className="h-4 w-4" />
+                                </button>
                             </div>
 
-                            <div className="p-8 space-y-8">
-                                {/* Account Context Cards */}
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-between h-20">
-                                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                                            {isAR ? 'No. SJ / Invoice' : 'No. LPB / Invoice'}
-                                        </span>
-                                        <span className="text-[11px] font-black text-slate-900 leading-tight">{editPaymentModal.deliveryNumber}</span>
+                            <div className="p-6 space-y-5">
+                                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                                    <div>
+                                        <span className="text-[11px] text-slate-500 block">{isAR ? "No. SJ / Invoice" : "No. LPB / Invoice"}</span>
+                                        <span className="text-xs font-mono font-semibold text-slate-900 mt-0.5 block">{editPaymentModal.deliveryNumber}</span>
                                     </div>
-                                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-between h-20">
-                                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                                            {isAR ? 'Buyer' : 'Supplier'}
-                                        </span>
-                                        <span className="text-[11px] font-black text-slate-900 leading-tight">{editPaymentModal.buyerName}</span>
+                                    <div>
+                                        <span className="text-[11px] text-slate-500 block">{isAR ? "Pelanggan" : "Supplier"}</span>
+                                        <span className="text-xs font-semibold text-slate-900 mt-0.5 block">{editPaymentModal.buyerName}</span>
                                     </div>
                                 </div>
 
-                                {/* Financial Detail */}
-                                <div className="space-y-4">
-                                     <div className={cn("flex justify-between items-center p-6 rounded-[2rem] border border-dashed", 
-                                         isAR ? "bg-emerald-50/50 border-emerald-100 text-emerald-600" : "bg-rose-50/50 border-rose-100 text-rose-600"
-                                     )}>
-                                        <span className="text-[11px] font-black uppercase tracking-widest">Total Invoice</span>
-                                        <span className={cn("text-2xl font-black font-mono tabular-nums tracking-tighter", isAR ? "text-emerald-700" : "text-rose-700")}>
-                                            {formatCurrency(remaining)}
-                                        </span>
-                                    </div>
+                                <div className="flex justify-between items-center px-4 py-3 rounded-lg bg-slate-50 border border-slate-200">
+                                    <span className="text-xs font-medium text-slate-600">Total Tagihan Dokumen</span>
+                                    <span className="text-base font-bold font-mono tabular-nums text-slate-900">
+                                        {formatCurrency(remaining)}
+                                    </span>
+                                </div>
 
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Jumlah Pembayaran</label>
-                                        <div className="relative">
-                                            <span className="absolute left-6 top-1/2 -translate-y-1/2 text-lg font-black text-slate-300">Rp</span>
-                                            <input
-                                                type="number"
-                                                value={editPaymentAmount}
-                                                onChange={e => setEditPaymentAmount(e.target.value)}
-                                                className="w-full bg-slate-50 border-2 border-slate-100 rounded-[2rem] p-6 pl-14 text-2xl font-black font-mono text-slate-900 outline-none focus:border-primary transition-all shadow-inner"
-                                                placeholder="0.00"
-                                            />
+                                <div className="space-y-2">
+                                    <label className="text-xs font-medium text-slate-700 block">Jumlah Pembayaran</label>
+                                    <div className="relative">
+                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
+                                        <input
+                                            type="number"
+                                            value={editPaymentAmount}
+                                            onChange={e => setEditPaymentAmount(e.target.value)}
+                                            className="w-full h-11 bg-white border border-slate-300 rounded-lg pl-10 pr-3.5 text-base font-semibold font-mono text-slate-900 outline-none focus:border-slate-900"
+                                            placeholder="0"
+                                        />
+                                    </div>
+                                    {currentAmount > 0 && (
+                                        <div className="space-y-2 pt-1">
+                                            <p className={cn("text-xs font-medium", overpayment > 0 ? "text-indigo-700" : isLunas ? "text-emerald-700" : "text-slate-600")}>
+                                                {overpayment > 0
+                                                    ? `Status: Lunas penuh dengan kelebihan bayar ${formatCurrency(overpayment)}`
+                                                    : isLunas
+                                                        ? "Status: Lunas penuh"
+                                                        : <span>{isAR ? "Sisa Piutang" : "Sisa Hutang"}: <span className="font-mono font-semibold">{formatCurrency(remaining - currentAmount)}</span></span>}
+                                            </p>
+                                            {overpayment > 0 && (
+                                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-start gap-2 text-xs text-slate-600">
+                                                    <Info className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                                                    <span>
+                                                        Selisih kelebihan bayar sebesar <strong className="font-mono text-slate-900">{formatCurrency(overpayment)}</strong> akan otomatis dicatat di <strong>Kelebihan Bayar</strong> ({isAR ? "Akun 205 - Deposit Pelanggan" : "Akun 111 - Deposit Supplier"}).
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
-                                        {currentAmount > 0 && (
-                                            <div className="px-2 space-y-2">
-                                                <p className={cn("text-[10px] font-black uppercase tracking-widest px-2", overpayment > 0 ? "text-indigo-600" : isLunas ? "text-emerald-500" : "text-blue-500")}>
-                                                    {overpayment > 0
-                                                        ? `✓ Pelunasan Penuh • Kelebihan Bayar: ${formatCurrency(overpayment)}`
-                                                        : isLunas
-                                                            ? "✓ Pelunasan Penuh"
-                                                            : <span>{isAR ? 'Sisa Piutang' : 'Sisa Hutang'}: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
-                                                </p>
-                                                {overpayment > 0 && (
-                                                    <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold leading-relaxed">
-                                                        💡 Kelebihan bayar sebesar <span className="font-mono font-black">{formatCurrency(overpayment)}</span> akan otomatis dicatat di menu <strong>Kelebihan Bayar</strong> ({isAR ? "Deposit Pelanggan / Akun 205" : "Deposit Supplier / Akun 111"}).
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                        {currentAmount === 0 && (
-                                            <div className="px-4">
-                                                <p className="text-[10px] font-black uppercase tracking-widest text-rose-500">
-                                                    ⚠ Nilai 0 berarti membatalkan {isAR ? 'pelunasan' : 'pembayaran'} sepenuhnya.
-                                                </p>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="flex gap-2">
+                                    )}
+                                    {currentAmount === 0 && (
+                                        <p className="text-xs font-medium text-rose-600">
+                                            Nilai 0 akan membatalkan {isAR ? "pelunasan" : "pembayaran"} sepenuhnya dan menghapus jurnal terkait.
+                                        </p>
+                                    )}
+                                    <div className="flex gap-1.5 pt-1">
                                         {[0.25, 0.5, 0.75, 1].map((pct) => (
                                             <button
                                                 key={pct}
                                                 type="button"
                                                 onClick={() => setEditPaymentAmount(String(Math.round(remaining * pct)))}
-                                                className="px-3 py-2 bg-slate-100 text-slate-500 text-[10px] font-black rounded-xl hover:bg-slate-200 transition-colors uppercase tracking-[0.1em]"
+                                                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-md transition-colors cursor-pointer"
                                             >
-                                                {pct === 1 ? 'MAX' : `${pct * 100}%`}
+                                                {pct === 1 ? "100% (Lunas)" : `${pct * 100}%`}
                                             </button>
                                         ))}
                                     </div>
+                                </div>
 
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Status Pelunasan</label>
-                                        <div className="grid grid-cols-2 gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => setEditPaymentStatusChoice("PARTIAL")}
-                                                className={cn(
-                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
-                                                    editPaymentStatusChoice === "PARTIAL"
-                                                        ? "border-amber-500 bg-amber-50 text-amber-700 shadow-sm"
-                                                        : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
-                                                )}
-                                            >
-                                                <Clock className="h-3.5 w-3.5" />
-                                                <span>Belum Lunas (Parsial)</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setEditPaymentStatusChoice("PAID")}
-                                                className={cn(
-                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
-                                                    editPaymentStatusChoice === "PAID"
-                                                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 shadow-sm"
-                                                        : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
-                                                )}
-                                            >
-                                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                                <span>Sudah Lunas (PAID)</span>
-                                            </button>
-                                        </div>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-medium text-slate-700 block">Status Pembayaran</label>
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditPaymentStatusChoice("PARTIAL")}
+                                            className={cn(
+                                                "h-10 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
+                                                editPaymentStatusChoice === "PARTIAL"
+                                                    ? "border-amber-600 bg-amber-50 text-amber-800"
+                                                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                            )}
+                                        >
+                                            <Clock className="h-3.5 w-3.5" />
+                                            <span>Belum Lunas (Parsial)</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditPaymentStatusChoice("PAID")}
+                                            className={cn(
+                                                "h-10 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
+                                                editPaymentStatusChoice === "PAID"
+                                                    ? "border-emerald-700 bg-emerald-50 text-emerald-800"
+                                                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                            )}
+                                        >
+                                            <CheckCircle2 className="h-3.5 w-3.5" />
+                                            <span>Sudah Lunas (PAID)</span>
+                                        </button>
                                     </div>
+                                </div>
 
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Akun Bank / Kas</label>
-                                        <select 
-                                            value={editBankId} 
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="space-y-1.5">
+                                        <label className="text-xs font-medium text-slate-700 block">Akun Bank / Kas</label>
+                                        <select
+                                            value={editBankId}
                                             onChange={e => setEditBankId(e.target.value)}
-                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 text-[11px] font-black text-slate-900 uppercase tracking-[0.1em] outline-none focus:border-primary transition-all"
+                                            className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
                                         >
                                             <option value="">-- Pilih Rekening / Kas --</option>
                                             {accounts.filter(a => ['101', '106', '107', '108', '109'].includes(a.code) || a.id === editBankId).map(acc => (
@@ -3937,48 +3914,41 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             ))}
                                         </select>
                                     </div>
-
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Posting Date</label>
-                                        <div className="relative">
-                                            <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
-                                            <input
-                                                type="date"
-                                                value={editPaymentDate}
-                                                onChange={e => setEditPaymentDate(e.target.value)}
-                                                className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 pl-12 text-[11px] font-black font-mono text-slate-600 uppercase tracking-[0.2em] outline-none focus:border-primary transition-all"
-                                            />
-                                        </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-xs font-medium text-slate-700 block">Tanggal Posting</label>
+                                        <input
+                                            type="date"
+                                            value={editPaymentDate}
+                                            onChange={e => setEditPaymentDate(e.target.value)}
+                                            className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-mono text-slate-800 outline-none focus:border-slate-900"
+                                        />
                                     </div>
                                 </div>
+                            </div>
 
-                                <div className="flex gap-4 pt-4">
-                                    <button
-                                        type="button"
-                                        onClick={() => setEditPaymentModal(null)}
-                                        className="flex-1 py-4 text-[11px] font-black text-slate-400 uppercase tracking-widest hover:bg-slate-50 rounded-2xl transition-all"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={!isValid}
-                                        onClick={handleEditPaymentSubmit}
-                                        className={cn(
-                                            "flex-1 text-white text-[11px] font-black rounded-2xl uppercase tracking-widest py-4 shadow-xl disabled:opacity-50",
-                                            isAR ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20" : "bg-rose-600 hover:bg-rose-700 shadow-rose-500/20"
-                                        )}
-                                    >
-                                        Simpan Perubahan
-                                    </button>
-                                </div>
+                            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setEditPaymentModal(null)}
+                                    className="h-9 px-4 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!isValid}
+                                    onClick={handleEditPaymentSubmit}
+                                    className="h-9 px-5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer"
+                                >
+                                    Simpan Perubahan
+                                </button>
                             </div>
                         </div>
                     </div>
                 );
             })()}
 
-            {/* Unified Professional Payment Modal */}
+            {/* Unified Payment Modal */}
             {paymentModal && (() => {
                 if (!paymentModal) return null;
                 const remaining = Math.max(0, paymentModal.total - (paymentModal.alreadyPaid || 0));
@@ -4006,56 +3976,61 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                     : currentAmount > 0;
 
                 return (
-                    <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
+                    <div className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-4 bg-slate-900/50">
                         <div className="absolute inset-0" onClick={() => setPaymentModal(null)} />
-                        <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto custom-scrollbar bg-white rounded-[2.5rem] shadow-2xl animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-300">
-                            {/* Visual Header */}
-                            <div className={cn("p-8 text-white relative", isOverpayMode ? "bg-indigo-950" : isAR ? "bg-emerald-950" : "bg-rose-950")}>
-                                <div className="absolute top-0 right-0 p-8 opacity-10">
-                                    {isOverpayMode ? <Sparkles className="h-24 w-24" /> : <Banknote className="h-24 w-24" />}
-                                </div>
-                                <div className="relative z-10">
-                                    <h3 className="text-2xl font-black tracking-tight uppercase">
+                        <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto custom-scrollbar bg-white rounded-xl border border-slate-200 shadow-2xl">
+                            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h3 className="text-base font-semibold text-slate-900">
+                                            {isOverpayMode
+                                                ? "Potong Saldo Deposit / Kelebihan Bayar"
+                                                : isAR ? "Terima Pelunasan Piutang / DP" : "Bayar Hutang / DP"}
+                                        </h3>
+                                        <span className={cn(
+                                            "px-2 py-0.5 rounded text-[11px] font-medium border",
+                                            isOverpayMode
+                                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                : isAR ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200"
+                                        )}>
+                                            {isOverpayMode ? (isAR ? "Akun 205" : "Akun 111") : (isAR ? "AR" : "AP")}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-0.5">
                                         {isOverpayMode
-                                            ? "Potong Kelebihan Bayar"
-                                            : isAR ? "Terima Pelunasan / DP" : "Bayar Hutang / DP"}
-                                    </h3>
-                                    <p className={cn("text-[10px] font-black uppercase tracking-[0.2em] mt-1", isOverpayMode ? "text-indigo-300" : isAR ? "text-emerald-400" : "text-rose-400")}>
-                                        {isOverpayMode
-                                            ? (isAR ? "Alokasi Deposit Pelanggan (Akun 205) → Piutang (105)" : "Alokasi Deposit Supplier (Akun 111) → Hutang (201)")
-                                            : (isAR ? "Accounts Receivable (Piutang) Verification" : "Accounts Payable (Hutang) Verification")}
+                                            ? (isAR ? "Alokasi Deposit Pelanggan (205) ke Piutang Usaha (105)" : "Alokasi Deposit Supplier (111) ke Hutang Usaha (201)")
+                                            : (isAR ? "Penerimaan pembayaran pelanggan" : "Pembayaran tagihan supplier")}
                                     </p>
                                 </div>
+                                <button type="button" onClick={() => setPaymentModal(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+                                    <X className="h-4 w-4" />
+                                </button>
                             </div>
 
-                            <div className="p-8 space-y-6">
-                                {/* Account Context Cards */}
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-between h-24">
-                                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                                            {isAR ? "Nama Pelanggan" : "Nama Supplier"}
-                                        </span>
-                                        <span className="text-[11px] font-black text-slate-900 leading-tight">{paymentModal.supplierName || 'System Ref'}</span>
+                            <div className="p-6 space-y-5">
+                                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                                    <div>
+                                        <span className="text-[11px] text-slate-500 block">{isAR ? "Pelanggan" : "Supplier"}</span>
+                                        <span className="text-xs font-semibold text-slate-900 block mt-0.5 truncate">{paymentModal.supplierName || "-"}</span>
                                         {paymentModal.refNumber && (
-                                            <span className="text-[9px] font-mono font-bold text-slate-400 truncate">{paymentModal.refNumber}</span>
+                                            <span className="text-[11px] font-mono text-slate-500 block truncate mt-0.5">{paymentModal.refNumber}</span>
                                         )}
                                     </div>
-                                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-between h-24">
-                                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Progres Pelunasan</span>
-                                        <div className="flex items-center gap-2 justify-end">
-                                            <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                                                <div className={cn("h-full", isAR ? "bg-emerald-500" : "bg-rose-500")} style={{ width: `${progress}%` }} />
+                                    <div className="text-right flex flex-col justify-between">
+                                        <span className="text-[11px] text-slate-500">Progres Pelunasan</span>
+                                        <div className="flex items-center gap-2 justify-end mt-1">
+                                            <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                                <div className={cn("h-full", isAR ? "bg-emerald-600" : "bg-rose-600")} style={{ width: `${progress}%` }} />
                                             </div>
-                                            <span className="text-[11px] font-black text-slate-900 tabular-nums">{progress}%</span>
+                                            <span className="text-xs font-mono font-semibold text-slate-900 tabular-nums">{progress}%</span>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Opsi A: Payment Source Switcher when partner has available Overpayment */}
                                 {hasOverpayAvailable && (
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Sumber Pelunasan</label>
-                                        <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-1.5">
+                                        <label className="text-xs font-medium text-slate-700 block">Sumber Dana Pelunasan</label>
+                                        <div className="grid grid-cols-2 gap-2.5">
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -4063,10 +4038,10 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     setPaymentAmount("");
                                                 }}
                                                 className={cn(
-                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
+                                                    "h-11 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
                                                     !isOverpayMode
-                                                        ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                                                        : "border-slate-100 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                                                        ? "border-slate-900 bg-slate-900 text-white"
+                                                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                                                 )}
                                             >
                                                 <Landmark className="h-3.5 w-3.5" />
@@ -4080,17 +4055,17 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     setPaymentAmount(String(Math.round(Math.min(remaining, partnerOverpay.total))));
                                                 }}
                                                 className={cn(
-                                                    "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer",
+                                                    "h-11 px-3 rounded-lg border text-xs font-medium transition-colors flex flex-col items-center justify-center leading-tight cursor-pointer",
                                                     isOverpayMode
-                                                        ? "border-indigo-600 bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
-                                                        : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                                        ? "border-indigo-700 bg-indigo-700 text-white"
+                                                        : "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
                                                 )}
                                             >
-                                                <span className="inline-flex items-center gap-1.5">
-                                                    <Sparkles className="h-3.5 w-3.5" />
-                                                    Potong Kelebihan Bayar
+                                                <span className="inline-flex items-center gap-1">
+                                                    <Coins className="h-3.5 w-3.5" />
+                                                    Potong Deposit
                                                 </span>
-                                                <span className={cn("text-[9px] font-mono", isOverpayMode ? "text-indigo-100" : "text-indigo-500")}>
+                                                <span className={cn("text-[10px] font-mono", isOverpayMode ? "text-indigo-100" : "text-indigo-700")}>
                                                     Saldo: {formatCurrency(partnerOverpay.total)}
                                                 </span>
                                             </button>
@@ -4098,122 +4073,114 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </div>
                                 )}
 
-                                {/* Financial Detail */}
-                                <div className="space-y-4">
-                                     <div className={cn("flex justify-between items-center p-5 rounded-[2rem] border border-dashed",
-                                         isOverpayMode
-                                             ? "bg-indigo-50/70 border-indigo-200 text-indigo-700"
-                                             : isAR ? "bg-emerald-50/50 border-emerald-100 text-emerald-600" : "bg-rose-50/50 border-rose-100 text-rose-600"
-                                     )}>
-                                        <span className="text-[11px] font-black uppercase tracking-widest">Sisa Tagihan</span>
-                                        <span className={cn("text-2xl font-black font-mono tabular-nums tracking-tighter", isOverpayMode ? "text-indigo-700" : isAR ? "text-emerald-600" : "text-rose-600")}>
-                                            {formatCurrency(remaining)}
-                                        </span>
+                                <div className="flex justify-between items-center px-4 py-3 rounded-lg bg-slate-50 border border-slate-200">
+                                    <span className="text-xs font-medium text-slate-600">Sisa Tagihan</span>
+                                    <span className={cn("text-base font-bold font-mono tabular-nums", isOverpayMode ? "text-indigo-700" : isAR ? "text-emerald-700" : "text-rose-700")}>
+                                        {formatCurrency(remaining)}
+                                    </span>
+                                </div>
+
+                                {isOverpayMode && (
+                                    <div className="p-3.5 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-2.5">
+                                        <div className="flex items-center justify-between text-xs">
+                                            <span className="font-medium text-indigo-900">Saldo Deposit Tersedia</span>
+                                            <span className="font-bold font-mono text-indigo-800">{formatCurrency(maxAvailableDeposit)}</span>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-[11px] font-medium text-indigo-900 block">Sumber Deposit / Faktur Kelebihan Bayar</label>
+                                            <select
+                                                value={selectedOverpaySourceRef}
+                                                onChange={e => {
+                                                    const nextRef = e.target.value;
+                                                    setSelectedOverpaySourceRef(nextRef);
+                                                    const nextMax = nextRef === "AUTO"
+                                                        ? partnerOverpay.total
+                                                        : Number(partnerOverpay.items.find((i: any) => i.ref === nextRef)?.overpayment || 0);
+                                                    setPaymentAmount(String(Math.round(Math.min(remaining, nextMax))));
+                                                }}
+                                                className="w-full h-9 bg-white border border-indigo-200 rounded-lg px-3 text-xs font-medium text-slate-800 outline-none focus:border-indigo-700"
+                                            >
+                                                <option value="AUTO">
+                                                    Otomatis (FIFO - Terlama) • Total {formatCurrency(partnerOverpay.total)}
+                                                </option>
+                                                {partnerOverpay.items.map((item: any) => (
+                                                    <option key={`${item.type}-${item.ref}`} value={item.ref}>
+                                                        {item.ref} — Saldo {formatCurrency(item.overpayment)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="space-y-2">
+                                    <label className="text-xs font-medium text-slate-700 block">
+                                        {isOverpayMode ? "Nominal Dipotong dari Deposit" : "Nominal Pembayaran"}
+                                    </label>
+                                    <div className="relative">
+                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
+                                        <input
+                                            ref={paymentInputRef}
+                                            type="number"
+                                            value={paymentAmount}
+                                            onChange={e => setPaymentAmount(e.target.value)}
+                                            className="w-full h-11 bg-white border border-slate-300 rounded-lg pl-10 pr-3.5 text-base font-semibold font-mono text-slate-900 outline-none focus:border-slate-900"
+                                            placeholder="0"
+                                        />
                                     </div>
 
-                                    {isOverpayMode && (
-                                        <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-3">
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-[10px] font-black text-indigo-700 uppercase tracking-widest">
-                                                    Saldo Kelebihan Bayar Tersedia
-                                                </span>
-                                                <span className="text-sm font-black font-mono text-indigo-700">
-                                                    {formatCurrency(maxAvailableDeposit)}
-                                                </span>
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                <label className="text-[9px] font-black text-indigo-600/80 uppercase tracking-widest">
-                                                    Pilih Faktur Sumber Kelebihan Bayar
-                                                </label>
-                                                <select
-                                                    value={selectedOverpaySourceRef}
-                                                    onChange={e => {
-                                                        const nextRef = e.target.value;
-                                                        setSelectedOverpaySourceRef(nextRef);
-                                                        const nextMax = nextRef === "AUTO"
-                                                            ? partnerOverpay.total
-                                                            : Number(partnerOverpay.items.find((i: any) => i.ref === nextRef)?.overpayment || 0);
-                                                        setPaymentAmount(String(Math.round(Math.min(remaining, nextMax))));
-                                                    }}
-                                                    className="w-full bg-white border border-indigo-200 rounded-xl px-3.5 py-2.5 text-[11px] font-bold text-slate-800 outline-none focus:border-indigo-500"
-                                                >
-                                                    <option value="AUTO">
-                                                        Otomatis (FIFO - Faktur Terlama) • Total {formatCurrency(partnerOverpay.total)}
-                                                    </option>
-                                                    {partnerOverpay.items.map((item: any) => (
-                                                        <option key={`${item.type}-${item.ref}`} value={item.ref}>
-                                                            {item.ref} — Saldo Lebih {formatCurrency(item.overpayment)}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
+                                    {currentAmount > 0 && isOverpayMode && (
+                                        <div className="space-y-1 pt-0.5 text-xs">
+                                            {currentAmount > remaining ? (
+                                                <p className="font-medium text-rose-600">
+                                                    Nominal melebihi sisa tagihan ({formatCurrency(remaining)}).
+                                                </p>
+                                            ) : currentAmount > maxAvailableDeposit ? (
+                                                <p className="font-medium text-rose-600">
+                                                    Nominal melebihi saldo deposit tersedia ({formatCurrency(maxAvailableDeposit)}).
+                                                </p>
+                                            ) : (
+                                                <>
+                                                    <p className={cn("font-medium", isLunas ? "text-emerald-700" : "text-indigo-700")}>
+                                                        {isLunas
+                                                            ? "Status akhir: LUNAS (PAID) dari potongan deposit."
+                                                            : <span>Pembayaran parsial • Sisa tagihan: <span className="font-mono font-semibold">{formatCurrency(remaining - currentAmount)}</span></span>}
+                                                    </p>
+                                                    <p className="text-slate-500">
+                                                        Sisa saldo deposit setelah dipotong: <span className="font-mono font-semibold text-slate-800">{formatCurrency(maxAvailableDeposit - currentAmount)}</span>
+                                                    </p>
+                                                </>
+                                            )}
                                         </div>
                                     )}
 
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">
-                                            {isOverpayMode ? "Nominal Dipotong dari Kelebihan Bayar" : "Jumlah Pembayaran"}
-                                        </label>
-                                        <div className="relative">
-                                            <span className="absolute left-6 top-1/2 -translate-y-1/2 text-lg font-black text-slate-300">Rp</span>
-                                            <input
-                                                ref={paymentInputRef}
-                                                type="number"
-                                                value={paymentAmount}
-                                                onChange={e => setPaymentAmount(e.target.value)}
-                                                className="w-full bg-slate-50 border-2 border-slate-100 rounded-[2rem] p-6 pl-14 text-2xl font-black font-mono text-slate-900 outline-none focus:border-primary transition-all shadow-inner"
-                                                placeholder="0.00"
-                                            />
+                                    {currentAmount > 0 && !isOverpayMode && (
+                                        <div className="space-y-2 pt-0.5">
+                                            <p className={cn("text-xs font-medium", overpayment > 0 ? "text-indigo-700" : isLunas ? "text-emerald-700" : "text-slate-600")}>
+                                                {overpayment > 0
+                                                    ? `Status: Lunas penuh dengan kelebihan bayar ${formatCurrency(overpayment)}`
+                                                    : isLunas
+                                                        ? "Status: Lunas penuh"
+                                                        : <span>Sisa tagihan setelah bayar: <span className="font-mono font-semibold">{formatCurrency(remaining - currentAmount)}</span></span>}
+                                            </p>
+                                            {overpayment > 0 && (
+                                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-start gap-2 text-xs text-slate-600">
+                                                    <Info className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                                                    <span>
+                                                        Selisih kelebihan pembayaran <strong className="font-mono text-slate-900">{formatCurrency(overpayment)}</strong> otomatis dicatat sebagai <strong>Deposit / Kelebihan Bayar</strong> ({isAR ? "Akun 205" : "Akun 111"}).
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
-                                        {currentAmount > 0 && isOverpayMode && (
-                                            <div className="px-2 space-y-1.5">
-                                                {currentAmount > remaining ? (
-                                                    <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider px-2">
-                                                        ⚠ Nominal melebihi sisa tagihan ({formatCurrency(remaining)})
-                                                    </p>
-                                                ) : currentAmount > maxAvailableDeposit ? (
-                                                    <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider px-2">
-                                                        ⚠ Nominal melebihi saldo Kelebihan Bayar tersedia ({formatCurrency(maxAvailableDeposit)})
-                                                    </p>
-                                                ) : (
-                                                    <>
-                                                        <p className={cn("text-[10px] font-black uppercase tracking-widest px-2", isLunas ? "text-emerald-600" : "text-indigo-600")}>
-                                                            {isLunas
-                                                                ? "✓ Faktur akan langsung LUNAS (PAID) dari Kelebihan Bayar"
-                                                                : <span>Pembayaran Parsial • Sisa Tagihan: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
-                                                        </p>
-                                                        <p className="text-[10px] font-bold text-slate-500 px-2">
-                                                            Sisa Saldo Kelebihan Bayar setelah dipotong: <span className="font-mono font-black text-indigo-700">{formatCurrency(maxAvailableDeposit - currentAmount)}</span>
-                                                        </p>
-                                                    </>
-                                                )}
-                                            </div>
-                                        )}
-                                        {currentAmount > 0 && !isOverpayMode && (
-                                            <div className="px-2 space-y-2">
-                                                <p className={cn("text-[10px] font-black uppercase tracking-widest px-2", overpayment > 0 ? "text-indigo-600" : isLunas ? "text-emerald-500" : "text-blue-500")}>
-                                                    {overpayment > 0
-                                                        ? `✓ Pelunasan Penuh • Kelebihan Bayar: ${formatCurrency(overpayment)}`
-                                                        : isLunas
-                                                            ? "✓ Pelunasan Penuh"
-                                                            : <span>Sisa Tagihan Setelah Bayar: <span className="font-mono">{formatCurrency(remaining - currentAmount)}</span></span>}
-                                                </p>
-                                                {overpayment > 0 && (
-                                                    <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold leading-relaxed">
-                                                        💡 Pembayaran melebihi tagihan tidak masalah — selisih <span className="font-mono font-black">{formatCurrency(overpayment)}</span> otomatis tercatat sebagai <strong>Data Kelebihan Bayar</strong> ({isAR ? "Deposit Pelanggan / Akun 205" : "Deposit Supplier / Akun 111"}).
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
+                                    )}
 
-                                    <div className="flex gap-2 flex-wrap">
+                                    <div className="flex gap-1.5 flex-wrap pt-1">
                                         {isOverpayMode ? (
                                             <>
                                                 <button
                                                     type="button"
                                                     onClick={() => setPaymentAmount(String(Math.round(maxApplicableFromDeposit)))}
-                                                    className="px-3 py-2 bg-indigo-100 text-indigo-700 text-[10px] font-black rounded-xl hover:bg-indigo-200 transition-colors uppercase tracking-[0.1em]"
+                                                    className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-medium rounded-md transition-colors cursor-pointer"
                                                 >
                                                     Pakai Maksimal ({formatCurrency(maxApplicableFromDeposit)})
                                                 </button>
@@ -4222,7 +4189,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                         key={pct}
                                                         type="button"
                                                         onClick={() => setPaymentAmount(String(Math.round(maxApplicableFromDeposit * pct)))}
-                                                        className="px-3 py-2 bg-slate-100 text-slate-500 text-[10px] font-black rounded-xl hover:bg-slate-200 transition-colors uppercase tracking-[0.1em]"
+                                                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-md transition-colors cursor-pointer"
                                                     >
                                                         {pct * 100}%
                                                     </button>
@@ -4234,57 +4201,59 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     key={pct}
                                                     type="button"
                                                     onClick={() => setPaymentAmount(String(Math.round(remaining * pct)))}
-                                                    className="px-3 py-2 bg-slate-100 text-slate-500 text-[10px] font-black rounded-xl hover:bg-slate-200 transition-colors uppercase tracking-[0.1em]"
+                                                    className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-md transition-colors cursor-pointer"
                                                 >
-                                                    {pct === 1 ? 'MAX' : `${pct * 100}%`}
+                                                    {pct === 1 ? "100% (Lunas)" : `${pct * 100}%`}
                                                 </button>
                                             ))
                                         )}
                                     </div>
+                                </div>
 
-                                    {!isOverpayMode && (
-                                        <>
-                                            <div className="space-y-2">
-                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Status Pelunasan</label>
-                                                <div className="grid grid-cols-2 gap-3">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPaymentStatusChoice("PARTIAL")}
-                                                        className={cn(
-                                                            "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
-                                                            !isLunas
-                                                                ? "border-amber-500 bg-amber-50 text-amber-700 shadow-sm"
-                                                                : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
-                                                        )}
-                                                    >
-                                                        <Clock className="h-3.5 w-3.5" />
-                                                        <span>Belum Lunas (Parsial / DP)</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPaymentStatusChoice("PAID")}
-                                                        className={cn(
-                                                            "p-3.5 rounded-2xl border-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer",
-                                                            isLunas
-                                                                ? "border-emerald-500 bg-emerald-50 text-emerald-700 shadow-sm"
-                                                                : "border-slate-100 bg-slate-50 text-slate-400 hover:bg-slate-100"
-                                                        )}
-                                                    >
-                                                        <CheckCircle2 className="h-3.5 w-3.5" />
-                                                        <span>Sudah Lunas (PAID)</span>
-                                                    </button>
-                                                </div>
-                                                <p className="text-[9px] font-bold text-slate-400 px-2 leading-relaxed">
-                                                    * Pilih <strong>Sudah Lunas</strong> jika faktur/pengiriman saat ini sudah dibayar penuh oleh buyer (pengiriman parsial). Jika ada pengiriman SJ susulan di kemudian hari, maka hanya tagihan SJ baru tersebut yang akan muncul di daftar piutang.
-                                                </p>
+                                {!isOverpayMode && (
+                                    <>
+                                        <div className="space-y-1.5">
+                                            <label className="text-xs font-medium text-slate-700 block">Status Pembayaran</label>
+                                            <div className="grid grid-cols-2 gap-2.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPaymentStatusChoice("PARTIAL")}
+                                                    className={cn(
+                                                        "h-10 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
+                                                        !isLunas
+                                                            ? "border-amber-600 bg-amber-50 text-amber-800"
+                                                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                                    )}
+                                                >
+                                                    <Clock className="h-3.5 w-3.5" />
+                                                    <span>Parsial / DP</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPaymentStatusChoice("PAID")}
+                                                    className={cn(
+                                                        "h-10 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer",
+                                                        isLunas
+                                                            ? "border-emerald-700 bg-emerald-50 text-emerald-800"
+                                                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                                    )}
+                                                >
+                                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                                    <span>Sudah Lunas (PAID)</span>
+                                                </button>
                                             </div>
+                                            <p className="text-[11px] text-slate-500 leading-relaxed">
+                                                Pilih <strong>Sudah Lunas</strong> jika pengiriman/faktur saat ini sudah dibayar penuh oleh buyer (pengiriman parsial). Pengiriman SJ susulan berikutnya akan muncul sebagai tagihan terpisah.
+                                            </p>
+                                        </div>
 
-                                            <div className="space-y-2">
-                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Pilih Rekening / Kas</label>
-                                                <select 
-                                                    value={selectedBankId} 
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-medium text-slate-700 block">Rekening Kas / Bank</label>
+                                                <select
+                                                    value={selectedBankId}
                                                     onChange={e => setSelectedBankId(e.target.value)}
-                                                    className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 text-[11px] font-black text-slate-900 uppercase tracking-[0.1em] outline-none focus:border-primary transition-all"
+                                                    className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
                                                 >
                                                     <option value="">-- Pilih Rekening / Kas --</option>
                                                     {accounts.filter(a => ['101', '106', '107', '108', '109'].includes(a.code)).map(acc => (
@@ -4292,54 +4261,66 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                     ))}
                                                 </select>
                                             </div>
-                                        </>
-                                    )}
-
-                                    {isOverpayMode && (
-                                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-600 leading-relaxed">
-                                            📘 <strong>Jurnal Otomatis (Non-Kas):</strong>{" "}
-                                            {isAR
-                                                ? "Debit Akun 205 (Kelebihan Bayar Pelanggan) vs Kredit Akun 105 (Piutang Usaha). Saldo Bank/Kas tidak berubah."
-                                                : "Debit Akun 201 (Hutang Usaha) vs Kredit Akun 111 (Kelebihan Bayar Supplier). Saldo Bank/Kas tidak berubah."}
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-medium text-slate-700 block">Tanggal Posting</label>
+                                                <input
+                                                    type="date"
+                                                    value={paymentDate}
+                                                    onChange={e => setPaymentDate(e.target.value)}
+                                                    className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-mono text-slate-800 outline-none focus:border-slate-900"
+                                                />
+                                            </div>
                                         </div>
-                                    )}
+                                    </>
+                                )}
 
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2">Tanggal Posting</label>
-                                        <div className="relative">
-                                            <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
+                                {isOverpayMode && (
+                                    <>
+                                        <div className="space-y-1.5">
+                                            <label className="text-xs font-medium text-slate-700 block">Tanggal Posting</label>
                                             <input
                                                 type="date"
                                                 value={paymentDate}
                                                 onChange={e => setPaymentDate(e.target.value)}
-                                                className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 pl-12 text-[11px] font-black font-mono text-slate-600 uppercase tracking-[0.2em] outline-none focus:border-primary transition-all"
+                                                className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-mono text-slate-800 outline-none focus:border-slate-900"
                                             />
                                         </div>
-                                    </div>
-                                </div>
+                                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-start gap-2 text-xs text-slate-600 leading-relaxed">
+                                            <Info className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                                            <span>
+                                                <strong>Jurnal Otomatis (Non-Kas):</strong>{" "}
+                                                {isAR
+                                                    ? "Debit Akun 205 (Kelebihan Bayar Pelanggan) vs Kredit Akun 105 (Piutang Usaha). Saldo kas/bank tidak berubah."
+                                                    : "Debit Akun 201 (Hutang Usaha) vs Kredit Akun 111 (Kelebihan Bayar Supplier). Saldo kas/bank tidak berubah."}
+                                            </span>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
 
-                                <div className="flex gap-4 pt-2">
-                                    <button
-                                        onClick={() => setPaymentModal(null)}
-                                        className="flex-1 py-4 text-[11px] font-black text-slate-400 uppercase tracking-widest hover:bg-slate-50 rounded-2xl transition-all"
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        disabled={!isValid}
-                                        onClick={handlePaymentModalSubmit}
-                                        className={cn(
-                                            "flex-1 text-white text-[11px] font-black rounded-2xl uppercase tracking-widest py-4 shadow-xl disabled:opacity-50",
-                                            isOverpayMode
-                                                ? "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-500/20"
-                                                : isAR ? "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20" : "bg-rose-600 hover:bg-rose-700 shadow-rose-500/20"
-                                        )}
-                                    >
-                                        {isOverpayMode
-                                            ? (isLunas ? 'Potong Deposit (Lunas)' : 'Potong Deposit (Parsial)')
-                                            : (isLunas ? 'Konfirmasi Lunas' : 'Simpan Pembayaran')}
-                                    </button>
-                                </div>
+                            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setPaymentModal(null)}
+                                    className="h-9 px-4 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!isValid}
+                                    onClick={handlePaymentModalSubmit}
+                                    className={cn(
+                                        "h-9 px-5 text-white text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer",
+                                        isOverpayMode
+                                            ? "bg-indigo-700 hover:bg-indigo-800"
+                                            : isAR ? "bg-emerald-700 hover:bg-emerald-800" : "bg-rose-700 hover:bg-rose-800"
+                                    )}
+                                >
+                                    {isOverpayMode
+                                        ? (isLunas ? "Potong Deposit (Lunas)" : "Potong Deposit (Parsial)")
+                                        : (isLunas ? "Konfirmasi Lunas" : "Simpan Pembayaran")}
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -4356,39 +4337,43 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 const selectedBank = accounts.find((a: any) => a.id === depositBankId);
 
                 return (
-                    <div className="fixed inset-0 z-[115] flex items-end sm:items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+                    <div className="fixed inset-0 z-[115] flex items-end sm:items-center justify-center p-4 bg-slate-900/50">
                         <div className="absolute inset-0" onClick={() => !depositSubmitting && setDepositModal(false)} />
-                        <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto custom-scrollbar bg-white rounded-[2.5rem] shadow-2xl">
-                            <div className={cn("p-7 text-white relative", isAR ? "bg-indigo-950" : "bg-amber-900")}>
-                                <div className="flex items-start justify-between">
-                                    <div>
-                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-300">
-                                            {isAR ? "Deposit Pelanggan (Akun 205)" : "Deposit Supplier (Akun 111)"}
+                        <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto custom-scrollbar bg-white rounded-xl border border-slate-200 shadow-2xl">
+                            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h3 className="text-base font-semibold text-slate-900">Input Uang Muka Mitra</h3>
+                                        <span className={cn(
+                                            "px-2 py-0.5 rounded text-[11px] font-medium border",
+                                            isAR ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-amber-50 text-amber-800 border-amber-200"
+                                        )}>
+                                            {isAR ? "Akun 205" : "Akun 111"}
                                         </span>
-                                        <h3 className="text-xl font-black tracking-tight uppercase mt-1">
-                                            Input Uang Muka Mitra
-                                        </h3>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => setDepositModal(false)}
-                                        className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-black cursor-pointer"
-                                    >
-                                        ✕
-                                    </button>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        {isAR ? "Penerimaan uang muka / deposit pelanggan sebelum faktur terbit" : "Pembayaran uang muka / deposit ke supplier sebelum nota LPB"}
+                                    </p>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setDepositModal(false)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                >
+                                    <X className="h-4 w-4" />
+                                </button>
                             </div>
 
-                            <div className="p-7 space-y-5">
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Jenis Uang Muka</label>
-                                    <div className="grid grid-cols-2 gap-3">
+                            <div className="p-6 space-y-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-medium text-slate-700 block">Jenis Uang Muka</label>
+                                    <div className="grid grid-cols-2 gap-2.5">
                                         <button
                                             type="button"
                                             onClick={() => { setDepositType("SALE"); setDepositPartnerSelect(""); }}
                                             className={cn(
-                                                "p-3 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer",
-                                                isAR ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-100 bg-slate-50 text-slate-500"
+                                                "h-10 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer",
+                                                isAR ? "border-indigo-700 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                                             )}
                                         >
                                             Buyer / Pelanggan (205)
@@ -4397,8 +4382,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             type="button"
                                             onClick={() => { setDepositType("PURCHASE"); setDepositPartnerSelect(""); }}
                                             className={cn(
-                                                "p-3 rounded-2xl border-2 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer",
-                                                !isAR ? "border-amber-600 bg-amber-50 text-amber-800" : "border-slate-100 bg-slate-50 text-slate-500"
+                                                "h-10 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer",
+                                                !isAR ? "border-amber-600 bg-amber-50 text-amber-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                                             )}
                                         >
                                             Supplier / Vendor (111)
@@ -4406,14 +4391,14 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     </div>
                                 </div>
 
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-medium text-slate-700 block">
                                         {isAR ? "Nama Pelanggan / Buyer" : "Nama Supplier / Vendor"}
                                     </label>
                                     <select
                                         value={depositPartnerSelect}
                                         onChange={e => setDepositPartnerSelect(e.target.value)}
-                                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                                        className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
                                     >
                                         <option value="">-- Pilih {isAR ? "Pelanggan" : "Supplier"} --</option>
                                         {activePartnerList.map((p: any) => (
@@ -4427,39 +4412,39 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             value={depositPartnerCustom}
                                             onChange={e => setDepositPartnerCustom(e.target.value)}
                                             placeholder={`Contoh: ${isAR ? "PT. Damai Karya Abadi" : "PT. Sekar Wangi"}`}
-                                            className="w-full bg-white border-2 border-indigo-200 rounded-2xl p-3.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+                                            className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
                                         />
                                     )}
                                 </div>
 
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between px-1">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Nominal Uang Muka</label>
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <label className="text-xs font-medium text-slate-700">Nominal Uang Muka</label>
                                         {amountPreview > 0 && (
-                                            <span className="text-xs font-black font-mono text-indigo-600">
+                                            <span className="text-xs font-semibold font-mono text-indigo-700">
                                                 {formatCurrency(amountPreview)}
                                             </span>
                                         )}
                                     </div>
                                     <div className="relative">
-                                        <span className="absolute left-5 top-1/2 -translate-y-1/2 text-base font-black text-slate-300">Rp</span>
+                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
                                         <input
                                             type="number"
                                             value={depositAmount}
                                             onChange={e => setDepositAmount(e.target.value)}
                                             placeholder="2000000000"
-                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 pl-12 text-lg font-black font-mono text-slate-900 outline-none focus:border-indigo-500"
+                                            className="w-full h-11 bg-white border border-slate-300 rounded-lg pl-10 pr-3.5 text-base font-semibold font-mono text-slate-900 outline-none focus:border-slate-900"
                                         />
                                     </div>
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Rekening Kas / Bank</label>
+                                    <div className="space-y-1.5">
+                                        <label className="text-xs font-medium text-slate-700 block">Rekening Kas / Bank</label>
                                         <select
                                             value={depositBankId}
                                             onChange={e => setDepositBankId(e.target.value)}
-                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-[11px] font-black text-slate-900 outline-none focus:border-indigo-500"
+                                            className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
                                         >
                                             <option value="">-- Pilih Rekening --</option>
                                             {accounts.filter((a: any) => ["101", "106", "107", "108", "109"].includes(a.code)).map((acc: any) => (
@@ -4467,56 +4452,59 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             ))}
                                         </select>
                                     </div>
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Tanggal Posting</label>
+                                    <div className="space-y-1.5">
+                                        <label className="text-xs font-medium text-slate-700 block">Tanggal Posting</label>
                                         <input
                                             type="date"
                                             value={depositDate}
                                             onChange={e => setDepositDate(e.target.value)}
-                                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-[11px] font-black font-mono text-slate-700 outline-none focus:border-indigo-500"
+                                            className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs font-mono text-slate-800 outline-none focus:border-slate-900"
                                         />
                                     </div>
                                 </div>
 
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Keterangan / Ref PO (Opsional)</label>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-medium text-slate-700 block">Keterangan / Ref PO (Opsional)</label>
                                     <input
                                         type="text"
                                         value={depositNotes}
                                         onChange={e => setDepositNotes(e.target.value)}
-                                        placeholder="Contoh: Cash / Transfer DP awal sebelum terbit SJ"
-                                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-3.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500"
+                                        placeholder="Contoh: Transfer DP awal sebelum terbit SJ"
+                                        className="w-full h-10 bg-white border border-slate-300 rounded-lg px-3 text-xs text-slate-800 outline-none focus:border-slate-900"
                                     />
                                 </div>
 
-                                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-600 leading-relaxed">
-                                    📘 <strong>Jurnal Otomatis:</strong>{" "}
-                                    {isAR
-                                        ? `Debit ${selectedBank ? selectedBank.name : "Kas/Bank"} vs Kredit Akun 205 (Kelebihan Bayar Pelanggan). Bukan omzet sebelum SJ diterbitkan — otomatis siap dipotong via tombol "Potong Deposit" saat faktur KB-TRN / KB-TRD terbit.`
-                                        : `Debit Akun 111 (Kelebihan Bayar Supplier) vs Kredit ${selectedBank ? selectedBank.name : "Kas/Bank"}. Otomatis siap dipotong via tombol "Potong Deposit" saat nota LPB terbit.`}
+                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-start gap-2 text-xs text-slate-600 leading-relaxed">
+                                    <Info className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                                    <span>
+                                        <strong>Jurnal Otomatis:</strong>{" "}
+                                        {isAR
+                                            ? `Debit ${selectedBank ? selectedBank.name : "Kas/Bank"} vs Kredit Akun 205 (Kelebihan Bayar Pelanggan). Bukan omzet sebelum SJ diterbitkan — saldo siap dipotong via tombol "Potong Deposit" saat faktur KB-TRN / KB-TRD terbit.`
+                                            : `Debit Akun 111 (Kelebihan Bayar Supplier) vs Kredit ${selectedBank ? selectedBank.name : "Kas/Bank"}. Saldo siap dipotong via tombol "Potong Deposit" saat nota LPB terbit.`}
+                                    </span>
                                 </div>
+                            </div>
 
-                                <div className="flex gap-3 pt-1">
-                                    <button
-                                        type="button"
-                                        disabled={depositSubmitting}
-                                        onClick={() => setDepositModal(false)}
-                                        className="flex-1 py-3.5 text-[11px] font-black text-slate-400 uppercase tracking-widest hover:bg-slate-50 rounded-2xl cursor-pointer"
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={depositSubmitting || amountPreview <= 0 || !depositBankId || !(depositPartnerSelect === "__CUSTOM__" ? depositPartnerCustom.trim() : depositPartnerSelect.trim())}
-                                        onClick={handleDepositSubmit}
-                                        className={cn(
-                                            "flex-1 py-3.5 text-white text-[11px] font-black uppercase tracking-widest rounded-2xl shadow-lg disabled:opacity-50 cursor-pointer",
-                                            isAR ? "bg-indigo-600 hover:bg-indigo-700" : "bg-amber-600 hover:bg-amber-700"
-                                        )}
-                                    >
-                                        {depositSubmitting ? "Menyimpan..." : "Simpan Uang Muka"}
-                                    </button>
-                                </div>
+                            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={depositSubmitting}
+                                    onClick={() => setDepositModal(false)}
+                                    className="h-9 px-4 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={depositSubmitting || amountPreview <= 0 || !depositBankId || !(depositPartnerSelect === "__CUSTOM__" ? depositPartnerCustom.trim() : depositPartnerSelect.trim())}
+                                    onClick={handleDepositSubmit}
+                                    className={cn(
+                                        "h-9 px-5 text-white text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer",
+                                        isAR ? "bg-indigo-700 hover:bg-indigo-800" : "bg-amber-700 hover:bg-amber-800"
+                                    )}
+                                >
+                                    {depositSubmitting ? "Menyimpan..." : "Simpan Uang Muka"}
+                                </button>
                             </div>
                         </div>
                     </div>

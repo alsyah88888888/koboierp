@@ -46,6 +46,7 @@ export default async function BankBalancePanel() {
     const total = rows.reduce((s, r) => s + r.balance, 0);
     const odUsed = balanceOf("206", true);
     const odAvailable = Math.max(0, OD_LIMIT - odUsed);
+    const odUsagePct = Math.min(100, Math.max(0, Math.round((odUsed / OD_LIMIT) * 100)));
     const updatedAtLabel =
         new Intl.DateTimeFormat("id-ID", {
             timeZone: "Asia/Jakarta",
@@ -58,22 +59,63 @@ export default async function BankBalancePanel() {
         }).format(new Date()) + " WIB";
 
     return (
-        <div className="erp-card p-6 mb-6 border-emerald-100">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 mb-4">
+        <section className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden mb-6">
+            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.15em] text-emerald-600">Saldo Kas &amp; Bank (Rahasia — Direksi &amp; Finance)</p>
-                    <h3 className="text-2xl font-black text-slate-900 tracking-tight">{formatCurrency(total)}</h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold text-slate-900">Posisi Saldo Kas &amp; Bank</h3>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-200/70 text-slate-700">
+                            Akses Terbatas: Direksi &amp; Finance
+                        </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">Diperbarui {updatedAtLabel}</p>
                 </div>
-                <p className="text-[11px] font-bold text-slate-500">
-                    Sisa Plafon OD Maybank: <span className="text-emerald-700">{formatCurrency(odAvailable)}</span> dari {formatCurrency(OD_LIMIT)}
-                </p>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 lg:gap-6">
+                    <div className="sm:text-right">
+                        <p className="text-[11px] font-medium text-slate-500">Total Likuiditas</p>
+                        <p className="text-xl font-bold font-mono tabular-nums text-slate-900 tracking-tight">
+                            {formatCurrency(total)}
+                        </p>
+                    </div>
+                    <div className="border-t sm:border-t-0 sm:border-l border-slate-200 pt-3 sm:pt-0 sm:pl-6 min-w-[240px]">
+                        <div className="flex items-center justify-between text-[11px] mb-1.5">
+                            <span className="font-medium text-slate-500">Sisa Plafon OD Maybank</span>
+                            <span className="font-mono font-semibold text-slate-800">{formatCurrency(odAvailable)}</span>
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                            <div
+                                className="h-full bg-slate-700 rounded-full"
+                                style={{ width: `${odUsagePct}%` }}
+                            />
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1 font-mono tabular-nums">
+                            Terpakai {formatCurrency(odUsed)} / Limit {formatCurrency(OD_LIMIT)}
+                        </p>
+                    </div>
+                </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {rows.map((r) => (
-                    <div key={r.code} className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
-                        <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">{r.label}</p>
-                        <p className="text-[10px] font-mono text-slate-400">{r.rekening !== "-" ? `No. Rek ${r.rekening}` : `Akun ${r.code}`}</p>
-                        <p className={`text-lg font-black mt-1 ${r.balance < 0 ? "text-rose-600" : "text-slate-900"}`}>{formatCurrency(r.balance)}</p>
+                    <div
+                        key={r.code}
+                        className="rounded-lg border border-slate-200 bg-white px-4 py-3.5 hover:border-slate-300 transition-colors flex flex-col justify-between"
+                    >
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <p className="text-xs font-semibold text-slate-800 truncate">{r.label}</p>
+                                <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                                    {r.rekening !== "-" ? `No. Rek ${r.rekening}` : `Akun ${r.code}`}
+                                </p>
+                            </div>
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-medium text-slate-600 shrink-0">
+                                {r.code}
+                            </span>
+                        </div>
+                        <p className={`text-lg font-bold font-mono tabular-nums mt-3 ${r.balance < 0 ? "text-rose-600" : "text-slate-900"}`}>
+                            {formatCurrency(r.balance)}
+                        </p>
                     </div>
                 ))}
                 <BankBalanceWhatsAppButton
@@ -86,6 +128,6 @@ export default async function BankBalancePanel() {
                     updatedAtLabel={updatedAtLabel}
                 />
             </div>
-        </div>
+        </section>
     );
 }
