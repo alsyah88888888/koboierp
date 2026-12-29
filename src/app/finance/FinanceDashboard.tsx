@@ -13,6 +13,19 @@ import { DashboardStats } from "../components/DashboardStats";
 import { exportToExcel, exportMultiSheetToExcel } from "@/lib/excel";
 import { useRouter } from "next/navigation";
 
+const sanitizeRupiahDigits = (raw: string): string => {
+    const cleaned = String(raw || "").trim().replace(/^Rp\.?\s*/i, "");
+    const withoutTrailingCents = cleaned
+        .replace(/,\d{1,2}$/, "")
+        .replace(/(,\d{3})+\.\d{1,2}$/, (m) => m.replace(/\.\d{1,2}$/, ""));
+    return withoutTrailingCents.replace(/\D/g, "");
+};
+
+const formatRupiahDigits = (raw: string): string => {
+    const digits = raw.replace(/\D/g, "");
+    return digits === "" ? "" : Number(digits).toLocaleString("id-ID");
+};
+
 export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [], overpaymentHistory = [], partnerOptions }: {
     accounts: any[],
     ledger: any[],
@@ -160,7 +173,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
     const handleDepositSubmit = async () => {
         const partnerName = depositPartnerName.trim();
-        const amountNum = Math.round(Number(depositAmount));
+        const amountNum = Number(sanitizeRupiahDigits(depositAmount));
         if (!partnerName) {
             alert("Pilih atau ketik nama mitra terlebih dahulu.");
             return;
@@ -275,7 +288,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             ? `GROUP_${refNum}`
             : (groupedIds?.[0] || item.id);
 
-        setEditPaymentAmount(String(Number(item.paidAmount || item.total || 0)));
+        setEditPaymentAmount(String(Math.round(Number(item.paidAmount || item.total || 0))));
         setEditPaymentDate(resolvedDate ? format(new Date(resolvedDate), "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"));
         setEditBankId(bankAcc?.id || "");
         setEditPaymentStatusChoice(item.paymentStatus === "PARTIAL" ? "PARTIAL" : "PAID");
@@ -295,7 +308,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
 
     const handleEditPaymentSubmit = async () => {
         if (!editPaymentModal) return;
-        const amount = Number(editPaymentAmount);
+        const rawDigits = sanitizeRupiahDigits(editPaymentAmount);
+        const amount = rawDigits === "" ? NaN : Number(rawDigits);
         if (isNaN(amount) || amount < 0) {
             alert("Jumlah pembayaran tidak valid.");
             return;
@@ -456,7 +470,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const handlePaymentModalSubmit = async () => {
         if (!paymentModal) return;
         const remaining = Math.max(0, paymentModal.total - paymentModal.alreadyPaid);
-        const amount = Math.round(Number(paymentAmount));
+        const rawDigits = sanitizeRupiahDigits(paymentAmount);
+        const amount = rawDigits === "" ? 0 : Number(rawDigits);
         if (isNaN(amount) || amount <= 0) {
             alert("Jumlah pembayaran harus lebih besar dari 0.");
             return;
@@ -3964,7 +3979,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             {editPaymentModal && (() => {
                 if (!editPaymentModal) return null;
                 const remaining = editPaymentModal.total;
-                const currentAmount = Number(editPaymentAmount) || 0;
+                const currentAmount = Number(sanitizeRupiahDigits(editPaymentAmount)) || 0;
                 const overpayment = Math.max(0, currentAmount - remaining);
                 const isLunas = currentAmount >= remaining;
                 const isValid = currentAmount >= 0;
@@ -4030,9 +4045,10 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     <div className="relative">
                                         <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
                                         <input
-                                            type="number"
-                                            value={editPaymentAmount}
-                                            onChange={e => setEditPaymentAmount(e.target.value)}
+                                            type="text"
+                                            inputMode="numeric"
+                                            value={formatRupiahDigits(editPaymentAmount)}
+                                            onChange={e => setEditPaymentAmount(sanitizeRupiahDigits(e.target.value))}
                                             className="w-full h-11 bg-white border border-slate-300 rounded-lg pl-10 pr-3.5 text-base font-semibold font-mono text-slate-900 outline-none focus:border-slate-900"
                                             placeholder="0"
                                         />
@@ -4087,7 +4103,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    setEditPaymentAmount(String(remaining));
+                                                    setEditPaymentAmount(String(Math.round(remaining)));
                                                     setEditPaymentStatusChoice("PAID");
                                                 }}
                                                 className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-md transition-colors cursor-pointer"
@@ -4183,7 +4199,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                 if (!paymentModal) return null;
                 const remaining = Math.max(0, paymentModal.total - (paymentModal.alreadyPaid || 0));
                 const progress = paymentModal.total > 0 ? Math.round(((paymentModal.alreadyPaid || 0) / paymentModal.total) * 100) : 0;
-                const currentAmount = Math.round(Number(paymentAmount) || 0);
+                const currentAmount = Number(sanitizeRupiahDigits(paymentAmount)) || 0;
                 const isAR = paymentModal.type === "SALE";
                 const partnerOverpay = getPartnerOverpayment(paymentModal.type, paymentModal.supplierName, paymentModal.refNumber);
                 const hasOverpayAvailable = partnerOverpay.total > 0 && isAdminOrFinance;
@@ -4351,9 +4367,10 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                         <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
                                         <input
                                             ref={paymentInputRef}
-                                            type="number"
-                                            value={paymentAmount}
-                                            onChange={e => setPaymentAmount(e.target.value)}
+                                            type="text"
+                                            inputMode="numeric"
+                                            value={formatRupiahDigits(paymentAmount)}
+                                            onChange={e => setPaymentAmount(sanitizeRupiahDigits(e.target.value))}
                                             className="w-full h-11 bg-white border border-slate-300 rounded-lg pl-10 pr-3.5 text-base font-semibold font-mono text-slate-900 outline-none focus:border-slate-900"
                                             placeholder="0"
                                         />
@@ -4571,7 +4588,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                     partnerQuery &&
                     (activePartnerList || []).some((p: any) => String(p.name || "").trim().toLowerCase() === partnerQuery)
                 );
-                const amountPreview = Math.round(Number(depositAmount) || 0);
+                const amountPreview = Number(sanitizeRupiahDigits(depositAmount)) || 0;
                 const selectedBank = accounts.find((a: any) => a.id === depositBankId);
 
                 return (
@@ -4729,10 +4746,11 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                     <div className="relative">
                                         <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
                                         <input
-                                            type="number"
-                                            value={depositAmount}
-                                            onChange={e => setDepositAmount(e.target.value)}
-                                            placeholder="2000000000"
+                                            type="text"
+                                            inputMode="numeric"
+                                            value={formatRupiahDigits(depositAmount)}
+                                            onChange={e => setDepositAmount(sanitizeRupiahDigits(e.target.value))}
+                                            placeholder="2.000.000.000"
                                             className="w-full h-11 bg-white border border-slate-300 rounded-lg pl-10 pr-3.5 text-base font-semibold font-mono text-slate-900 outline-none focus:border-slate-900"
                                         />
                                     </div>

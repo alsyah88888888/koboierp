@@ -4,6 +4,7 @@ import { getPrisma } from "@/lib/prisma";
 import { canViewBankBalances } from "@/lib/access";
 import { formatCurrency } from "@/lib/utils";
 import BankBalanceWhatsAppButton from "@/components/BankBalanceWhatsAppButton";
+import BankBalanceHistoryButton from "@/components/BankBalanceHistoryButton";
 
 const BANK_ROWS = [
     { code: "101", label: "Kas Tunai (Petty Cash)", rekening: "-" },
@@ -73,7 +74,10 @@ export default async function BankBalancePanel() {
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4 lg:gap-6">
                     <div className="sm:text-right">
-                        <p className="text-[11px] font-medium text-slate-500">Total Likuiditas</p>
+                        <div className="flex items-center sm:justify-end gap-2">
+                            <p className="text-[11px] font-medium text-slate-500">Total Likuiditas</p>
+                            <BankBalanceHistoryButton />
+                        </div>
                         <p className="text-xl font-bold font-mono tabular-nums text-slate-900 tracking-tight">
                             {formatCurrency(total)}
                         </p>
