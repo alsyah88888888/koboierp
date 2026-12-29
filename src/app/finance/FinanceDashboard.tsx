@@ -13,7 +13,7 @@ import { DashboardStats } from "../components/DashboardStats";
 import { exportToExcel, exportMultiSheetToExcel } from "@/lib/excel";
 import { useRouter } from "next/navigation";
 
-export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [], partnerOptions }: {
+export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [], overpaymentHistory = [], partnerOptions }: {
     accounts: any[],
     ledger: any[],
     vendors: any[],
@@ -37,6 +37,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     paymentHistory?: any[],
     bankMutations?: any[],
     overpayments?: any[],
+    overpaymentHistory?: any[],
     partnerOptions?: { customers: { id: string; name: string }[]; vendors: { id: string; name: string }[] }
 }) {
     const { data: session } = useSession() as any;
@@ -64,6 +65,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     const [apHistoryMonth, setApHistoryMonth] = useState<string>("ALL");
     const [activeTab, setActiveTab] = useState<"ledger" | "ap" | "ar" | "overpayments" | "checker" | "purchase_requests" | "history" | "bank_reconciliation" | "tax_efaktur">("ledger");
     const [overpaymentFilter, setOverpaymentFilter] = useState<"ALL" | "SALE" | "PURCHASE">("ALL");
+    const [overpaymentSubTab, setOverpaymentSubTab] = useState<"ACTIVE" | "HISTORY">("ACTIVE");
     const [loading, setLoading] = useState<string | null>(null);
     const [isClient, setIsClient] = useState(false);
     const [editingTransaction, setEditingTransaction] = useState<any | null>(null);
@@ -795,12 +797,30 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         });
     }, [overpayments, overpaymentFilter, searchTerm, filterDay, filterMonth, filterYear]);
 
+    const filteredOverpaymentHistory = useMemo(() => {
+        return (overpaymentHistory || []).filter((h: any) => {
+            if (overpaymentFilter !== "ALL" && h.type !== overpaymentFilter) return false;
+            if (!matchesDateFilter(h.timestamp)) return false;
+            if (searchTerm.trim()) {
+                const q = searchTerm.toLowerCase();
+                const hit =
+                    String(h.ref || "").toLowerCase().includes(q) ||
+                    String(h.partner || "").toLowerCase().includes(q) ||
+                    String(h.userName || "").toLowerCase().includes(q) ||
+                    String(h.actionLabel || "").toLowerCase().includes(q) ||
+                    String(h.summary || "").toLowerCase().includes(q);
+                if (!hit) return false;
+            }
+            return true;
+        });
+    }, [overpaymentHistory, overpaymentFilter, searchTerm, filterDay, filterMonth, filterYear]);
+
     const totalOverpaymentAR = useMemo(() => (overpayments || []).filter((o: any) => o.type === "SALE").reduce((s: number, o: any) => s + Number(o.overpayment || 0), 0), [overpayments]);
     const totalOverpaymentAP = useMemo(() => (overpayments || []).filter((o: any) => o.type === "PURCHASE").reduce((s: number, o: any) => s + Number(o.overpayment || 0), 0), [overpayments]);
 
     const handleExportOverpayments = () => {
-        if (!filteredOverpayments || filteredOverpayments.length === 0) {
-            alert("Tidak ada data kelebihan bayar untuk di-export.");
+        if ((!filteredOverpayments || filteredOverpayments.length === 0) && (!filteredOverpaymentHistory || filteredOverpaymentHistory.length === 0)) {
+            alert("Tidak ada data kelebihan bayar atau riwayat untuk di-export.");
             return;
         }
 
@@ -887,12 +907,25 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
         const arList = filteredOverpayments.filter((o: any) => o.type === "SALE");
         const apList = filteredOverpayments.filter((o: any) => o.type === "PURCHASE");
 
+        const historyRows = (filteredOverpaymentHistory || []).map((h: any, idx: number) => ({
+            'No': idx + 1,
+            'Waktu / Tanggal': h.timestamp ? format(new Date(h.timestamp), "dd/MM/yyyy HH:mm") : "-",
+            'User': `${h.userName || "-"} (${h.userRole || "-"})`,
+            'Jenis Aksi': h.actionLabel || h.action,
+            'Kategori': h.type === "SALE" ? "Pelanggan (AR)" : "Supplier (AP)",
+            'No. Referensi': h.ref || "-",
+            'Nama Mitra': h.partner || "-",
+            'Nominal': Math.round(Number(h.amount || 0)),
+            'Keterangan Perubahan': h.summary || "-",
+        }));
+
         const sheets: { name: string; data: any[] }[] = [
             { name: "Ringkasan Per Mitra", data: summaryRows },
             { name: "Detail Semua", data: buildRows(filteredOverpayments) },
         ];
         if (arList.length > 0) sheets.push({ name: "Pelanggan (AR)", data: buildRows(arList) });
         if (apList.length > 0) sheets.push({ name: "Supplier (AP)", data: buildRows(apList) });
+        if (historyRows.length > 0) sheets.push({ name: "Riwayat Edit & Pakai", data: historyRows });
 
         const filterSuffix = overpaymentFilter === "SALE" ? "_Pelanggan_AR" : overpaymentFilter === "PURCHASE" ? "_Supplier_AP" : "";
         exportMultiSheetToExcel(sheets, `Laporan_Kelebihan_Bayar${filterSuffix}`);
@@ -2571,28 +2604,58 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             </div>
                         </div>
 
-                        {/* Filter & Action Toolbar */}
+                        {/* View & Filter Toolbar */}
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {[
-                                    { key: "ALL", label: `Semua (${(overpayments || []).length})` },
-                                    { key: "SALE", label: `Pelanggan / AR (${(overpayments || []).filter((o: any) => o.type === "SALE").length})` },
-                                    { key: "PURCHASE", label: `Supplier / AP (${(overpayments || []).filter((o: any) => o.type === "PURCHASE").length})` },
-                                ].map(f => (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200">
                                     <button
-                                        key={f.key}
                                         type="button"
-                                        onClick={() => setOverpaymentFilter(f.key as any)}
+                                        onClick={() => setOverpaymentSubTab("ACTIVE")}
                                         className={cn(
-                                            "h-8 px-3 rounded-lg text-xs font-medium transition-colors border cursor-pointer",
-                                            overpaymentFilter === f.key
-                                                ? "bg-slate-900 text-white border-slate-900"
-                                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                            "h-7 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer",
+                                            overpaymentSubTab === "ACTIVE"
+                                                ? "bg-white text-slate-900 shadow-xs"
+                                                : "text-slate-600 hover:text-slate-900"
                                         )}
                                     >
-                                        {f.label}
+                                        Saldo Aktif ({filteredOverpayments.length})
                                     </button>
-                                ))}
+                                    <button
+                                        type="button"
+                                        onClick={() => setOverpaymentSubTab("HISTORY")}
+                                        className={cn(
+                                            "h-7 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5",
+                                            overpaymentSubTab === "HISTORY"
+                                                ? "bg-white text-slate-900 shadow-xs"
+                                                : "text-slate-600 hover:text-slate-900"
+                                        )}
+                                    >
+                                        <Clock className="h-3.5 w-3.5 text-slate-500" />
+                                        Riwayat Edit, Pakai &amp; Hapus ({filteredOverpaymentHistory.length})
+                                    </button>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {[
+                                        { key: "ALL", label: `Semua (${(overpayments || []).length})` },
+                                        { key: "SALE", label: `Pelanggan / AR (${(overpayments || []).filter((o: any) => o.type === "SALE").length})` },
+                                        { key: "PURCHASE", label: `Supplier / AP (${(overpayments || []).filter((o: any) => o.type === "PURCHASE").length})` },
+                                    ].map(f => (
+                                        <button
+                                            key={f.key}
+                                            type="button"
+                                            onClick={() => setOverpaymentFilter(f.key as any)}
+                                            className={cn(
+                                                "h-8 px-3 rounded-lg text-xs font-medium transition-colors border cursor-pointer",
+                                                overpaymentFilter === f.key
+                                                    ? "bg-slate-900 text-white border-slate-900"
+                                                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                            )}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 {isAdminOrFinance && (
@@ -2608,7 +2671,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 <button
                                     type="button"
                                     onClick={handleExportOverpayments}
-                                    disabled={filteredOverpayments.length === 0}
+                                    disabled={filteredOverpayments.length === 0 && filteredOverpaymentHistory.length === 0}
                                     className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                                 >
                                     <Download className="h-3.5 w-3.5 text-emerald-700" />
@@ -2617,7 +2680,7 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                             </div>
                         </div>
 
-                        {/* Overpayments Table */}
+                        {overpaymentSubTab === "ACTIVE" ? (
                         <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-lg">
                             <table className="w-full text-sm text-left min-w-[1000px]">
                                 <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
@@ -2758,6 +2821,76 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                 </tbody>
                             </table>
                         </div>
+                        ) : (
+                        <div className="space-y-3">
+                            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+                                <Info className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                                <span>
+                                    Menampilkan kronologi lengkap aktivitas <strong>Input Uang Muka</strong>, pemakaian <strong>Potong Deposit</strong> ke faktur, penyesuaian (<strong>Sesuaikan</strong>), pembatalan (<strong>Batal Pelunasan</strong>), penghapusan (<strong>Hapus Deposit</strong>), serta mutasi jurnal Akun 205 &amp; 111.
+                                </span>
+                            </div>
+                            <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-lg">
+                                <table className="w-full text-sm text-left min-w-[1000px]">
+                                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold">
+                                        <tr>
+                                            <th className="px-4 py-3">Waktu / Tgl</th>
+                                            <th className="px-4 py-3">User / Sumber</th>
+                                            <th className="px-4 py-3">Aksi</th>
+                                            <th className="px-4 py-3">Mitra &amp; Referensi</th>
+                                            <th className="px-4 py-3">Keterangan Perubahan</th>
+                                            <th className="px-4 py-3 text-right">Nominal</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {filteredOverpaymentHistory.length === 0 ? (
+                                            <tr>
+                                                <td colSpan={6} className="px-4 py-10 text-center text-slate-400 text-xs">
+                                                    Belum ada riwayat aktivitas kelebihan bayar yang cocok dengan filter ini.
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            filteredOverpaymentHistory.map((h: any) => {
+                                                const badgeCls =
+                                                    h.action === "APPLY_OVERPAYMENT" || h.action === "JOURNAL_USE"
+                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        : h.action === "DELETE_PARTNER_DEPOSIT" || h.action === "DELETE_FINANCE_TRANSACTION" || h.action === "VOID_SETTLED_PAYMENT"
+                                                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                                                            : h.action === "EDIT_SETTLED_PAYMENT"
+                                                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                                                : "bg-indigo-50 text-indigo-700 border-indigo-200";
+                                                return (
+                                                    <tr key={h.id} className="hover:bg-slate-50/70 transition-colors">
+                                                        <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                                                            {isClient && h.timestamp ? format(new Date(h.timestamp), "dd MMM yyyy HH:mm") : "-"}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-xs">
+                                                            <div className="font-semibold text-slate-900">{h.userName}</div>
+                                                            <div className="text-[11px] text-slate-500">{h.userRole}</div>
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap">
+                                                            <span className={cn("px-2 py-0.5 rounded text-[11px] font-medium border", badgeCls)}>
+                                                                {h.actionLabel}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-3 text-xs">
+                                                            <div className="font-semibold text-slate-900">{h.partner}</div>
+                                                            <div className="font-mono text-[11px] text-slate-500 mt-0.5">{h.ref}</div>
+                                                        </td>
+                                                        <td className="px-4 py-3 text-xs text-slate-700 max-w-md leading-relaxed">
+                                                            {h.summary}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                                                            {formatCurrency(Number(h.amount || 0))}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        )}
                     </div>
                 )}
 
@@ -3883,10 +4016,18 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                                         : <span>{isAR ? "Sisa Piutang" : "Sisa Hutang"}: <span className="font-mono font-semibold">{formatCurrency(remaining - currentAmount)}</span></span>}
                                             </p>
                                             {overpayment > 0 && (
-                                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-start gap-2 text-xs text-slate-600">
-                                                    <Info className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                                                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2 text-xs text-amber-900">
+                                                    <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                                                     <span>
-                                                        Selisih kelebihan bayar sebesar <strong className="font-mono text-slate-900">{formatCurrency(overpayment)}</strong> akan otomatis dicatat di <strong>Kelebihan Bayar</strong> ({isAR ? "Akun 205 - Deposit Pelanggan" : "Akun 111 - Deposit Supplier"}).
+                                                        Selama nominal masih lebih besar dari tagihan (<strong className="font-mono">{formatCurrency(overpayment)}</strong> lebih bayar), baris ini <strong>tetap ada di Kelebihan Bayar</strong>. Jika ingin melunaskan tanpa sisa lebih bayar, klik tombol hijau <strong>Pas Lunas</strong> di bawah.
+                                                    </span>
+                                                </div>
+                                            )}
+                                            {editPaymentModal.alreadyPaid > remaining && currentAmount === remaining && (
+                                                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2 text-xs text-emerald-900">
+                                                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                                                    <span>
+                                                        Nominal sudah pas <strong className="font-mono">{formatCurrency(remaining)}</strong>. Klik <strong>Simpan Perubahan</strong> agar kelebihan bayar menjadi Rp 0 dan baris ini hilang dari daftar.
                                                     </span>
                                                 </div>
                                             )}
@@ -3897,17 +4038,32 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
                                             Nilai 0 akan membatalkan {isAR ? "pelunasan" : "pembayaran"} sepenuhnya dan menghapus jurnal terkait.
                                         </p>
                                     )}
-                                    <div className="flex gap-1.5 pt-1">
+                                    <div className="flex flex-wrap gap-1.5 pt-1">
                                         {[0.25, 0.5, 0.75, 1].map((pct) => (
                                             <button
                                                 key={pct}
                                                 type="button"
-                                                onClick={() => setEditPaymentAmount(String(Math.round(remaining * pct)))}
+                                                onClick={() => {
+                                                    setEditPaymentAmount(String(Math.round(remaining * pct)));
+                                                    setEditPaymentStatusChoice(pct === 1 ? "PAID" : "PARTIAL");
+                                                }}
                                                 className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-md transition-colors cursor-pointer"
                                             >
                                                 {pct === 1 ? "100% (Lunas)" : `${pct * 100}%`}
                                             </button>
                                         ))}
+                                        {editPaymentModal.alreadyPaid > remaining && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditPaymentAmount(String(remaining));
+                                                    setEditPaymentStatusChoice("PAID");
+                                                }}
+                                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                                            >
+                                                Pas Lunas ({formatCurrency(remaining)}) — Hapus Lebih Bayar
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
 

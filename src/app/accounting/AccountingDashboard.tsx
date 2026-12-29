@@ -11,7 +11,7 @@ const MONTH_NAMES = [
     "Juli", "Agustus", "September", "Oktober", "November", "Desember"
 ];
 
-export function AccountingDashboard({ initialReport }: { initialReport: any }) {
+export function AccountingDashboard({ initialReport, canViewBankBalances = true }: { initialReport: any; canViewBankBalances?: boolean }) {
     const [activeTab, setActiveTab] = useState<"JOURNAL" | "LEDGER" | "PNL" | "BALANCE">("PNL");
     const [isClient, setIsClient] = useState(false);
     const [report, setReport] = useState<any>(initialReport);
@@ -551,9 +551,9 @@ export function AccountingDashboard({ initialReport }: { initialReport: any }) {
             <div className="bg-white rounded-2xl shadow-sm border p-1.5 flex flex-nowrap overflow-x-auto gap-2 hide-print custom-scrollbar scrollbar-hide">
                 {[
                     { id: "PNL", label: "Laba Rugi", icon: BarChart3 },
-                    { id: "BALANCE", label: "Neraca", icon: Scale },
-                    { id: "LEDGER", label: "Buku Besar", icon: Calculator },
-                    { id: "JOURNAL", label: "Jurnal Umum", icon: FileText },
+                    ...(canViewBankBalances ? [{ id: "BALANCE", label: "Neraca", icon: Scale }] : []),
+                    { id: "LEDGER", label: canViewBankBalances ? "Buku Besar" : "Buku Besar (Non-Kas)", icon: Calculator },
+                    { id: "JOURNAL", label: canViewBankBalances ? "Jurnal Umum" : "Jurnal (Non-Kas)", icon: FileText },
                 ].map((tab) => (
                     <button
                         key={tab.id}

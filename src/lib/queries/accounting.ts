@@ -7,7 +7,10 @@ export interface AccountingReportParams {
     year?: number;
     accountId?: string;
     search?: string;
+    maskBankAccounts?: boolean;
 }
+
+const BANK_AND_CASH_CODES = ["101", "102", "103", "106", "107", "108", "109", "110"];
 
 export function getAccountingPeriodBounds(params: AccountingReportParams) {
     const now = new Date();
@@ -30,17 +33,26 @@ export async function queryAccountingReport(params: AccountingReportParams = {})
     const prisma = getPrisma();
     const { mode, year, month, start, end } = getAccountingPeriodBounds(params);
     const search = (params.search || "").trim();
+    const maskBank = Boolean(params.maskBankAccounts);
 
     const accounts = await prisma.financeAccount.findMany({
         orderBy: { code: "asc" },
         select: { id: true, code: true, name: true, type: true }
     });
 
-    const selectedAccountId = params.accountId || accounts[0]?.id || "";
-    const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0] || null;
+    const visibleAccounts = maskBank
+        ? accounts.filter((a) => !BANK_AND_CASH_CODES.includes(a.code))
+        : accounts;
+    const visibleIds = new Set(visibleAccounts.map((a) => a.id));
+
+    const selectedAccountId = (params.accountId && visibleIds.has(params.accountId))
+        ? params.accountId
+        : (visibleAccounts[0]?.id || "");
+    const selectedAccount = visibleAccounts.find((a) => a.id === selectedAccountId) || null;
 
     const journalWhere: any = {
-        date: { gte: start, lte: end }
+        date: { gte: start, lte: end },
+        ...(maskBank ? { account: { code: { notIn: BANK_AND_CASH_CODES } } } : {})
     };
     if (search) {
         journalWhere.OR = [
@@ -117,7 +129,10 @@ export async function queryAccountingReport(params: AccountingReportParams = {})
         // 6. Period total Debit vs Credit check
         prisma.journalEntry.groupBy({
             by: ["type"],
-            where: { date: { gte: start, lte: end } },
+            where: {
+                date: { gte: start, lte: end },
+                ...(maskBank ? { account: { code: { notIn: BANK_AND_CASH_CODES } } } : {})
+            },
             _sum: { amount: true },
             _count: { _all: true }
         })
@@ -228,7 +243,7 @@ export async function queryAccountingReport(params: AccountingReportParams = {})
 
     return {
         period: { mode, month, year },
-        accounts,
+        accounts: visibleAccounts,
         selectedAccountId: selectedAccount?.id || "",
         pnl: {
             revenueAccounts,
@@ -237,17 +252,30 @@ export async function queryAccountingReport(params: AccountingReportParams = {})
             totalExpense,
             netIncome,
         },
-        balanceSheet: {
-            assetAccounts,
-            liabilityAccounts,
-            equityAccounts,
-            cumulativeNetIncome,
-            totalAsset,
-            totalLiability,
-            totalEquityRaw,
-            totalEquity,
-            balanceDiff,
-        },
+        balanceSheet: maskBank
+            ? {
+                restricted: true,
+                assetAccounts: [],
+                liabilityAccounts: [],
+                equityAccounts: [],
+                cumulativeNetIncome: 0,
+                totalAsset: 0,
+                totalLiability: 0,
+                totalEquityRaw: 0,
+                totalEquity: 0,
+                balanceDiff: 0,
+            }
+            : {
+                assetAccounts,
+                liabilityAccounts,
+                equityAccounts,
+                cumulativeNetIncome,
+                totalAsset,
+                totalLiability,
+                totalEquityRaw,
+                totalEquity,
+                balanceDiff,
+            },
         ledger: {
             openingBalance,
             openingCount,

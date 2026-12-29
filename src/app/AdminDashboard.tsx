@@ -196,6 +196,18 @@ export function AdminDashboard({
 
     return (
         <div className="space-y-8 md:space-y-12 pb-16 animate-fade-up">
+            {/* Quick Daily Excel Export Bar */}
+            <div className="flex items-center justify-end px-1 -mb-4">
+                <button
+                    type="button"
+                    onClick={handleExportExcel}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
+                >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Export Excel Harian</span>
+                </button>
+            </div>
+
             {/* Role-Specific SOP Guideline */}
             <RoleGuideline role={role} />
 

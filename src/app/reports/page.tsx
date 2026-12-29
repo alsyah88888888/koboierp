@@ -13,7 +13,7 @@ export default async function ReportsPage() {
     }
 
     const userRole = session?.user?.role || "USER";
-    const userEmail = session?.user?.email || "";
+    const userEmail = String(session?.user?.email || "").trim().toLowerCase();
     const userPermissions: string[] = session?.user?.permissions || [];
     
     // Only ADMIN, FINANCE, users with REPORTS permission, or specific users can access reports

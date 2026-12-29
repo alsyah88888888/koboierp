@@ -166,10 +166,19 @@ export async function deleteFinanceTransactionAction(id: string) {
         throw new Error("Unauthorized");
     }
 
-    return await prisma.$transaction(async (tx: any) => {
+    const txResult = await prisma.$transaction(async (tx: any) => {
         const oldTx = await tx.financeTransaction.findUnique({
             where: { id },
-            select: { receiptNumber: true, amount: true, transactionType: true, category: true, referenceNumber: true }
+            select: {
+                receiptNumber: true,
+                amount: true,
+                transactionType: true,
+                category: true,
+                referenceNumber: true,
+                bank: true,
+                date: true,
+                description: true
+            }
         });
 
         if (oldTx && (oldTx.category === "DEPOSIT_AR" || oldTx.category === "DEPOSIT_AP") && oldTx.referenceNumber) {
@@ -222,11 +231,34 @@ export async function deleteFinanceTransactionAction(id: string) {
             where: { id }
         });
 
-        revalidatePath("/finance");
-        revalidatePath("/");
-
-        return { success: true };
+        return { oldTx };
     });
+
+    if (txResult.oldTx) {
+        const { logAction } = require("@/lib/audit");
+        const isDeposit = txResult.oldTx.category === "DEPOSIT_AR" || txResult.oldTx.category === "DEPOSIT_AP";
+        await logAction({
+            userId: session.user.id,
+            action: isDeposit ? "DELETE_PARTNER_DEPOSIT" : "DELETE_FINANCE_TRANSACTION",
+            resource: "FinanceTransaction",
+            resourceId: id,
+            details: {
+                referenceNumber: txResult.oldTx.referenceNumber || null,
+                category: txResult.oldTx.category || null,
+                type: txResult.oldTx.category === "DEPOSIT_AP" ? "PURCHASE" : txResult.oldTx.category === "DEPOSIT_AR" ? "SALE" : txResult.oldTx.transactionType,
+                partner: txResult.oldTx.receiptNumber || "-",
+                amount: Number(txResult.oldTx.amount || 0),
+                bank: txResult.oldTx.bank || null,
+                date: txResult.oldTx.date || null,
+                description: txResult.oldTx.description || null
+            }
+        });
+    }
+
+    revalidatePath("/finance");
+    revalidatePath("/");
+
+    return { success: true };
 }
 
 export async function deleteJournalEntryAction(id: string) {
@@ -240,9 +272,32 @@ export async function deleteJournalEntryAction(id: string) {
         throw new Error("Unauthorized");
     }
 
+    const existing = await prisma.journalEntry.findUnique({
+        where: { id },
+        include: { account: { select: { code: true, name: true } } }
+    });
+
     await prisma.journalEntry.delete({
         where: { id }
     });
+
+    if (existing) {
+        const { logAction } = require("@/lib/audit");
+        await logAction({
+            userId: session.user.id,
+            action: "DELETE_JOURNAL_ENTRY",
+            resource: "JournalEntry",
+            resourceId: id,
+            details: {
+                description: existing.description,
+                amount: Number(existing.amount || 0),
+                type: existing.type,
+                accountCode: existing.account?.code || null,
+                accountName: existing.account?.name || null,
+                date: existing.date
+            }
+        });
+    }
 
     revalidatePath("/finance");
     revalidatePath("/accounting");
@@ -473,12 +528,89 @@ export async function editSettledPaymentAction(
 ) {
     const { getAuthOptions } = require("@/lib/auth");
     const { getServerSession } = require("next-auth");
+    const { getPrisma } = require("@/lib/prisma");
     const { editSettledPaymentService } = require("@/lib/services/finance-service");
+    const { logAction } = require("@/lib/audit");
 
     const session = (await getServerSession(getAuthOptions())) as any;
     if (!session?.user?.id) throw new Error("Unauthorized");
 
-    return await editSettledPaymentService(type, id, newPaidAmount, paymentDate, session.user.id, bankAccountId, overrideStatus, groupedIds);
+    const prisma = getPrisma();
+    let docRef = id;
+    let party = "-";
+    let grandTotal = 0;
+    let previousPaid = 0;
+    let bankName: string | null = null;
+
+    if (type === "SALE") {
+        let beforeRows: any[] = [];
+        if (Array.isArray(groupedIds) && groupedIds.length > 0) {
+            beforeRows = await prisma.salesDelivery.findMany({
+                where: { id: { in: groupedIds }, isVoid: false },
+                select: { deliveryNumber: true, invoiceNumber: true, buyerName: true, grandTotal: true, paidAmount: true }
+            });
+        } else if (id.startsWith("GROUP_")) {
+            const inv = id.replace("GROUP_", "");
+            beforeRows = await prisma.salesDelivery.findMany({
+                where: { OR: [{ invoiceNumber: inv }, { deliveryNumber: inv }], isVoid: false },
+                select: { deliveryNumber: true, invoiceNumber: true, buyerName: true, grandTotal: true, paidAmount: true }
+            });
+        } else {
+            const one = await prisma.salesDelivery.findUnique({
+                where: { id },
+                select: { deliveryNumber: true, invoiceNumber: true, buyerName: true, grandTotal: true, paidAmount: true }
+            });
+            if (one) beforeRows = [one];
+        }
+        if (beforeRows.length > 0) {
+            docRef = beforeRows[0].invoiceNumber || beforeRows[0].deliveryNumber || id;
+            party = beforeRows[0].buyerName || "-";
+            grandTotal = beforeRows.reduce((s, r) => s + Math.round(Number(r.grandTotal || 0)), 0);
+            previousPaid = beforeRows.reduce((s, r) => s + Math.round(Number(r.paidAmount || 0)), 0);
+        }
+    } else {
+        const gr = await prisma.goodsReceipt.findUnique({
+            where: { id },
+            select: { receiptNumber: true, receivedFrom: true, grandTotal: true, paidAmount: true }
+        });
+        if (gr) {
+            docRef = gr.receiptNumber || id;
+            party = gr.receivedFrom || "-";
+            grandTotal = Math.round(Number(gr.grandTotal || 0));
+            previousPaid = Math.round(Number(gr.paidAmount || 0));
+        }
+    }
+
+    if (bankAccountId) {
+        const bank = await prisma.financeAccount.findUnique({ where: { id: bankAccountId }, select: { code: true, name: true } });
+        if (bank) bankName = `${bank.name} (${bank.code})`;
+    }
+
+    const res = await editSettledPaymentService(type, id, newPaidAmount, paymentDate, session.user.id, bankAccountId, overrideStatus, groupedIds);
+
+    const cleanNewPaid = Math.round(Number(newPaidAmount || 0));
+    await logAction({
+        userId: session.user.id,
+        action: cleanNewPaid <= 0 ? "VOID_SETTLED_PAYMENT" : "EDIT_SETTLED_PAYMENT",
+        resource: type === "SALE" ? "SalesDelivery" : "GoodsReceipt",
+        resourceId: docRef,
+        details: {
+            type,
+            ref: docRef,
+            party,
+            grandTotal,
+            previousPaid,
+            newPaidAmount: cleanNewPaid,
+            previousOverpayment: Math.max(0, previousPaid - grandTotal),
+            newOverpayment: Math.max(0, cleanNewPaid - grandTotal),
+            newStatus: cleanNewPaid <= 0 ? "CREDIT" : (overrideStatus || (cleanNewPaid >= grandTotal ? "PAID" : "PARTIAL")),
+            bankName,
+            paymentDate: paymentDate || null,
+            groupedIds: groupedIds || null
+        }
+    });
+
+    return res;
 }
 
 export async function applyOverpaymentToBillAction(

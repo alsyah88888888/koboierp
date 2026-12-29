@@ -56,6 +56,8 @@ export default async function FinancePage() {
         overpaymentBankMapRaw,
         standaloneDepositsRaw,
         standaloneDepositUsagesRaw,
+        overpaymentAuditLogsRaw,
+        overpaymentJournalsRaw,
         allCustomerNamesRaw,
         allVendorNamesRaw
     ] = await Promise.all([
@@ -336,6 +338,38 @@ export default async function FinancePage() {
                 account: { select: { code: true } }
             }
         }).catch(() => []),
+        prisma.auditLog.findMany({
+            where: {
+                action: {
+                    in: [
+                        "CREATE_PARTNER_DEPOSIT",
+                        "APPLY_OVERPAYMENT",
+                        "EDIT_SETTLED_PAYMENT",
+                        "VOID_SETTLED_PAYMENT",
+                        "DELETE_PARTNER_DEPOSIT",
+                        "DELETE_FINANCE_TRANSACTION"
+                    ]
+                }
+            },
+            orderBy: { createdAt: "desc" },
+            take: 150,
+            include: { user: { select: { name: true, role: true } } }
+        }).catch(() => []),
+        prisma.journalEntry.findMany({
+            where: {
+                account: { code: { in: ["205", "111"] } }
+            },
+            orderBy: [{ date: "desc" }, { id: "desc" }],
+            take: 150,
+            select: {
+                id: true,
+                date: true,
+                description: true,
+                type: true,
+                amount: true,
+                account: { select: { code: true, name: true } }
+            }
+        }).catch(() => []),
         prisma.customer.findMany({
             orderBy: { name: "asc" },
             select: { id: true, name: true }
@@ -570,6 +604,93 @@ export default async function FinancePage() {
         monthlyStats.push({ label, ap: apSum, ar: arSum });
     }
 
+    // Build serialized Overpayment / Deposit Audit & Journal History
+    const auditHistoryItems = ((overpaymentAuditLogsRaw as any[]) || [])
+        .filter((log: any) => {
+            if (log.action === "DELETE_FINANCE_TRANSACTION") {
+                const cat = String(log.details?.category || "");
+                return cat === "DEPOSIT_AR" || cat === "DEPOSIT_AP";
+            }
+            return true;
+        })
+        .map((log: any) => {
+            const d: any = log.details || {};
+            const isPurchase = d.type === "PURCHASE" || d.category === "DEPOSIT_AP";
+            const actionMap: Record<string, string> = {
+                CREATE_PARTNER_DEPOSIT: "Input Uang Muka",
+                APPLY_OVERPAYMENT: "Potong Deposit",
+                EDIT_SETTLED_PAYMENT: "Sesuaikan / Edit",
+                VOID_SETTLED_PAYMENT: "Batal Pelunasan",
+                DELETE_PARTNER_DEPOSIT: "Hapus Uang Muka",
+                DELETE_FINANCE_TRANSACTION: "Hapus Transaksi",
+            };
+            let summary = "";
+            let amount = 0;
+            let ref = String(d.ref || d.targetRef || d.referenceNumber || log.resourceId || "-");
+            const partner = String(d.party || d.partnerName || d.partner || "-");
+
+            if (log.action === "CREATE_PARTNER_DEPOSIT") {
+                amount = Math.round(Number(d.amount || 0));
+                summary = `Deposit awal dicatat ke ${d.bankName || "-"} (${d.notes || "tanpa catatan"})`;
+            } else if (log.action === "APPLY_OVERPAYMENT") {
+                amount = Math.round(Number(d.appliedAmount || 0));
+                const srcList = Array.isArray(d.sources) ? d.sources.map((s: any) => s.ref).join(", ") : "-";
+                summary = `Memotong saldo deposit [${srcList}] untuk melunasi ${ref} (sisa tagihan setelah potong: Rp ${Math.round(Number(d.remainingAfter || 0)).toLocaleString("id-ID")})`;
+            } else if (log.action === "EDIT_SETTLED_PAYMENT" || log.action === "VOID_SETTLED_PAYMENT") {
+                const prevPaid = Math.round(Number(d.previousPaid || 0));
+                const nextPaid = Math.round(Number(d.newPaidAmount || 0));
+                const prevOver = Math.round(Number(d.previousOverpayment || 0));
+                const nextOver = Math.round(Number(d.newOverpayment || 0));
+                amount = Math.abs(prevPaid - nextPaid) || nextPaid || prevPaid;
+                summary = log.action === "VOID_SETTLED_PAYMENT"
+                    ? `Pembayaran dibatalkan ke CREDIT (sebelumnya dibayar Rp ${prevPaid.toLocaleString("id-ID")}, lebih bayar Rp ${prevOver.toLocaleString("id-ID")})`
+                    : `Dibayar diubah: Rp ${prevPaid.toLocaleString("id-ID")} -> Rp ${nextPaid.toLocaleString("id-ID")} | Lebih bayar: Rp ${prevOver.toLocaleString("id-ID")} -> Rp ${nextOver.toLocaleString("id-ID")}${d.bankName ? ` (${d.bankName})` : ""}`;
+            } else if (log.action === "DELETE_PARTNER_DEPOSIT" || log.action === "DELETE_FINANCE_TRANSACTION") {
+                amount = Math.round(Number(d.amount || 0));
+                summary = `Dihapus permanen (${d.bank || "-"}) — ${d.description || "tanpa keterangan"}`;
+            }
+
+            return {
+                id: `audit-${log.id}`,
+                source: "AUDIT" as const,
+                timestamp: log.createdAt ? new Date(log.createdAt).toISOString() : null,
+                userName: log.user?.name || "System",
+                userRole: log.user?.role || "-",
+                action: log.action,
+                actionLabel: actionMap[log.action] || log.action,
+                type: (isPurchase ? "PURCHASE" : "SALE") as "SALE" | "PURCHASE",
+                ref,
+                partner,
+                summary,
+                amount,
+            };
+        });
+
+    const journalHistoryItems = ((overpaymentJournalsRaw as any[]) || []).map((j: any) => {
+        const desc = String(j.description || "");
+        const isAP = j.account?.code === "111";
+        const isUse = (isAP && j.type === "CREDIT") || (!isAP && j.type === "DEBIT");
+        const refMatch = desc.match(/(KB-[A-Za-z0-9-]+|SJ-[A-Za-z0-9-]+|LPB-[A-Za-z0-9-]+)/);
+        const partnerMatch = desc.match(/\(([^()]+)\)\s*(?:\[|$)/);
+        return {
+            id: `journal-${j.id}`,
+            source: "JOURNAL" as const,
+            timestamp: j.date ? new Date(j.date).toISOString() : null,
+            userName: "Sistem Akuntansi",
+            userRole: `Akun ${j.account?.code || "-"}`,
+            action: isUse ? "JOURNAL_USE" : "JOURNAL_ADD",
+            actionLabel: isUse ? "Pemakaian Deposit (Jurnal)" : "Catat Lebih Bayar (Jurnal)",
+            type: (isAP ? "PURCHASE" : "SALE") as "SALE" | "PURCHASE",
+            ref: refMatch ? refMatch[1] : "-",
+            partner: partnerMatch ? partnerMatch[1] : "-",
+            summary: desc,
+            amount: Math.round(Number(j.amount || 0)),
+        };
+    });
+
+    const overpaymentHistory = [...auditHistoryItems, ...journalHistoryItems]
+        .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+
     return (
         <>
         <BankBalancePanel />
@@ -596,6 +717,7 @@ export default async function FinancePage() {
             monthlyStats={monthlyStats}
             bankMutations={serializedBankMutations}
             overpayments={serializedOverpayments}
+            overpaymentHistory={overpaymentHistory}
             partnerOptions={{
                 customers: (allCustomerNamesRaw as any[]) || [],
                 vendors: (allVendorNamesRaw as any[]) || []
