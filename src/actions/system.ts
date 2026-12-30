@@ -6,6 +6,15 @@ import { getPrisma } from "@/lib/prisma";
 import { getAuthOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { getDashboardSummaryService } from "@/lib/services/system-service";
+import { hasModuleAccess, SUPER_ADMIN_EMAILS } from "@/lib/access";
+
+async function requireSettingsAuth() {
+    const session = (await getServerSession(getAuthOptions())) as any;
+    if (!session?.user?.id || !hasModuleAccess(session, "SETTINGS")) {
+        throw new Error("Unauthorized: Memerlukan izin Pengaturan (SETTINGS).");
+    }
+    return session;
+}
 
 /**
  * DASHBOARD & ANALYTICS: Summary Stats
@@ -96,6 +105,7 @@ export async function getSystemSettingsAction() {
     });
 }
 export async function updateSystemSettingsAction(data: any) {
+    await requireSettingsAuth();
     const prisma = getPrisma();
     try {
         await prisma.systemSetting.upsert({
@@ -120,8 +130,7 @@ export async function updateSystemSettingsAction(data: any) {
  * Menyimpan modal awal (kas/bank) sebelum go-live ke SystemSetting.
  */
 export async function setOpeningBalanceAction(data: { amount: number }) {
-    const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    await requireSettingsAuth();
 
     const prisma = getPrisma();
     const amount = Number(data.amount) || 0;
@@ -157,6 +166,11 @@ export async function setOpeningBalanceAction(data: { amount: number }) {
  * SYSTEM: Database Wipe
  */
 export async function wipeDatabaseAction() {
+    const session = await requireSettingsAuth();
+    const email = String(session?.user?.email || "").trim().toLowerCase();
+    if (!SUPER_ADMIN_EMAILS.includes(email)) {
+        throw new Error("Unauthorized: Hanya Super Admin utama yang diizinkan mereset database.");
+    }
     const prisma = getPrisma();
     return await prisma.$transaction(async (tx: any) => {
         await tx.notificationRead.deleteMany();
@@ -189,9 +203,8 @@ export async function wipeDatabaseAction() {
  * SYSTEM: Notifications
  */
 export async function createNotificationAction(data: { title: string; message: string; type?: string }) {
+    const session = await requireSettingsAuth();
     const prisma = getPrisma();
-
-    const session = (await getServerSession(getAuthOptions())) as any;
     const notification = await prisma.notification.create({
         data: { ...data, type: data.type || "broadcast", authorId: session.user.id }
     });
@@ -280,6 +293,7 @@ export async function getDailyReportAction() {
  * MIGRATION: Fix Receipt Prefix
  */
 export async function fixReceiptPrefixMigrationAction() {
+    await requireSettingsAuth();
     const prisma = getPrisma();
     try {
         const allReceipts = await prisma.goodsReceipt.findMany({
@@ -310,9 +324,8 @@ export async function fixReceiptPrefixMigrationAction() {
 }
 
 export async function deleteNotificationAction(id: string) {
+    await requireSettingsAuth();
     const prisma = getPrisma();
-    const session = (await getServerSession(getAuthOptions())) as any;
-    if (session?.user?.role !== 'ADMIN') throw new Error("Unauthorized");
 
     await prisma.notification.delete({ where: { id } });
     revalidatePath("/");

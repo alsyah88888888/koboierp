@@ -16,14 +16,14 @@ import {
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
-import { canAccessFinanceModule } from "@/lib/access";
+import { canAccessFinanceModule, hasModuleAccess } from "@/lib/access";
 
 const NAVIGATION_ITEMS = [
-    { id: "sj", title: "Surat Jalan / Penjualan", shortcut: "SJ", path: "/sales", icon: ShoppingBag, color: "text-blue-500", bg: "bg-blue-50" },
-    { id: "lpb", title: "Penerimaan Barang / LPB", shortcut: "LPB", path: "/purchase", icon: ShoppingCart, color: "text-emerald-500", bg: "bg-emerald-50" },
-    { id: "tr", title: "Tracking Item / Stok", shortcut: "TR", path: "/tracking", icon: Activity, color: "text-indigo-500", bg: "bg-indigo-50" },
-    { id: "fi", title: "Finance / Journal", shortcut: "FI", path: "/finance", icon: Wallet, color: "text-amber-500", bg: "bg-amber-50" },
-    { id: "dash", title: "Dashboard Utama", shortcut: "DB", path: "/", icon: Zap, color: "text-rose-500", bg: "bg-rose-50" },
+    { id: "sj", title: "Surat Jalan / Penjualan", shortcut: "SJ", path: "/sales", permissionKey: "SALES", icon: ShoppingBag, color: "text-blue-500", bg: "bg-blue-50" },
+    { id: "lpb", title: "Penerimaan Barang / LPB", shortcut: "LPB", path: "/purchase", permissionKey: "PURCHASE", icon: ShoppingCart, color: "text-emerald-500", bg: "bg-emerald-50" },
+    { id: "tr", title: "Tracking Item / Stok", shortcut: "TR", path: "/tracking", permissionKey: "TRACKING", icon: Activity, color: "text-indigo-500", bg: "bg-indigo-50" },
+    { id: "fi", title: "Finance / Journal", shortcut: "FI", path: "/finance", permissionKey: "FINANCE", icon: Wallet, color: "text-amber-500", bg: "bg-amber-50" },
+    { id: "dash", title: "Dashboard Utama", shortcut: "DB", path: "/", permissionKey: "DASHBOARD", icon: Zap, color: "text-rose-500", bg: "bg-rose-50" },
 ];
 
 export function CommandPalette() {
@@ -35,6 +35,7 @@ export function CommandPalette() {
 
     const filteredItems = NAVIGATION_ITEMS.filter(item => {
         if (item.path === "/finance" && !canAccessFinanceModule(session)) return false;
+        if (session && !hasModuleAccess(session, item.permissionKey)) return false;
         return (
             item.title.toLowerCase().includes(search.toLowerCase()) ||
             item.shortcut.toLowerCase().includes(search.toLowerCase())

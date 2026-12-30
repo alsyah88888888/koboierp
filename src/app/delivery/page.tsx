@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
+import { hasModuleAccess } from "@/lib/access";
 
 export default async function DeliveryPage() {
     // Force dynamic rendering to skip build-time DB check
@@ -18,13 +19,7 @@ export default async function DeliveryPage() {
         redirect("/login");
     }
 
-    const isAdmin = session?.user?.role?.toUpperCase() === "ADMIN";
-    const userRole = session?.user?.role?.toUpperCase() || "";
-    const userPermissions: string[] = session?.user?.permissions || [];
-
-    // Access check: ADMIN, WAREHOUSE, PURCHASE, SALES, DRIVER, or users with DELIVERY permission can access Surat Jalan
-    const allowedRoles = ["ADMIN", "WAREHOUSE", "SALES", "PURCHASE", "DRIVER"];
-    if (!allowedRoles.includes(userRole) && !userPermissions.includes("DELIVERY")) {
+    if (!hasModuleAccess(session, "DELIVERY")) {
         redirect("/");
     }
 

@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/prisma";
+import { hasModuleAccess } from "@/lib/access";
 import { serializeDecimal } from "@/lib/utils";
 import TaxDashboard from "./TaxDashboard";
 import { headers } from "next/headers";
@@ -16,11 +17,7 @@ export default async function TaxPage() {
         redirect("/login");
     }
 
-    const isAdmin = session.user.role?.toUpperCase() === "ADMIN";
-    const permissions = session.user.permissions || [];
-    const hasTaxPermission = permissions.includes("TAX");
-
-    if (!isAdmin && !hasTaxPermission) {
+    if (!hasModuleAccess(session, "TAX")) {
         redirect("/");
     }
 

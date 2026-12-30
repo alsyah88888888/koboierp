@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { hasModuleAccess } from "@/lib/access";
 
 export default async function TrackingPage() {
     await headers();
@@ -14,6 +15,9 @@ export default async function TrackingPage() {
 
     if (!session) {
         redirect("/login");
+    }
+    if (!hasModuleAccess(session, "TRACKING")) {
+        redirect("/");
     }
 
     // Fetch all products with their stocks summarized

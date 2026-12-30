@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth";
+import { hasModuleAccess } from "@/lib/access";
 
 export default async function OperationalPage() {
     // Force dynamic rendering to skip build-time DB check
@@ -16,6 +17,9 @@ export default async function OperationalPage() {
 
     if (!session) {
         redirect("/login");
+    }
+    if (!hasModuleAccess(session, "OPERATIONAL")) {
+        redirect("/");
     }
 
 

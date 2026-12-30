@@ -6,7 +6,12 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import prisma from "@/lib/prisma";
 
 const db = prisma;
-const PERMISSION_REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const PERMISSION_REFRESH_INTERVAL_MS = 15 * 1000; // 15 seconds so edits in Manajemen Karyawan apply promptly
+const dirtyUserIds = new Set<string>();
+
+export function invalidateUserPermissionsCache(userId?: string) {
+    if (userId) dirtyUserIds.add(userId);
+}
 
 export function getAuthOptions(): AuthOptions {
     return {
@@ -25,23 +30,27 @@ export function getAuthOptions(): AuthOptions {
                 }
                 return session;
             },
-            async jwt({ token, user }) {
+            async jwt({ token, user, trigger }) {
                 if (user) {
                     // First login: set initial data from user object
                     token.role = (user as any).role;
                     token.permissions = (user as any).permissions || [];
                     (token as any).permissionsFetchedAt = Date.now();
+                    if (user.id) dirtyUserIds.delete(user.id);
                 } else if (token.sub) {
-                    // Throttle DB re-fetches to once every 5 minutes to prevent exhausting Supabase connection pool
+                    // Re-fetch promptly when invalidated, triggered by update(), or past 15s TTL
                     const lastFetched = Number((token as any).permissionsFetchedAt || 0);
-                    if (Date.now() - lastFetched > PERMISSION_REFRESH_INTERVAL_MS) {
+                    const isDirty = dirtyUserIds.has(token.sub);
+                    if (trigger === "update" || isDirty || Date.now() - lastFetched > PERMISSION_REFRESH_INTERVAL_MS) {
                         try {
                             const freshUser = await db.user.findUnique({
                                 where: { id: token.sub },
-                                select: { role: true, permissions: true }
+                                select: { role: true, permissions: true, name: true, email: true }
                             });
                             if (freshUser) {
                                 token.role = freshUser.role;
+                                token.name = freshUser.name;
+                                token.email = freshUser.email;
                                 let parsedPermissions: string[] = [];
                                 try {
                                     parsedPermissions = freshUser.permissions
@@ -52,6 +61,7 @@ export function getAuthOptions(): AuthOptions {
                                 }
                                 token.permissions = parsedPermissions;
                                 (token as any).permissionsFetchedAt = Date.now();
+                                dirtyUserIds.delete(token.sub);
                             }
                         } catch {
                             // Keep existing token data if DB fetch fails

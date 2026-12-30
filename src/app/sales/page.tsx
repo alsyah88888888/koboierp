@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
+import { hasModuleAccess } from "@/lib/access";
 
 export default async function SalesPage() {
     // Force dynamic rendering to skip build-time DB check
@@ -17,6 +18,9 @@ export default async function SalesPage() {
 
     if (!session) {
         redirect("/login");
+    }
+    if (!hasModuleAccess(session, "SALES")) {
+        redirect("/");
     }
 
     const isAdmin = session?.user?.role?.toUpperCase() === "ADMIN";

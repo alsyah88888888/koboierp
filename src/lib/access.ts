@@ -1,3 +1,8 @@
+export const SUPER_ADMIN_EMAILS = [
+    "admin@kola.id",
+    "admin@kolaborasi.id",
+];
+
 export const FINANCE_BLOCKED_EMAILS = [
     "dwirismawan@kolaborasi.id",
 ];
@@ -28,19 +33,77 @@ export function canViewBankBalances(session: any): boolean {
 }
 
 export function canAccessFinanceModule(session: any): boolean {
-    return canViewBankBalances(session);
+    if (!canViewBankBalances(session)) return false;
+    const perms: string[] = Array.isArray(session?.user?.permissions) ? session.user.permissions : [];
+    const email = String(session?.user?.email || "").trim().toLowerCase();
+    if (SUPER_ADMIN_EMAILS.includes(email)) return true;
+    return perms.length === 0 || perms.includes("FINANCE");
 }
 
 export function canAccessPartnerLedger(session: any): boolean {
     const email = String(session?.user?.email || "").trim().toLowerCase();
     if (!email || FINANCE_BLOCKED_EMAILS.includes(email)) return false;
-    if (BANK_BALANCE_VIEWER_EMAILS.includes(email)) return true;
-    const permissions: string[] = Array.isArray(session?.user?.permissions) ? session.user.permissions : [];
-    return permissions.includes("PARTNER_LEDGER");
+    const perms: string[] = Array.isArray(session?.user?.permissions) ? session.user.permissions : [];
+    if (SUPER_ADMIN_EMAILS.includes(email)) return true;
+    if (perms.includes("PARTNER_LEDGER")) return true;
+    if (perms.length === 0 && BANK_BALANCE_VIEWER_EMAILS.includes(email)) return true;
+    return false;
 }
 
 export function canAccessAccountingReports(session: any): boolean {
     const email = String(session?.user?.email || "").trim().toLowerCase();
     if (!email || FINANCE_BLOCKED_EMAILS.includes(email)) return false;
-    return ACCOUNTING_ACCESS_EMAILS.includes(email);
+    if (!ACCOUNTING_ACCESS_EMAILS.includes(email)) return false;
+    const perms: string[] = Array.isArray(session?.user?.permissions) ? session.user.permissions : [];
+    if (SUPER_ADMIN_EMAILS.includes(email)) return true;
+    return perms.length === 0 || perms.includes("ACCOUNTING");
+}
+
+export function hasModuleAccess(session: any, permissionKey: string): boolean {
+    const user = session?.user;
+    if (!user) return false;
+    const email = String(user.email || "").trim().toLowerCase();
+    const role = String(user.role || "").trim().toUpperCase();
+    const perms: string[] = Array.isArray(user.permissions) ? user.permissions : [];
+
+    if (
+        FINANCE_BLOCKED_EMAILS.includes(email) &&
+        ["FINANCE", "PARTNER_LEDGER", "ACCOUNTING", "SETTINGS"].includes(permissionKey)
+    ) {
+        return false;
+    }
+
+    if (permissionKey === "FINANCE") return canAccessFinanceModule(session);
+    if (permissionKey === "PARTNER_LEDGER") return canAccessPartnerLedger(session);
+    if (permissionKey === "ACCOUNTING") return canAccessAccountingReports(session);
+    if (permissionKey === "DASHBOARD") return true;
+
+    if (SUPER_ADMIN_EMAILS.includes(email)) {
+        return true;
+    }
+
+    if (perms.length > 0) {
+        if (perms.includes(permissionKey)) return true;
+        if (
+            permissionKey === "DELIVERY" &&
+            (perms.includes("SALES") || perms.includes("WAREHOUSE") || perms.includes("PURCHASE"))
+        ) {
+            return true;
+        }
+        return false;
+    }
+
+    if (permissionKey === "DELIVERY" && ["ADMIN", "WAREHOUSE", "SALES", "PURCHASE", "DRIVER"].includes(role)) {
+        return true;
+    }
+
+    return role === "ADMIN";
+}
+
+export function canManageUsers(session: any): boolean {
+    if (!session?.user?.id) return false;
+    if (isFinanceBlockedUser(session)) return false;
+    const role = String(session.user.role || "").trim().toUpperCase();
+    if (role !== "ADMIN") return false;
+    return hasModuleAccess(session, "SETTINGS");
 }

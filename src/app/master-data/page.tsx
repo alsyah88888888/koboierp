@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { hasModuleAccess } from "@/lib/access";
 import { MasterDataDashboard } from "./MasterDataDashboard";
 
 import { headers } from "next/headers";
@@ -16,10 +17,7 @@ export default async function MasterDataPage() {
         redirect("/login");
     }
 
-    const userRole = session.user.role?.toUpperCase() || "";
-    const userPermissions: string[] = session.user.permissions || [];
-
-    if (!["ADMIN", "PURCHASE", "WAREHOUSE"].includes(userRole) && !userPermissions.includes("MASTER")) {
+    if (!hasModuleAccess(session, "MASTER")) {
         redirect("/");
     }
 

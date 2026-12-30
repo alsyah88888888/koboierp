@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
+import { hasModuleAccess } from "@/lib/access";
 
 export default async function WarehousePage() {
     // Force dynamic rendering to skip build-time DB check
@@ -16,6 +17,9 @@ export default async function WarehousePage() {
 
     if (!session) {
         redirect("/login");
+    }
+    if (!hasModuleAccess(session, "WAREHOUSE")) {
+        redirect("/");
     }
     // 1. Fetch all required warehouse data in a single parallel roundtrip
     const [products, warehouses, recentReceiptsRaw, latestGRItems, activeLots, rawMovements, rawPendingPRs, verifiedGRs] = await Promise.all([

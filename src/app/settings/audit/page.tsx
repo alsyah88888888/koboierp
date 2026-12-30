@@ -2,6 +2,7 @@ import { getPrisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { hasModuleAccess } from "@/lib/access";
 import { AuditDashboard } from "./AuditDashboard";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +10,8 @@ export const dynamic = "force-dynamic";
 export default async function AuditPage() {
     const session = await getServerSession(getAuthOptions()) as any;
     
-    // Only Admin can view Audit Logs
-    if (!session || session.user?.role?.toUpperCase() !== "ADMIN") {
+    // Require SETTINGS permission (not blind ADMIN role) to view Audit Logs
+    if (!session || !hasModuleAccess(session, "SETTINGS")) {
         redirect("/");
     }
 

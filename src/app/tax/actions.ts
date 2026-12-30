@@ -4,21 +4,18 @@ import { getPrisma } from "@/lib/prisma";
 import { getAuthOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
+import { hasModuleAccess } from "@/lib/access";
 
 async function checkTaxAuth() {
   const session = await getServerSession(getAuthOptions()) as any;
   if (!session?.user?.id) {
     throw new Error("Unauthorized: Harap login terlebih dahulu.");
   }
-  
-  const isMainAdmin = session.user.role?.toUpperCase() === "ADMIN";
-  const userPermissions = session.user.permissions || [];
-  const hasTaxPermission = userPermissions.includes("TAX");
-  
-  if (!isMainAdmin && !hasTaxPermission) {
+
+  if (!hasModuleAccess(session, "TAX")) {
     throw new Error("Unauthorized: Anda tidak memiliki akses ke modul perpajakan.");
   }
-  
+
   return session;
 }
 
