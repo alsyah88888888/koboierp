@@ -50,7 +50,9 @@ export function DailyOperationsCommandCenter({
     });
 
     // Counts for today's operational metrics
-    const shippingDeliveries = todayShipping.length > 0 ? todayShipping : sales;
+    const safeTodayShipping = Array.isArray(todayShipping) ? todayShipping : [];
+    const safeSales = Array.isArray(sales) ? sales : [];
+    const shippingDeliveries = safeTodayShipping.length > 0 ? safeTodayShipping : safeSales;
     const loadingDockCount = shippingDeliveries.length;
     const purchasesCount = purchases.length;
     const operationalCount = operational.length;
@@ -388,7 +390,7 @@ export function DailyOperationsCommandCenter({
                         {shippingDeliveries.length > 0 ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                                 {shippingDeliveries.map((item: any, idx: number) => {
-                                    const driverName = (item.driver || item.vehicleNumber || "DRIVER").toUpperCase();
+                                    const driverName = String(item.driver || item.vehicleNumber || "DRIVER").toUpperCase();
                                     const fleet = getFleetByDriverOrPlate(driverName) || getFleetByDriverOrPlate(item.vehiclePlate || "");
                                     const itemsList = item.items || [];
                                     const totalQty = itemsList.reduce((acc: number, it: any) => acc + (Number(it.quantity) || 0), 0);

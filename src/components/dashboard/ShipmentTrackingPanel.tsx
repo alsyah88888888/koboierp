@@ -526,8 +526,8 @@ function ShipmentTimelineDetail({
                         aria-hidden="true"
                     />
 
-                    {shipment.timeline.map((ev, idx) => {
-                        const isLast = idx === shipment.timeline.length - 1;
+                    {(shipment.timeline || []).map((ev, idx) => {
+                        const isLast = idx === (shipment.timeline || []).length - 1;
                         const isDelivered = ev.status === "DELIVERED";
                         const isDelayed = ev.status === "DELAYED";
 
@@ -623,7 +623,7 @@ export function ShipmentTrackingPanel({
     const [selectedId, setSelectedId] = useState<string | null>(initialShipments[0]?.id || null);
     const [loading, setLoading] = useState(false);
 
-    const upperRole = (role || "").toUpperCase();
+    const upperRole = String(role || "").toUpperCase();
     const canUpdate = upperRole === "ADMIN" || upperRole === "WAREHOUSE";
 
     const selectedShipment = shipments.find((s) => s.id === selectedId) || shipments[0] || null;

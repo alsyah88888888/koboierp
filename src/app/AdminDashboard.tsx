@@ -303,7 +303,7 @@ export function AdminDashboard({
                                     return (<tr key={i} className={`border-b border-slate-100 hover:bg-amber-50/30 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
                                         <td className="px-4 py-2 font-black text-slate-900">{pr.orderNumber}</td>
                                         <td className="px-4 py-2 font-bold text-slate-700 truncate max-w-[200px]">{pr.buyerName}</td>
-                                        <td className="px-4 py-2 text-right font-black tabular-nums">Rp {pr.grandTotal.toLocaleString('id-ID')}</td>
+                                        <td className="px-4 py-2 text-right font-black tabular-nums">Rp {(Number(pr.grandTotal) || 0).toLocaleString('id-ID')}</td>
                                         <td className="px-4 py-2 text-center"><span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-700">PENDING</span></td>
                                     </tr>);
                                 })}
@@ -343,7 +343,7 @@ export function AdminDashboard({
                                     return (<tr key={i} className={`border-b border-slate-100 hover:bg-purple-50/30 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
                                         <td className="px-4 py-2 font-black text-slate-900">{op.orderNumber}</td>
                                         <td className="px-4 py-2 font-bold text-slate-700 truncate max-w-[200px]">{op.buyerName}</td>
-                                        <td className="px-4 py-2 text-right font-black tabular-nums">Rp {op.grandTotal.toLocaleString('id-ID')}</td>
+                                        <td className="px-4 py-2 text-right font-black tabular-nums">Rp {(Number(op.grandTotal) || 0).toLocaleString('id-ID')}</td>
                                         <td className="px-4 py-2 text-center"><span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-purple-100 text-purple-700">PENDING</span></td>
                                     </tr>);
                                 })}
@@ -381,11 +381,11 @@ export function AdminDashboard({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {sales.length > 0 ? sales.map((s: any, i: number) => (
+                                    {(Array.isArray(sales) ? sales : []).length > 0 ? (Array.isArray(sales) ? sales : []).map((s: any, i: number) => (
                                         <tr key={i} className={`border-b border-slate-100 hover:bg-blue-50/30 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
                                             <td className="px-4 py-2 font-black text-slate-900">{s.deliveryNumber}</td>
                                             <td className="px-4 py-2 font-bold text-slate-700">{s.buyerName || s.recipient}</td>
-                                            <td className="px-4 py-2 text-right font-black tabular-nums">{formatCurrency(s.grandTotal)}</td>
+                                            <td className="px-4 py-2 text-right font-black tabular-nums">{formatCurrency(Number(s.grandTotal) || 0)}</td>
                                             <td className="px-4 py-2 text-center">
                                                 <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${s.paymentStatus === 'PAID' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                                                     {s.paymentStatus || 'PENDING'}
@@ -425,11 +425,11 @@ export function AdminDashboard({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {purchases.length > 0 ? purchases.map((p: any, i: number) => (
+                                    {(Array.isArray(purchases) ? purchases : []).length > 0 ? (Array.isArray(purchases) ? purchases : []).map((p: any, i: number) => (
                                         <tr key={i} className={`border-b border-slate-100 hover:bg-emerald-50/30 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
                                             <td className="px-4 py-2 font-black text-slate-900">{p.receiptNumber}</td>
                                             <td className="px-4 py-2 font-bold text-slate-700">{p.receivedFrom}</td>
-                                            <td className="px-4 py-2 text-right font-black tabular-nums">{formatCurrency(p.grandTotal)}</td>
+                                            <td className="px-4 py-2 text-right font-black tabular-nums">{formatCurrency(Number(p.grandTotal) || 0)}</td>
                                             <td className="px-4 py-2 text-center">
                                                 <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${p.isVerified ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                                                     {p.isVerified ? 'VERIFIED' : 'PENDING'}
@@ -483,60 +483,72 @@ export function AdminDashboard({
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {(traceabilityData.recentDetailed || []).map((row: any, i: number) => {
-                                        const marginNum = parseFloat(row['Margin %']);
-                                        return (
-                                            <tr key={i} className={`hover:bg-blue-50/50 transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/20'}`}>
-                                                <td className="px-4 py-3 font-bold text-slate-500 whitespace-nowrap">{row['TANGGAL BELI']}</td>
-                                                <td className="px-4 py-3 font-black text-slate-900 whitespace-nowrap tracking-tight">{row['NOMOR LPB']}</td>
-                                                <td className="px-4 py-3 font-bold text-slate-700 truncate max-w-[150px]">{row['NAMA SUPPLIER']}</td>
-                                                <td className="px-4 py-3 font-bold text-slate-500 whitespace-nowrap text-blue-600">{row['TANGGAL JUAL']}</td>
-                                                <td className="px-4 py-3 font-black text-slate-900 whitespace-nowrap tracking-tight">{row['NOMOR SJ']}</td>
-                                                <td className="px-4 py-3 font-bold text-slate-700 truncate max-w-[150px]">{row['NAMA PEMBELI']}</td>
-                                                <td className="px-4 py-3">
-                                                    <p className="font-black text-slate-900 leading-none mb-1">{row['BARCODE']}</p>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase truncate max-w-[200px]">{row['KETERANGAN ITEM']}</p>
-                                                </td>
-                                                <td className="px-4 py-3 text-right font-black text-slate-900 tabular-nums">{row['QTY JUAL']}</td>
-                                                <td className="px-4 py-3 text-right font-black text-slate-500 whitespace-nowrap tabular-nums">{formatCurrency(row['HARGA BELI'])}</td>
-                                                <td className="px-4 py-3 text-right font-black text-slate-900 whitespace-nowrap tabular-nums">{formatCurrency(row['HARGA JUAL'])}</td>
-                                                <td className={`px-4 py-3 text-right font-black whitespace-nowrap tabular-nums ${row['MARGIN'] >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                    {formatCurrency(row['MARGIN'])}
-                                                </td>
-                                                <td className="px-4 py-3 text-center">
-                                                    <span className={`px-2.5 py-1 rounded-lg font-black text-[10px] ${
-                                                        marginNum > 20 ? 'bg-emerald-100 text-emerald-700' :
-                                                        marginNum > 10 ? 'bg-blue-100 text-blue-700' :
-                                                        marginNum > 0 ? 'bg-amber-100 text-amber-700' :
-                                                        'bg-rose-100 text-rose-700'
-                                                    }`}>
-                                                        {row['MARGIN %']}
-                                                    </span>
-                                                </td>
-                                                <td className="px-4 py-3 text-center whitespace-nowrap">
-                                                    <span className={`px-2.5 py-1 rounded-lg font-black text-[8px] uppercase tracking-tighter border bg-emerald-50 text-emerald-600 border-emerald-100`}>
-                                                        PAID
-                                                    </span>
-                                                </td>
-                                                <td className="px-4 py-3 text-center whitespace-nowrap">
-                                                    <span className={`px-2.5 py-1 rounded-lg font-black text-[8px] uppercase tracking-tighter border ${
-                                                        row['PAYMENT'] === 'PAID' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
-                                                        row['PAYMENT'] === 'PARTIAL' || row['PAYMENT'] === 'CREDIT' ? 'bg-amber-50 text-amber-600 border-amber-100' :
-                                                        'bg-slate-50 text-slate-400 border-slate-100'
-                                                    }`}>
-                                                        {row['PAYMENT'] === 'PAID' ? 'PAID' : 
-                                                         row['PAYMENT'] === 'PARTIAL' ? 'PART' :
-                                                         row['PAYMENT'] === 'CREDIT' ? 'CR' : 'PEND'}
-                                                    </span>
-                                                </td>
-                                                <td className="px-4 py-3 text-center">
-                                                    <span className={`text-[9px] font-black px-2.5 py-1 rounded-md uppercase tracking-tighter bg-slate-900 text-white shadow-lg shadow-slate-200`}>
-                                                        TERJUAL (LOT)
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
+                                    {(Array.isArray(traceabilityData?.recentDetailed) ? traceabilityData.recentDetailed : []).length > 0 ? (
+                                        (traceabilityData?.recentDetailed || []).map((row: any, i: number) => {
+                                            const marginPctRaw = row['MARGIN %'] ?? row['Margin %'] ?? '0';
+                                            const marginNum = parseFloat(String(marginPctRaw)) || 0;
+                                            const hargaBeli = Number(row['HARGA BELI']) || 0;
+                                            const hargaJual = Number(row['HARGA JUAL']) || 0;
+                                            const marginVal = Number(row['MARGIN']) || 0;
+                                            return (
+                                                <tr key={i} className={`hover:bg-blue-50/50 transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/20'}`}>
+                                                    <td className="px-4 py-3 font-bold text-slate-500 whitespace-nowrap">{row['TANGGAL BELI']}</td>
+                                                    <td className="px-4 py-3 font-black text-slate-900 whitespace-nowrap tracking-tight">{row['NOMOR LPB']}</td>
+                                                    <td className="px-4 py-3 font-bold text-slate-700 truncate max-w-[150px]">{row['NAMA SUPPLIER']}</td>
+                                                    <td className="px-4 py-3 font-bold text-slate-500 whitespace-nowrap text-blue-600">{row['TANGGAL JUAL']}</td>
+                                                    <td className="px-4 py-3 font-black text-slate-900 whitespace-nowrap tracking-tight">{row['NOMOR SJ']}</td>
+                                                    <td className="px-4 py-3 font-bold text-slate-700 truncate max-w-[150px]">{row['NAMA PEMBELI']}</td>
+                                                    <td className="px-4 py-3">
+                                                        <p className="font-black text-slate-900 leading-none mb-1">{row['BARCODE']}</p>
+                                                        <p className="text-[10px] font-bold text-slate-400 uppercase truncate max-w-[200px]">{row['KETERANGAN ITEM']}</p>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right font-black text-slate-900 tabular-nums">{row['QTY JUAL']}</td>
+                                                    <td className="px-4 py-3 text-right font-black text-slate-500 whitespace-nowrap tabular-nums">{formatCurrency(hargaBeli)}</td>
+                                                    <td className="px-4 py-3 text-right font-black text-slate-900 whitespace-nowrap tabular-nums">{formatCurrency(hargaJual)}</td>
+                                                    <td className={`px-4 py-3 text-right font-black whitespace-nowrap tabular-nums ${marginVal >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                        {formatCurrency(marginVal)}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-center">
+                                                        <span className={`px-2.5 py-1 rounded-lg font-black text-[10px] ${
+                                                            marginNum > 20 ? 'bg-emerald-100 text-emerald-700' :
+                                                            marginNum > 10 ? 'bg-blue-100 text-blue-700' :
+                                                            marginNum > 0 ? 'bg-amber-100 text-amber-700' :
+                                                            'bg-rose-100 text-rose-700'
+                                                        }`}>
+                                                            {marginPctRaw}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                                                        <span className={`px-2.5 py-1 rounded-lg font-black text-[8px] uppercase tracking-tighter border bg-emerald-50 text-emerald-600 border-emerald-100`}>
+                                                            PAID
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                                                        <span className={`px-2.5 py-1 rounded-lg font-black text-[8px] uppercase tracking-tighter border ${
+                                                            row['PAYMENT'] === 'PAID' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
+                                                            row['PAYMENT'] === 'PARTIAL' || row['PAYMENT'] === 'CREDIT' ? 'bg-amber-50 text-amber-600 border-amber-100' :
+                                                            'bg-slate-50 text-slate-400 border-slate-100'
+                                                        }`}>
+                                                            {row['PAYMENT'] === 'PAID' ? 'PAID' : 
+                                                             row['PAYMENT'] === 'PARTIAL' ? 'PART' :
+                                                             row['PAYMENT'] === 'CREDIT' ? 'CR' : 'PEND'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-center">
+                                                        <span className={`text-[9px] font-black px-2.5 py-1 rounded-md uppercase tracking-tighter bg-slate-900 text-white shadow-lg shadow-slate-200`}>
+                                                            TERJUAL (LOT)
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    ) : (
+                                        <tr>
+                                            <td colSpan={15} className="px-4 py-8 text-center text-slate-400 text-xs font-bold uppercase tracking-widest">
+                                                Belum ada data Batch Traceability hari ini
+                                            </td>
+                                        </tr>
+                                    )}
                                 </tbody>
                             </table>
                         </div>
