@@ -33,11 +33,17 @@ export function canViewBankBalances(session: any): boolean {
 }
 
 export function canAccessFinanceModule(session: any): boolean {
-    if (!canViewBankBalances(session)) return false;
-    const perms: string[] = Array.isArray(session?.user?.permissions) ? session.user.permissions : [];
-    const email = String(session?.user?.email || "").trim().toLowerCase();
-    if (SUPER_ADMIN_EMAILS.includes(email)) return true;
-    return perms.length === 0 || perms.includes("FINANCE");
+    if (!session?.user) return false;
+    const email = String(session.user.email || "").trim().toLowerCase();
+    const role = String(session.user.role || "").trim().toUpperCase();
+    if (!email || FINANCE_BLOCKED_EMAILS.includes(email)) return false;
+    if (SUPER_ADMIN_EMAILS.includes(email) || BANK_BALANCE_VIEWER_EMAILS.includes(email)) return true;
+
+    const perms: string[] = Array.isArray(session.user.permissions) ? session.user.permissions : [];
+    if (perms.length > 0) {
+        return perms.includes("FINANCE");
+    }
+    return role === "FINANCE" || role === "ADMIN";
 }
 
 export function canAccessPartnerLedger(session: any): boolean {

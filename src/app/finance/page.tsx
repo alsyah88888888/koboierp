@@ -1,7 +1,7 @@
 import { getPrisma } from "@/lib/prisma";
 import { getBalanceSheet } from "@/modules/finance/finance.service";
 import { FinanceDashboard } from "./FinanceDashboard";
-import { canAccessFinanceModule } from "@/lib/access";
+import { canAccessFinanceModule, canViewBankBalances } from "@/lib/access";
 import BankBalancePanel from "@/components/BankBalancePanel";
 import { serializeDecimal } from "@/lib/utils";
 
@@ -22,6 +22,7 @@ export default async function FinancePage() {
     if (!canAccessFinanceModule(session)) {
         redirect("/");
     }
+    const canSeeBankBalances = canViewBankBalances(session);
 
     const prisma = getPrisma();
 
@@ -734,11 +735,20 @@ export default async function FinancePage() {
     const overpaymentHistory = [...auditHistoryItems, ...journalHistoryItems]
         .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
 
+    const safeAccounts = (serializeDecimal(accounts || []) as any[]).map((acc: any) => {
+        const isSensitiveBankAcc = ["101", "102", "103", "106", "107", "108", "109", "110", "206"].includes(String(acc?.code || ""));
+        if (!canSeeBankBalances && isSensitiveBankAcc) {
+            return { ...acc, balance: 0 };
+        }
+        return acc;
+    });
+
     return (
         <>
-        <BankBalancePanel />
+        {canSeeBankBalances && <BankBalancePanel />}
         <FinanceDashboard
-            accounts={accounts}
+            accounts={safeAccounts}
+            canViewBankBalances={canSeeBankBalances}
             ledger={serializedLedger}
             vendors={serializedVendors}
             customers={serializedCustomers}

@@ -26,7 +26,7 @@ const formatRupiahDigits = (raw: string): string => {
     return digits === "" ? "" : Number(digits).toLocaleString("id-ID");
 };
 
-export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [], overpaymentHistory = [], partnerOptions }: {
+export function FinanceDashboard({ accounts, ledger, vendors, customers, pendingPurchases, pendingSales, unverifiedReceipts, pendingReturns, pendingSalesReturns, pendingPurchaseRequests, transactions, settledPurchases, settledSales, totalPaidAP, totalPaidAR, currentMonthPaidAP = 0, currentMonthPaidAR = 0, dueSoonAP = 0, overdueAR = 0, monthlyStats, paymentHistory = [], bankMutations = [], overpayments = [], overpaymentHistory = [], partnerOptions, canViewBankBalances = true }: {
     accounts: any[],
     ledger: any[],
     vendors: any[],
@@ -51,7 +51,8 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
     bankMutations?: any[],
     overpayments?: any[],
     overpaymentHistory?: any[],
-    partnerOptions?: { customers: { id: string; name: string }[]; vendors: { id: string; name: string }[] }
+    partnerOptions?: { customers: { id: string; name: string }[]; vendors: { id: string; name: string }[] },
+    canViewBankBalances?: boolean
 }) {
     const { data: session } = useSession() as any;
     const userRole = session?.user?.role?.toUpperCase() || "";
@@ -3810,16 +3811,24 @@ export function FinanceDashboard({ accounts, ledger, vendors, customers, pending
             {/* Account Matrix for Ledger */}
             {activeTab === "ledger" && (
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-                    {Array.isArray(accounts) && accounts.map((account: any) => (
-                        <div key={account.id} className="rounded-lg border border-slate-200 bg-white p-3.5 hover:border-slate-300 transition-colors">
-                            <div className="flex justify-between items-center mb-2">
-                                <span className="text-[11px] font-mono font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">{account.code}</span>
-                                <Wallet className="h-3.5 w-3.5 text-slate-400" />
+                    {Array.isArray(accounts) && accounts.map((account: any) => {
+                        const isSensitiveBankAcc = ["101", "102", "103", "106", "107", "108", "109", "110", "206"].includes(String(account.code || ""));
+                        const hideBalance = !canViewBankBalances && isSensitiveBankAcc;
+                        return (
+                            <div key={account.id} className="rounded-lg border border-slate-200 bg-white p-3.5 hover:border-slate-300 transition-colors">
+                                <div className="flex justify-between items-center mb-2">
+                                    <span className="text-[11px] font-mono font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">{account.code}</span>
+                                    <Wallet className="h-3.5 w-3.5 text-slate-400" />
+                                </div>
+                                <h3 className="text-xs font-medium text-slate-700 truncate mb-1" title={account.name}>{account.name}</h3>
+                                {hideBalance ? (
+                                    <p className="text-[11px] font-medium text-slate-400 italic">Akses Terbatas</p>
+                                ) : (
+                                    <p className="text-sm font-bold font-mono text-slate-900 tabular-nums">{formatCurrency(account.balance || 0)}</p>
+                                )}
                             </div>
-                            <h3 className="text-xs font-medium text-slate-700 truncate mb-1" title={account.name}>{account.name}</h3>
-                            <p className="text-sm font-bold font-mono text-slate-900 tabular-nums">{formatCurrency(account.balance || 0)}</p>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
             </div>
