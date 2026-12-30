@@ -65,11 +65,11 @@ export async function querySalesData(params: PeriodQueryParams = {}) {
 
     const orderWhere: any = {};
     if (range) {
-        // Always include open/active SOs (DRAFT, CONFIRMED, PARTIAL) so SalesModal can convert older SOs into SJ
+        // Always include active/open SOs across statuses so SalesModal can convert older SOs into SJ
         orderWhere.OR = [
             { date: { gte: range.start, lte: range.end } },
             { createdAt: { gte: range.start, lte: range.end } },
-            { status: { in: ["DRAFT", "CONFIRMED", "PARTIAL"] } },
+            { status: { in: ["DRAFT", "OPEN", "CONFIRMED", "PARTIAL", "REVISI"] } },
         ];
     }
     if (search) {
@@ -170,6 +170,19 @@ export async function querySalesData(params: PeriodQueryParams = {}) {
                         uom: true,
                         vendorName: true,
                         product: { select: { id: true, sku: true, name: true, uom: true } }
+                    }
+                },
+                deliveries: {
+                    where: { isVoid: false },
+                    select: {
+                        id: true,
+                        items: {
+                            select: {
+                                productId: true,
+                                orderItemId: true,
+                                quantity: true,
+                            }
+                        }
                     }
                 }
             },

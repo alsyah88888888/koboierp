@@ -1,11 +1,15 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { X, Plus, Trash2, Loader2, Save, Tag, ShoppingCart, FileCheck, Search, Truck, FileText, Eye } from "lucide-react";
 import { callAction } from "@/proxy";
 
 import { formatCurrency, cn } from "@/lib/utils";
+import {
+    NON_ELIGIBLE_SJ_STATUSES,
+    computeOrderShipmentProgress,
+    type OrderShipmentProgress,
+} from "@/lib/utils/sales-order-progress";
 import { useDialog } from "@/components/ui/DialogProvider";
-import { useMemo } from "react";
 
 interface SalesItem {
     productId: string;
@@ -50,6 +54,32 @@ export default function SalesModal({ products, warehouses, customers, orders = [
     const [isPKP, setIsPKP] = useState(false); // false = Non-PKP (KB-TRD), true = PKP (KB-TRN)
     const [isInputIncludePPN, setIsInputIncludePPN] = useState(false); // Mode Input Include PPN
     const [result, setResult] = useState<any>(null);
+    const { eligibleOrders, orderProgressById } = useMemo(() => {
+        const list = Array.isArray(orders) ? orders : [];
+        const progressMap = new Map<string, OrderShipmentProgress>();
+        const eligible: Array<{ order: any; progress: OrderShipmentProgress }> = [];
+
+        for (const order of list) {
+            if (!order?.id) continue;
+            const progress = computeOrderShipmentProgress(order);
+            progressMap.set(order.id, progress);
+            const status = String(order.status || "").trim().toUpperCase();
+            if (!NON_ELIGIBLE_SJ_STATUSES.has(status) && progress.hasRemainingItems) {
+                eligible.push({ order, progress });
+            }
+        }
+
+        return { eligibleOrders: eligible, orderProgressById: progressMap };
+    }, [orders]);
+
+    const getOrderItemRemaining = (order: any, orderItem: any): number => {
+        const progress = order?.id ? orderProgressById.get(order.id) : undefined;
+        if (progress && orderItem?.id && progress.remainingByItemId.has(orderItem.id)) {
+            return progress.remainingByItemId.get(orderItem.id) ?? 0;
+        }
+        return Math.max(0, Number(orderItem?.quantity || 0) - Number(orderItem?.shippedQuantity || 0));
+    };
+
     const [lotsCache, setLotsCache] = useState<Record<string, any[]>>({});
     const fetchedLotsRef = useRef<Set<string>>(new Set());
 
@@ -153,7 +183,7 @@ export default function SalesModal({ products, warehouses, customers, orders = [
                 const order = orders.find(o => o.id === selectedOrderId);
                 const orderItem = order?.items.find((i: any) => i.id === newItems[index].orderItemId);
                 if (orderItem) {
-                    const outstanding = Number(orderItem.quantity) - Number(orderItem.shippedQuantity || 0);
+                    const outstanding = getOrderItemRemaining(order, orderItem);
                     const parsedQty = parseIndoNumber(userDisplayValue);
                     if (parsedQty > outstanding) {
                         setError(`Jumlah pengiriman (${parsedQty}) melebihi sisa pesanan (outstanding: ${outstanding}) untuk ${orderItem.product?.name || newItems[index].sku}`);
@@ -232,19 +262,24 @@ export default function SalesModal({ products, warehouses, customers, orders = [
             setSalesPerson(order.salesPerson || "BC");
             setIsPKP(Number(order.taxRate) > 0);
             setPoNumber(order.poNumber || "");
-            
-            const newItems = order.items.map((i: any) => ({
-                productId: i.productId,
-                sku: i.product?.sku || "",
-                quantity: Number(i.quantity) - Number(i.shippedQuantity || 0),
-                salesPrice: Number(i.salesPrice),
-                discount: Number(i.discount),
-                discountPercent: "",
-                uom: i.uom || i.product?.uom || "",
-                vendorName: "UMUM",
-                orderItemId: i.id
-            }));
-            setItems(newItems.filter((i: any) => i.quantity > 0));
+
+            const progress = orderProgressById.get(order.id) || computeOrderShipmentProgress(order);
+            const newItems = progress.items
+                .filter((entry) => entry.remainingQty > 0)
+                .map(({ item: i, remainingQty }) => ({
+                    productId: i.productId,
+                    sku: i.product?.sku || "",
+                    quantity: remainingQty,
+                    salesPrice: Number(i.salesPrice),
+                    discount: Number(i.discount),
+                    discountPercent: "",
+                    uom: i.uom || i.product?.uom || "",
+                    vendorName: "UMUM",
+                    orderItemId: i.id
+                }));
+            if (newItems.length > 0) {
+                setItems(newItems);
+            }
         }
     };
 
@@ -296,7 +331,7 @@ export default function SalesModal({ products, warehouses, customers, orders = [
                     if (item.orderItemId) {
                         const orderItem = order.items.find((i: any) => i.id === item.orderItemId);
                         if (orderItem) {
-                            const outstanding = Number(orderItem.quantity) - Number(orderItem.shippedQuantity || 0);
+                            const outstanding = getOrderItemRemaining(order, orderItem);
                             const parsedQty = parseIndoNumber(item.quantity);
                             if (parsedQty > outstanding) {
                                 const prodName = orderItem.product?.name || item.sku;
@@ -416,9 +451,16 @@ export default function SalesModal({ products, warehouses, customers, orders = [
                                         className="w-full bg-white/80 border-2 border-indigo-100 focus:border-indigo-500 rounded-xl px-4 py-2 text-sm font-black text-slate-900 outline-none transition-all shadow-sm"
                                     >
                                         <option value="">-- BUAT SJ MANUAL (Tanpa Referensi SO) --</option>
-                                        {orders.filter((o: any) => o.status !== "DRAFT").map((o: any) => (
-                                            <option key={o.id} value={o.id}>{o.orderNumber} - {o.buyerName} ({o.items.length} items)</option>
+                                        {eligibleOrders.map(({ order: o, progress }) => (
+                                            <option key={o.id} value={o.id}>
+                                                {o.orderNumber} - {o.buyerName} (Sisa {progress.remainingItemsCount}/{progress.totalItems} item • {progress.totalRemainingQty} qty)
+                                            </option>
                                         ))}
+                                        {eligibleOrders.length === 0 && (
+                                            <option value="" disabled>
+                                                — Semua PO / SO sudah terkirim penuh —
+                                            </option>
+                                        )}
                                     </select>
                                 </div>
                             </div>
@@ -614,9 +656,11 @@ export default function SalesModal({ products, warehouses, customers, orders = [
                                                     const order = orders.find(o => o.id === selectedOrderId);
                                                     const orderItem = order?.items.find((i: any) => i.id === item.orderItemId);
                                                     if (orderItem) {
+                                                        const progress = order?.id ? orderProgressById.get(order.id) : undefined;
+                                                        const itemProg = progress?.items.find((p) => p.item?.id === orderItem.id);
                                                         const total = Number(orderItem.quantity);
-                                                        const shipped = Number(orderItem.shippedQuantity || 0);
-                                                        const outstanding = total - shipped;
+                                                        const shipped = itemProg ? itemProg.effectiveShipped : Number(orderItem.shippedQuantity || 0);
+                                                        const outstanding = itemProg ? itemProg.remainingQty : Math.max(0, total - shipped);
                                                         return (
                                                             <div className="mt-1.5 flex flex-wrap gap-1.5 items-center text-[10px] font-bold">
                                                                 <span className="bg-sky-50 text-sky-600 px-1.5 py-0.5 rounded border border-sky-100/80">SO: {total}</span>

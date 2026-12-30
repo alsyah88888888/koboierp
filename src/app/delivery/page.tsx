@@ -1,6 +1,10 @@
 import { getPrisma } from "@/lib/prisma";
 import DeliveryDashboard from "./DeliveryDashboard";
 import { serializeDecimal } from "@/lib/utils";
+import {
+    NON_ELIGIBLE_SJ_STATUSES,
+    isOrderEligibleForSJ,
+} from "@/lib/utils/sales-order-progress";
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -96,8 +100,11 @@ export default async function DeliveryPage() {
             orderBy: { name: 'asc' }
         }).catch(() => []),
         (prisma as any).salesOrder.findMany({
-            where: {},
-            take: 600,
+            where: {
+                status: {
+                    notIn: Array.from(NON_ELIGIBLE_SJ_STATUSES),
+                },
+            },
             select: {
                 id: true,
                 orderNumber: true,
@@ -127,6 +134,19 @@ export default async function DeliveryPage() {
                         vendorName: true,
                         product: { select: { id: true, sku: true, name: true, uom: true } }
                     }
+                },
+                deliveries: {
+                    where: { isVoid: false },
+                    select: {
+                        id: true,
+                        items: {
+                            select: {
+                                productId: true,
+                                orderItemId: true,
+                                quantity: true,
+                            }
+                        }
+                    }
                 }
             },
             orderBy: { date: 'desc' },
@@ -138,7 +158,7 @@ export default async function DeliveryPage() {
     const warehouses = serializeDecimal(rawWarehouses);
     const deliveries = serializeDecimal(rawDeliveries);
     const serializedCustomers = serializeDecimal(rawCustomers);
-    const salesOrders = serializeDecimal(rawSalesOrders);
+    const salesOrders = serializeDecimal(rawSalesOrders).filter(isOrderEligibleForSJ);
     const systemSettings = serializeDecimal(rawSystemSettings);
 
     return (
