@@ -51,7 +51,7 @@ export default async function DashboardPage() {
     counts: { ALL: 0, ISSUED: 0, PREPARING: 0, ON_DELIVERY: 0, ARRIVED: 0, DELIVERED: 0, DELAYED: 0 }
   };
 
-  const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()); // YYYY-MM-DD WIB
 
   try {
     const [summaryRes, reportRes, productsRes, recentJournal, traceRes, cmsRes, shipRes, trackingRes] = await Promise.all([

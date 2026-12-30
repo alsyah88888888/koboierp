@@ -1,8 +1,22 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+function isDeployOrChunkMismatch(error: Error): boolean {
+    const msg = String(error?.message || "");
+    const name = String(error?.name || "");
+    return (
+        name === "ChunkLoadError" ||
+        msg.includes("ChunkLoadError") ||
+        msg.includes("Loading chunk") ||
+        msg.includes("Failed to fetch dynamically imported module") ||
+        msg.includes("Failed to find Server Action") ||
+        msg.includes("An unexpected response was received from the server")
+    );
+}
 
 export default function GlobalModuleError({
     error,
@@ -11,9 +25,31 @@ export default function GlobalModuleError({
     error: Error & { digest?: string };
     reset: () => void;
 }) {
+    const router = useRouter();
+    const [isPending, startTransition] = useTransition();
+
     useEffect(() => {
         console.error("[ERP Runtime Error]:", error);
+        if (typeof window !== "undefined" && isDeployOrChunkMismatch(error)) {
+            const key = `erp_auto_reload_${window.location.pathname}`;
+            const lastReload = Number(sessionStorage.getItem(key) || 0);
+            if (!lastReload || Date.now() - lastReload > 30000) {
+                sessionStorage.setItem(key, String(Date.now()));
+                window.location.reload();
+            }
+        }
     }, [error]);
+
+    const handleRetry = () => {
+        if (typeof window !== "undefined" && isDeployOrChunkMismatch(error)) {
+            window.location.reload();
+            return;
+        }
+        startTransition(() => {
+            router.refresh();
+            reset();
+        });
+    };
 
     return (
         <div className="min-h-[70vh] flex items-center justify-center p-6">
@@ -37,10 +73,11 @@ export default function GlobalModuleError({
                 <div className="flex items-center justify-center gap-3 pt-2">
                     <button
                         type="button"
-                        onClick={() => reset()}
-                        className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 hover:bg-slate-800 transition-all"
+                        onClick={handleRetry}
+                        disabled={isPending}
+                        className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 hover:bg-slate-800 transition-all disabled:opacity-60"
                     >
-                        <RefreshCw className="h-3.5 w-3.5" />
+                        <RefreshCw className={`h-3.5 w-3.5 ${isPending ? "animate-spin" : ""}`} />
                         Coba Lagi
                     </button>
                     <Link

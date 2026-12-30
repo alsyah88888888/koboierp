@@ -305,10 +305,14 @@ async function getWeeklyStatsService(userId: string, isAdmin: boolean) {
  */
 export async function getTraceabilitySummaryService() {
     const { getPrisma } = require("@/lib/prisma");
-    const { getProductTraceabilityService } = require("./report-service");
+    const { calculateProductTraceabilityInternal } = require("./report-service");
     const prisma = getPrisma();
 
     const now = new Date();
+    const todayWibStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now);
+    const [wibY, wibM, wibD] = todayWibStr.split('-').map(Number);
+    const dayStart = new Date(Date.UTC(wibY, wibM - 1, wibD, 0, 0, 0, 0) - 7 * 60 * 60 * 1000);
+    const dayEnd = new Date(Date.UTC(wibY, wibM - 1, wibD, 23, 59, 59, 999) - 7 * 60 * 60 * 1000);
     const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
@@ -412,12 +416,18 @@ export async function getTraceabilitySummaryService() {
         }))
     ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 20);
 
-    // Fetch the detailed linked traceability (linked purchase + sales)
-    const detailedTraceability = await getProductTraceabilityService().catch(() => []);
-    const todayStr = new Date().toLocaleDateString('id-ID');
-    const recentDetailed = detailedTraceability
-        .filter((row: any) => row['TANGGAL JUAL'] === todayStr || row['TANGGAL BELI'] === todayStr)
-        .reverse();
+    // Fetch detailed linked traceability for TODAY (WIB) only instead of scanning the entire month,
+    // and isolate failures so a slow/failed detail query never nulls out the entire dashboard summary.
+    let recentDetailed: any[] = [];
+    try {
+        const detailedTraceability = await calculateProductTraceabilityInternal(dayStart, dayEnd);
+        if (Array.isArray(detailedTraceability)) {
+            recentDetailed = [...detailedTraceability].reverse();
+        }
+    } catch (err) {
+        console.error("[getTraceabilitySummaryService] recentDetailed fallback:", err);
+        recentDetailed = [];
+    }
 
     const { serializeDecimal: sd } = require("@/lib/utils");
     

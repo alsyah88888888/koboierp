@@ -247,14 +247,14 @@ export async function getDailyReportAction() {
     const session = (await getServerSession(getAuthOptions())) as any;
     const isAdmin = session?.user?.role?.toUpperCase() === "ADMIN";
     const userFilter = isAdmin ? {} : { createdById: session?.user?.id };
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate() + 1);
+    const todayWibStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+    const [wibY, wibM, wibD] = todayWibStr.split("-").map(Number);
+    const today = new Date(Date.UTC(wibY, wibM - 1, wibD, 0, 0, 0, 0) - 7 * 60 * 60 * 1000);
+    const tomorrow = new Date(Date.UTC(wibY, wibM - 1, wibD, 23, 59, 59, 999) - 7 * 60 * 60 * 1000);
 
     const [sales, purchases, operational, requests] = await Promise.all([
         prisma.salesDelivery.findMany({
-            where: { ...userFilter, createdAt: { gte: today, lt: tomorrow } },
+            where: { ...userFilter, createdAt: { gte: today, lte: tomorrow } },
             include: { 
                 createdBy: { select: { name: true } },
                 items: { include: { product: true } },
@@ -263,7 +263,7 @@ export async function getDailyReportAction() {
             orderBy: { createdAt: 'desc' }
         }),
         prisma.goodsReceipt.findMany({
-            where: { ...userFilter, createdAt: { gte: today, lt: tomorrow } },
+            where: { ...userFilter, createdAt: { gte: today, lte: tomorrow } },
             include: { 
                 createdBy: { select: { name: true } },
                 warehouse: { select: { name: true } },
@@ -272,14 +272,14 @@ export async function getDailyReportAction() {
             orderBy: { createdAt: 'desc' }
         }),
         prisma.financeTransaction.findMany({
-            where: { ...userFilter, createdAt: { gte: today, lt: tomorrow } },
+            where: { ...userFilter, createdAt: { gte: today, lte: tomorrow } },
             include: { createdBy: { select: { name: true } } },
             orderBy: { createdAt: 'desc' }
         }),
         prisma.purchaseRequest.findMany({
             where: { 
                 ...(isAdmin ? {} : { requestedById: session?.user?.id }), 
-                createdAt: { gte: today, lt: tomorrow } 
+                createdAt: { gte: today, lte: tomorrow } 
             },
             include: { requestedBy: { select: { name: true } }, items: true },
             orderBy: { createdAt: 'desc' }
