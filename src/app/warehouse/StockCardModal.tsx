@@ -28,18 +28,43 @@ export function StockCardModal({
     warehouses: Warehouse[], 
     onClose: () => void 
 }) {
+    const defaultMonthStart = format(new Date(new Date().getFullYear(), new Date().getMonth(), 1), "yyyy-MM-dd");
+    const defaultYearStart = format(new Date(new Date().getFullYear(), 0, 1), "yyyy-MM-dd");
+    const defaultToday = format(new Date(), "yyyy-MM-dd");
+
     const [productId, setProductId] = useState(initialProductId || "");
     const [warehouseId, setWarehouseId] = useState("");
-    const [startDate, setStartDate] = useState(format(new Date(new Date().getFullYear(), new Date().getMonth(), 1), "yyyy-MM-dd"));
-    const [endDate, setEndDate] = useState(format(new Date(), "yyyy-MM-dd"));
+    const [startDate, setStartDate] = useState(defaultMonthStart);
+    const [endDate, setEndDate] = useState(defaultToday);
+    const [productSearch, setProductSearch] = useState("");
     const [data, setData] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(false);
 
-    const fetchData = async () => {
-        if (!productId) return;
+    const filteredProducts = useMemo(() => {
+        const q = productSearch.trim().toLowerCase();
+        if (!q) return products;
+        return products.filter(p =>
+            p.sku.toLowerCase().includes(q) ||
+            p.name.toLowerCase().includes(q) ||
+            p.id === productId
+        );
+    }, [products, productSearch, productId]);
+
+    const fetchData = async (
+        targetProductId = productId,
+        targetStart = startDate,
+        targetEnd = endDate,
+        targetWarehouseId = warehouseId
+    ) => {
+        if (!targetProductId) return;
         setIsLoading(true);
         try {
-            const result = await callAction("getStockCard", { productId, startDate, endDate, warehouseId });
+            const result = await callAction("getStockCard", {
+                productId: targetProductId,
+                startDate: targetStart,
+                endDate: targetEnd,
+                warehouseId: targetWarehouseId
+            });
             setData(result);
         } catch (error) {
             alert("Gagal mengambil data kartu stok");
@@ -48,9 +73,17 @@ export function StockCardModal({
         }
     };
 
+    const applyPeriodPreset = (presetStart: string, presetEnd: string) => {
+        setStartDate(presetStart);
+        setEndDate(presetEnd);
+        if (productId) {
+            fetchData(productId, presetStart, presetEnd, warehouseId);
+        }
+    };
+
     useEffect(() => {
-        if (initialProductId) fetchData();
-    }, []);
+        if (initialProductId) fetchData(initialProductId);
+    }, [initialProductId]);
 
     const handlePrint = () => {
         window.print();
@@ -93,14 +126,23 @@ export function StockCardModal({
                 <div className="p-8 bg-white border-b border-slate-50 print:hidden">
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-end">
                         <div className="space-y-2 md:col-span-2">
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Pilih Produk (SKU)</label>
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Pilih Produk (SKU)</label>
+                                <input
+                                    type="text"
+                                    value={productSearch}
+                                    onChange={e => setProductSearch(e.target.value)}
+                                    placeholder="Filter cepat SKU / nama..."
+                                    className="px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-500 w-48"
+                                />
+                            </div>
                             <select 
                                 value={productId} 
                                 onChange={e => setProductId(e.target.value)}
                                 className="w-full px-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl text-sm font-bold focus:border-indigo-500 focus:bg-white transition-all outline-none appearance-none"
                             >
                                 <option value="">-- Pilih Produk --</option>
-                                {products.map(p => <option key={p.id} value={p.id}>{p.sku} - {p.name}</option>)}
+                                {filteredProducts.map(p => <option key={p.id} value={p.id}>{p.sku} - {p.name}</option>)}
                             </select>
                         </div>
                         <div className="space-y-2">
@@ -132,9 +174,47 @@ export function StockCardModal({
                                 {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
                             </select>
                         </div>
-                        <div className="md:col-start-4">
+                        <div className="md:col-span-2 flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => applyPeriodPreset(defaultMonthStart, defaultToday)}
+                                className={cn(
+                                    "px-3 py-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer",
+                                    startDate === defaultMonthStart
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                )}
+                            >
+                                Bulan Ini
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => applyPeriodPreset(defaultYearStart, defaultToday)}
+                                className={cn(
+                                    "px-3 py-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer",
+                                    startDate === defaultYearStart
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                )}
+                            >
+                                Tahun Ini (YTD)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => applyPeriodPreset("2025-01-01", defaultToday)}
+                                className={cn(
+                                    "px-3 py-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer",
+                                    startDate === "2025-01-01"
+                                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                )}
+                            >
+                                Semua Riwayat
+                            </button>
+                        </div>
+                        <div>
                             <button 
-                                onClick={fetchData}
+                                onClick={() => fetchData()}
                                 disabled={!productId || isLoading}
                                 className="w-full py-3.5 bg-slate-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-slate-800 transition-all shadow-xl shadow-slate-200 active:scale-95 disabled:opacity-50"
                             >
@@ -209,7 +289,18 @@ export function StockCardModal({
 
                                         {data.history.length === 0 ? (
                                             <tr>
-                                                <td colSpan={7} className="px-6 py-20 text-center text-slate-400 font-medium italic">Tidak ada mutasi dalam periode ini.</td>
+                                                <td colSpan={7} className="px-6 py-16 text-center text-slate-400 font-medium">
+                                                    <p className="italic">Tidak ada mutasi dalam periode ini.</p>
+                                                    {startDate !== "2025-01-01" && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => applyPeriodPreset("2025-01-01", defaultToday)}
+                                                            className="mt-3 px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold not-italic transition-colors cursor-pointer print:hidden"
+                                                        >
+                                                            Lihat Semua Riwayat Transaksi Produk Ini
+                                                        </button>
+                                                    )}
+                                                </td>
                                             </tr>
                                         ) : (
                                             data.history.map((m: any, idx: number) => (

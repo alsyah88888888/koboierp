@@ -1629,7 +1629,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                 <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-36 text-slate-700">HPP per Unit</th>
                                                 <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-36 text-slate-700">Total Nilai</th>
                                                 <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-right w-32 text-slate-700">Status Lokasi</th>
-                                                {isAdmin && <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-center w-24 text-slate-700">Aksi</th>}
+                                                <th className="px-6 py-3.5 uppercase text-[9.5px] font-extrabold tracking-wider text-center w-36 text-slate-700">Aksi</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
@@ -1724,7 +1724,44 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                                     <span className="text-[10px] text-slate-400 font-normal ml-1">{p.uom}</span>
                                                                 </div>
                                                             </td>
-                                                            <td className="px-6 py-3.5" colSpan={isAdmin ? 4 : 3}></td>
+                                                            <td className="px-6 py-3.5" colSpan={2}></td>
+                                                            <td className="px-6 py-3.5 text-right">
+                                                                {!hasSubStocks && (
+                                                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold border bg-slate-50 text-slate-500 border-slate-200 whitespace-nowrap">
+                                                                        Stok Kosong
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-6 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
+                                                                <div className="flex items-center justify-center gap-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => { setSelectedProductIdForCard(p.id); setShowStockCard(true); }}
+                                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-indigo-600 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                                                                        title="Cek Kartu Stok Barang"
+                                                                    >
+                                                                        <FileText className="h-3.5 w-3.5" />
+                                                                        <span>Kartu Stok</span>
+                                                                    </button>
+                                                                    {isAdmin && !hasSubStocks && warehouses[0] && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setSelectedStockForAdjustment({
+                                                                                product: p,
+                                                                                stock: matchingStocks[0] || {
+                                                                                    warehouseId: warehouseFilter !== "ALL" ? warehouseFilter : warehouses[0].id,
+                                                                                    vendorName: vendorFilter !== "ALL" ? vendorFilter : "CIBINONG",
+                                                                                    quantity: 0
+                                                                                }
+                                                                            })}
+                                                                            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer"
+                                                                            title="Penyesuaian Stok"
+                                                                        >
+                                                                            <Edit2 className="h-3.5 w-3.5" />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </td>
                                                         </tr>
                                                         
                                                         {/* Child Rows (Sub-Stock Details) */}
@@ -1815,7 +1852,7 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                                             {isNegative ? "Minus" : isAllAtSupplier ? "Di Supplier" : isSplitLocation ? "Cibinong + Supplier" : isLow ? "Low Stock" : "Ready Cibinong"}
                                                                         </span>
                                                                     </td>
-                                                                    {isAdmin && (
+                                                                    {isAdmin ? (
                                                                         <td className="px-6 py-2.5 text-center">
                                                                             <div className="flex items-center justify-center gap-1 opacity-85 group-hover:opacity-100 transition-opacity">
                                                                                 <button onClick={() => setSelectedStockForAdjustment({ product: p, stock: s })} className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded" title="Penyesuaian Stok"><Edit2 className="h-3.5 w-3.5" /></button>
@@ -1823,6 +1860,10 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                                                 <button onClick={() => { setSelectedProductIdForCard(p.id); setShowStockCard(true); }} className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Kartu Stok"><FileText className="h-3.5 w-3.5" /></button>
                                                                                 <button onClick={() => handleDeleteProduct(p.id)} className="p-1 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded" title="Hapus Produk"><Trash2 className="h-3.5 w-3.5" /></button>
                                                                             </div>
+                                                                        </td>
+                                                                    ) : (
+                                                                        <td className="px-6 py-2.5 text-center">
+                                                                            <button onClick={() => { setSelectedProductIdForCard(p.id); setShowStockCard(true); }} className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Kartu Stok"><FileText className="h-3.5 w-3.5" /></button>
                                                                         </td>
                                                                     )}
                                                                 </tr>
@@ -1906,19 +1947,52 @@ export function WarehouseDashboard({ initialProducts, warehouses, unverifiedRece
                                                             {p.sku} {p.category ? `• ${p.category}` : ''} {hasSubStocks ? `• ${activeStocks.length} sub-stok` : ''}
                                                         </div>
                                                     </div>
-                                                    <div className="text-right flex items-center gap-3">
-                                                        <div>
+                                                    <div className="text-right flex items-center gap-2.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setSelectedProductIdForCard(p.id); setShowStockCard(true); }}
+                                                            className="p-2 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 rounded-lg transition-colors"
+                                                            title="Cek Kartu Stok Barang"
+                                                        >
+                                                            <FileText className="h-3.5 w-3.5" />
+                                                        </button>
+                                                        {isAdmin && !hasSubStocks && warehouses[0] && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSelectedStockForAdjustment({
+                                                                    product: p,
+                                                                    stock: matchingStocks[0] || {
+                                                                        warehouseId: warehouseFilter !== "ALL" ? warehouseFilter : warehouses[0].id,
+                                                                        vendorName: vendorFilter !== "ALL" ? vendorFilter : "CIBINONG",
+                                                                        quantity: 0
+                                                                    }
+                                                                })}
+                                                                className="p-2 text-slate-500 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition-colors"
+                                                                title="Penyesuaian Stok"
+                                                            >
+                                                                <Edit2 className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
+                                                        <div
+                                                            className="text-right cursor-pointer"
+                                                            onClick={() => { if (hasSubStocks) toggleProduct(p.id); }}
+                                                        >
                                                             <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Total Stok</div>
                                                             <div className={cn("text-base font-mono font-bold leading-none", totalNetQty < 0 ? "text-rose-600" : "text-slate-900")}>
                                                                 {isClient ? totalNetQty.toLocaleString("id-ID") : "..."}
                                                             </div>
                                                         </div>
                                                         {hasSubStocks ? (
-                                                            <div className="text-slate-400">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleProduct(p.id)}
+                                                                className="text-slate-400 p-1"
+                                                                aria-label="Toggle sub-stok"
+                                                            >
                                                                 {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                                                            </div>
+                                                            </button>
                                                         ) : (
-                                                            <div className="w-4 text-slate-300">-</div>
+                                                            <div className="w-4 text-center text-slate-300">-</div>
                                                         )}
                                                     </div>
                                                 </div>
