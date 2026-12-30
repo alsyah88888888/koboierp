@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useSidebar } from "./SidebarContext";
+import { canAccessAccountingReports, canAccessFinanceModule, canAccessPartnerLedger } from "@/lib/access";
 
 const navigation = [
     { name: "Dashboard", href: "/", icon: LayoutDashboard, permissionKey: "DASHBOARD", roles: ["ADMIN", "FINANCE", "PURCHASE", "SALES", "WAREHOUSE"] },
@@ -133,6 +134,10 @@ export function Sidebar() {
                 <nav className="flex-1 px-5 pb-6 space-y-1 overflow-y-auto custom-scrollbar">
                     <p className="px-4 text-[9px] font-black text-slate-600 uppercase tracking-[0.3em] mb-4 mt-2">Management</p>
                     {navigation.map((item) => {
+                        if (item.permissionKey === "FINANCE" && !canAccessFinanceModule(session)) return null;
+                        if (item.permissionKey === "PARTNER_LEDGER" && !canAccessPartnerLedger(session)) return null;
+                        if (item.permissionKey === "ACCOUNTING" && !canAccessAccountingReports(session)) return null;
+
                         const isMainAdmin = userRole.toUpperCase() === "ADMIN";
                         const hasAccess = isMainAdmin || 
                                           userPermissions.includes(item.permissionKey) ||

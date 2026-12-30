@@ -1,8 +1,8 @@
 import { getPrisma } from "@/lib/prisma";
 import { getBalanceSheet } from "@/modules/finance/finance.service";
 import { FinanceDashboard } from "./FinanceDashboard";
+import { canAccessFinanceModule } from "@/lib/access";
 import BankBalancePanel from "@/components/BankBalancePanel";
-import { canViewBankBalances } from "@/lib/access";
 import { serializeDecimal } from "@/lib/utils";
 
 import { headers } from "next/headers";
@@ -19,7 +19,7 @@ export default async function FinancePage() {
     if (!session) {
         redirect("/login");
     }
-    if (!canViewBankBalances(session)) {
+    if (!canAccessFinanceModule(session)) {
         redirect("/");
     }
 

@@ -2,7 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { serializeDecimal } from "@/lib/utils";
-import { canViewBankBalances } from "@/lib/access";
+import { canAccessFinanceModule, canViewBankBalances } from "@/lib/access";
+
+function assertFinanceAccess(session: any) {
+    if (!session?.user?.id) throw new Error("Unauthorized");
+    if (!canAccessFinanceModule(session)) {
+        throw new Error("Forbidden: Akses modul Keuangan dibatasi.");
+    }
+}
 
 /**
  * FINANCE ACTIONS
@@ -22,11 +29,7 @@ export async function transferFundAction(
     const { transferFundService } = require("@/lib/services/finance-service");
  
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
- 
-    if (session?.user?.role?.toUpperCase() !== "ADMIN" && session?.user?.role?.toUpperCase() !== "FINANCE") {
-        throw new Error("Only Admin or Finance can transfer funds.");
-    }
+    assertFinanceAccess(session);
 
     return await transferFundService(fromAccountId, toAccountId, amount, description, date, session.user.id);
 }
@@ -40,11 +43,7 @@ export async function voidPaymentStatusAction(
     const { voidPaymentStatusService } = require("@/lib/services/finance-service");
  
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
- 
-    if (session?.user?.role?.toUpperCase() !== "ADMIN" && session?.user?.role?.toUpperCase() !== "FINANCE") {
-        throw new Error("Only Admin or Finance can void payments.");
-    }
+    assertFinanceAccess(session);
 
     return await voidPaymentStatusService(type, id, session.user.id);
 }
@@ -62,8 +61,8 @@ export async function updatePaymentStatusAction(
     const { updatePaymentStatusService, updateGroupedPaymentStatusService } = require("@/lib/services/finance-service");
  
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
- 
+    assertFinanceAccess(session);
+
     if (type === "SALE" && id.startsWith("GROUP_")) {
         return await updateGroupedPaymentStatusService(id.replace("GROUP_", ""), status, partialAmount, paymentDate, session.user.id, bankAccountId);
     }
@@ -90,7 +89,7 @@ export async function getApprovalHistoryAction(period: 'daily' | 'weekly' | 'mon
     const { getApprovalHistoryService } = require("@/lib/services/finance-history-service");
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertFinanceAccess(session);
 
     return await getApprovalHistoryService(period, dateStr, prefix);
 }
@@ -143,7 +142,7 @@ export async function getFinanceTransactionsAction() {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertFinanceAccess(session);
 
     const userFilter = {};
 
@@ -162,9 +161,7 @@ export async function deleteFinanceTransactionAction(id: string) {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id || !["ADMIN", "FINANCE"].includes(session?.user?.role?.toUpperCase())) {
-        throw new Error("Unauthorized");
-    }
+    assertFinanceAccess(session);
 
     const txResult = await prisma.$transaction(async (tx: any) => {
         const oldTx = await tx.financeTransaction.findUnique({
@@ -268,9 +265,7 @@ export async function deleteJournalEntryAction(id: string) {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id || !["ADMIN", "FINANCE"].includes(session?.user?.role?.toUpperCase())) {
-        throw new Error("Unauthorized");
-    }
+    assertFinanceAccess(session);
 
     const existing = await prisma.journalEntry.findUnique({
         where: { id },
@@ -318,7 +313,7 @@ export async function createJournalEntryAction(data: {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertFinanceAccess(session);
     await prisma.journalEntry.create({
         data: {
             description: data.description,
@@ -534,7 +529,7 @@ export async function editSettledPaymentAction(
     const { logAction } = require("@/lib/audit");
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertFinanceAccess(session);
 
     const prisma = getPrisma();
     let docRef = id;
@@ -627,12 +622,7 @@ export async function applyOverpaymentToBillAction(
     const { applyOverpaymentToBillService } = require("@/lib/services/finance-service");
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const role = session?.user?.role?.toUpperCase() || "";
-    if (role !== "ADMIN" && role !== "FINANCE") {
-        throw new Error("Hanya Admin atau Finance yang dapat memotong Kelebihan Bayar.");
-    }
+    assertFinanceAccess(session);
 
     const result = await applyOverpaymentToBillService(type, targetId, amount, paymentDate, session.user.id, preferredSourceRef);
 
@@ -668,12 +658,7 @@ export async function createPartnerDepositAction(data: {
     const { createPartnerDepositService } = require("@/lib/services/finance-service");
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
-
-    const role = session?.user?.role?.toUpperCase() || "";
-    if (role !== "ADMIN" && role !== "FINANCE") {
-        throw new Error("Hanya Admin atau Finance yang dapat menginput Uang Muka / Deposit Mitra.");
-    }
+    assertFinanceAccess(session);
 
     const res = await createPartnerDepositService(data, session.user.id);
 
@@ -703,7 +688,7 @@ export async function getAgingReportAction() {
     const { getAgingReportService } = require("@/lib/services/aging-service");
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertFinanceAccess(session);
 
     return await getAgingReportService();
 }

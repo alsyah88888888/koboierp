@@ -14,7 +14,9 @@ import {
     X
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
+import { canAccessFinanceModule } from "@/lib/access";
 
 const NAVIGATION_ITEMS = [
     { id: "sj", title: "Surat Jalan / Penjualan", shortcut: "SJ", path: "/sales", icon: ShoppingBag, color: "text-blue-500", bg: "bg-blue-50" },
@@ -25,15 +27,19 @@ const NAVIGATION_ITEMS = [
 ];
 
 export function CommandPalette() {
+    const { data: session } = useSession();
     const [isOpen, setIsOpen] = useState(false);
     const [search, setSearch] = useState("");
     const [selectedIndex, setSelectedIndex] = useState(0);
     const router = useRouter();
 
-    const filteredItems = NAVIGATION_ITEMS.filter(item => 
-        item.title.toLowerCase().includes(search.toLowerCase()) ||
-        item.shortcut.toLowerCase().includes(search.toLowerCase())
-    );
+    const filteredItems = NAVIGATION_ITEMS.filter(item => {
+        if (item.path === "/finance" && !canAccessFinanceModule(session)) return false;
+        return (
+            item.title.toLowerCase().includes(search.toLowerCase()) ||
+            item.shortcut.toLowerCase().includes(search.toLowerCase())
+        );
+    });
 
     const closeModal = useCallback(() => {
         setIsOpen(false);

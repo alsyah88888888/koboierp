@@ -2,6 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { serializeDecimal } from "@/lib/utils";
+import { canAccessFinanceModule } from "@/lib/access";
+
+function assertBankReconAccess(session: any) {
+    if (!session?.user?.id) throw new Error("Unauthorized");
+    if (!canAccessFinanceModule(session)) {
+        throw new Error("Forbidden: Akses modul Keuangan dibatasi.");
+    }
+}
 
 export async function importBankMutationsAction(bank: string, rows: any[]) {
     const { getAuthOptions } = require("@/lib/auth");
@@ -10,7 +18,7 @@ export async function importBankMutationsAction(bank: string, rows: any[]) {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertBankReconAccess(session);
 
     let importedCount = 0;
     let skippedCount = 0;
@@ -60,7 +68,7 @@ export async function getBankMutationsAction(bank?: string, isReconciled?: boole
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertBankReconAccess(session);
 
     const where: any = {};
     if (bank && bank !== "ALL") where.bank = bank;
@@ -86,7 +94,7 @@ export async function reconcileMutationAction(mutationId: string, transactionId:
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertBankReconAccess(session);
 
     // Reconcile bank mutation with internal ERP transaction
     await prisma.bankMutation.update({
@@ -108,7 +116,7 @@ export async function unreconcileMutationAction(mutationId: string) {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertBankReconAccess(session);
 
     await prisma.bankMutation.update({
         where: { id: mutationId },
@@ -130,7 +138,7 @@ export async function deleteBankMutationAction(id: string) {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertBankReconAccess(session);
 
     await prisma.bankMutation.delete({ where: { id } });
     revalidatePath("/finance");
@@ -145,7 +153,7 @@ export async function deleteBankMutationsByBankAction(bank: string) {
     const prisma = getPrisma();
 
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session?.user?.id) throw new Error("Unauthorized");
+    assertBankReconAccess(session);
 
     const { count } = await prisma.bankMutation.deleteMany({ where: { bank } });
     revalidatePath("/finance");

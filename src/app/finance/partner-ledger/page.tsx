@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
 import { serializeDecimal } from "@/lib/utils";
+import { canAccessPartnerLedger } from "@/lib/access";
 import { PartnerLedger } from "./PartnerLedger";
 
 export default async function PartnerLedgerPage() {
@@ -11,6 +12,7 @@ export default async function PartnerLedgerPage() {
     const prisma = getPrisma();
     const session = await getServerSession(getAuthOptions()) as any;
     if (!session) redirect("/login");
+    if (!canAccessPartnerLedger(session)) redirect("/");
 
     const [salesDeliveries, goodsReceipts, purchaseOrders] = await Promise.all([
         prisma.salesDelivery.findMany({

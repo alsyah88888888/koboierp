@@ -2,11 +2,15 @@ import { getPrisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { getAuthOptions } from "@/lib/auth";
+import { canAccessFinanceModule } from "@/lib/access";
 
 export async function GET() {
     const session = (await getServerSession(getAuthOptions())) as any;
-    if (!session || session?.user?.role?.toUpperCase() !== "ADMIN") {
+    if (!session) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!canAccessFinanceModule(session)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     try {
         const prisma = getPrisma();
