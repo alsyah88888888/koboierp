@@ -1,7 +1,7 @@
 import { getPrisma } from "@/lib/prisma";
 import { OperationalDashboard } from "./OperationalDashboard";
 import { serializeDecimal } from "@/lib/utils";
-import { NON_OPERATIONAL_FINANCE_CATEGORIES } from "@/lib/constants/finance";
+import { buildOperationalFinanceWhere } from "@/lib/constants/finance";
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -31,10 +31,9 @@ export default async function OperationalPage() {
         receipts
     ] = await Promise.all([
         prisma.financeTransaction.findMany({
-            where: {
-                category: { notIn: [...NON_OPERATIONAL_FINANCE_CATEGORIES] },
-                ...(session?.user?.email === 'chici@kolaborasi.id' ? { salesPerson: 'BC' } : {})
-            },
+            where: buildOperationalFinanceWhere(
+                session?.user?.email === 'chici@kolaborasi.id' ? { salesPerson: 'BC' } : {}
+            ),
             take: 800,
             select: {
                 id: true,

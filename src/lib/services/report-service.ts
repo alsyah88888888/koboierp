@@ -2,8 +2,8 @@ import { getPrisma } from "@/lib/prisma";
 import { getJakartaDayRange, getJakartaMonthRange } from "@/lib/utils";
 import { splitOpsAmountsByDelivery, buildDeliveriesByInvoiceMap } from "@/lib/utils/ops-split";
 import {
-    NON_OPERATIONAL_FINANCE_CATEGORIES,
-    NON_OPERATIONAL_REPORT_CATEGORIES,
+    buildOperationalFinanceWhere,
+    buildNonOperationalFinanceWhere,
 } from "@/lib/constants/finance";
 
 /**
@@ -57,10 +57,9 @@ async function fetchOpsForDeliveries(prisma: any, deliveryInvoices: string[]): P
     for (let i = 0; i < deliveryInvoices.length; i += 100) {
         const chunk = deliveryInvoices.slice(i, i + 100);
         const chunkOps = await prisma.financeTransaction.findMany({
-            where: {
+            where: buildOperationalFinanceWhere({
                 OR: chunk.map((inv: string) => ({ invoiceNumber: { contains: inv } })),
-                category: { notIn: [...NON_OPERATIONAL_FINANCE_CATEGORIES] }
-            },
+            }),
             include: { createdBy: { select: { name: true } } }
         });
         chunkOps.forEach((op: any) => linkedTxnMap.set(op.id, op));
@@ -78,13 +77,10 @@ async function fetchOpsForDeliveries(prisma: any, deliveryInvoices: string[]): P
  * BC/PF), tapi pemecahan itu TIDAK mengganti tanggalnya.
  */
 async function fetchHybridOperationalData(prisma: any, startDate: Date, endDate: Date) {
-    const categoryScope = { notIn: [...NON_OPERATIONAL_FINANCE_CATEGORIES] };
-
     const opsInPeriod = await prisma.financeTransaction.findMany({
-        where: {
+        where: buildOperationalFinanceWhere({
             date: { gte: startDate, lte: endDate },
-            category: categoryScope
-        },
+        }),
         include: { createdBy: { select: { name: true } } },
         orderBy: { date: 'asc' }
     });
@@ -106,11 +102,10 @@ async function fetchNonOperationalFinanceData(
 ) {
     const isAll = !prefix || prefix === 'ALL';
     const rows = await prisma.financeTransaction.findMany({
-        where: {
+        where: buildNonOperationalFinanceWhere({
             date: { gte: startDate, lte: endDate },
-            category: { in: [...NON_OPERATIONAL_REPORT_CATEGORIES] },
             ...(isAll ? {} : { salesPerson: { startsWith: prefix } })
-        },
+        }),
         include: { createdBy: { select: { name: true } } },
         orderBy: { date: 'asc' }
     });
@@ -1475,12 +1470,11 @@ export async function getComprehensiveDailyReportService(date?: string, prefix?:
             for (let i = 0; i < salesInvoiceNumbers.length; i += 100) {
                 const chunk = salesInvoiceNumbers.slice(i, i + 100);
                 const chunkOps = await (prisma as any).financeTransaction.findMany({
-                    where: {
+                    where: buildOperationalFinanceWhere({
                         OR: chunk.map((inv: string) => ({
                             invoiceNumber: { contains: inv }
                         })),
-                        category: { notIn: [...NON_OPERATIONAL_FINANCE_CATEGORIES] }
-                    },
+                    }),
                     select: { id: true, invoiceNumber: true, amount: true }
                 });
                 chunkOps.forEach((op: any) => opsMap.set(op.id, op));

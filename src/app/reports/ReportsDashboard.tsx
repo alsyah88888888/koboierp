@@ -1070,8 +1070,8 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
         const rows = items.map((o: any, i: number) => ({
             'No': i + 1,
             'Tanggal': fmtDate(o.date),
-            'Kategori': o.category || '-',
-            'Jenis Pelaporan': getNonOperationalCategoryLabel(o.category),
+            'Kategori': o.category || 'INPUT_FINANCE',
+            'Jenis Pelaporan': getNonOperationalCategoryLabel(o.category, o.description),
             'Tipe Mutasi': o.transactionType || '-',
             'Arus Dana': o.transactionType === 'INCOME' || o.transactionType === 'RECEIPT'
                 ? 'MASUK'
@@ -3192,7 +3192,7 @@ function NonOperationalFinanceSection({ items, isClient, fmtDate }: { items?: an
 
     return (
         <ReportTable
-            title="Mutasi Keuangan Non-Ops (Pelaporan Keuangan)"
+            title="Mutasi Keuangan Finance & Rekon (Non-Ops)"
             icon={<Banknote className="h-4 w-4 text-indigo-500" />}
             count={items.length}
             headers={['Tanggal', 'Kategori', 'Arus', 'Bank / Kas', 'Keterangan', 'Referensi', 'Jumlah']}
@@ -3204,9 +3204,9 @@ function NonOperationalFinanceSection({ items, isClient, fmtDate }: { items?: an
                     fmtDate(row.date),
                     <div className="space-y-0.5">
                         <span className="text-[9px] font-black uppercase px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded border border-indigo-100 inline-block">
-                            {row.category || '-'}
+                            {row.category || 'INPUT_FINANCE'}
                         </span>
-                        <p className="text-[10px] text-slate-400 font-medium">{getNonOperationalCategoryLabel(row.category)}</p>
+                        <p className="text-[10px] text-slate-400 font-medium">{getNonOperationalCategoryLabel(row.category, row.description)}</p>
                     </div>,
                     <span className={cn(
                         "text-[9px] font-black uppercase px-2 py-0.5 rounded",

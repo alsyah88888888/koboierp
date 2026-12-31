@@ -272,7 +272,10 @@ export async function getDailyReportAction() {
             orderBy: { createdAt: 'desc' }
         }),
         prisma.financeTransaction.findMany({
-            where: { ...userFilter, createdAt: { gte: today, lte: tomorrow } },
+            where: require("@/lib/constants/finance").buildOperationalFinanceWhere({
+                ...userFilter,
+                createdAt: { gte: today, lte: tomorrow }
+            }),
             include: { createdBy: { select: { name: true } } },
             orderBy: { createdAt: 'desc' }
         }),
