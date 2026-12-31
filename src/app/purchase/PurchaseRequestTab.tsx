@@ -30,7 +30,8 @@ export function PurchaseRequestTab({
         bank: "",
         accountId: "",
         bankAccountId: "",
-        skipBankDeduction: false
+        skipBankDeduction: false,
+        alreadyRecordedInRekon: false
     });
 
     const activeCashBankAccounts = coa.filter((a: any) =>
@@ -38,7 +39,8 @@ export function PurchaseRequestTab({
     );
 
     const handleExecute = async (id: string) => {
-        if (!paymentData.accountId || (!paymentData.skipBankDeduction && !paymentData.bankAccountId)) {
+        const needsExpenseAcc = !(paymentData.skipBankDeduction && paymentData.alreadyRecordedInRekon);
+        if ((needsExpenseAcc && !paymentData.accountId) || (!paymentData.skipBankDeduction && !paymentData.bankAccountId)) {
             alert(
                 paymentData.skipBankDeduction
                     ? "Mohon pilih akun biaya terlebih dahulu."
@@ -57,7 +59,7 @@ export function PurchaseRequestTab({
                         : "Pengajuan berhasil dieksekusi dan dicatat di keuangan."
                 );
                 setExecutingPr(null);
-                setPaymentData({ bank: "", accountId: "", bankAccountId: "", skipBankDeduction: false });
+                setPaymentData({ bank: "", accountId: "", bankAccountId: "", skipBankDeduction: false, alreadyRecordedInRekon: false });
             } else {
                 alert(res.error || "Gagal mengeksekusi");
             }
@@ -409,11 +411,16 @@ export function PurchaseRequestTab({
                                                             <option value="Maybank PKP - Sisa Plafon OD (2736001269)">Maybank OD (269)</option>
                                                         </select>
                                                         <select 
-                                                            className="w-full text-xs p-2 rounded-lg border border-indigo-200"
+                                                            disabled={paymentData.skipBankDeduction && paymentData.alreadyRecordedInRekon}
+                                                            className="w-full text-xs p-2 rounded-lg border border-indigo-200 disabled:bg-slate-100 disabled:text-slate-400"
                                                             value={paymentData.accountId}
                                                             onChange={e => setPaymentData({...paymentData, accountId: e.target.value})}
                                                         >
-                                                            <option value="">Pilih Akun Biaya</option>
+                                                            <option value="">
+                                                                {paymentData.skipBankDeduction && paymentData.alreadyRecordedInRekon
+                                                                    ? "Kliring 113 (Non-Beban Ganda)"
+                                                                    : "Pilih Akun Biaya"}
+                                                            </option>
                                                             {coa.map((a: any) => (
                                                                 <option key={a.id} value={a.id}>{a.code} - {a.name}</option>
                                                             ))}
@@ -438,20 +445,38 @@ export function PurchaseRequestTab({
                                                             ))}
                                                         </select>
                                                     </div>
-                                                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer pt-1">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={paymentData.skipBankDeduction}
-                                                            onChange={e => setPaymentData({
-                                                                ...paymentData,
-                                                                skipBankDeduction: e.target.checked,
-                                                                bankAccountId: e.target.checked ? "" : paymentData.bankAccountId,
-                                                                bank: e.target.checked ? "" : paymentData.bank
-                                                            })}
-                                                            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                                        />
-                                                        <span>Tandai lunas (EXECUTED) tanpa memotong saldo Kas/Bank utama (catat ke Kliring 113)</span>
-                                                    </label>
+                                                    <div className="space-y-1.5 pt-1">
+                                                        <label className="inline-flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={paymentData.skipBankDeduction}
+                                                                onChange={e => setPaymentData({
+                                                                    ...paymentData,
+                                                                    skipBankDeduction: e.target.checked,
+                                                                    bankAccountId: e.target.checked ? "" : paymentData.bankAccountId,
+                                                                    bank: e.target.checked ? "" : paymentData.bank,
+                                                                    alreadyRecordedInRekon: e.target.checked ? paymentData.alreadyRecordedInRekon : false
+                                                                })}
+                                                                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                                            />
+                                                            <span>Tandai lunas (EXECUTED) tanpa memotong saldo Kas/Bank utama (catat ke Kliring 113)</span>
+                                                        </label>
+                                                        {paymentData.skipBankDeduction && (
+                                                            <label className="flex items-start gap-2 text-xs text-amber-800 font-medium cursor-pointer pl-6">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={paymentData.alreadyRecordedInRekon}
+                                                                    onChange={e => setPaymentData({
+                                                                        ...paymentData,
+                                                                        alreadyRecordedInRekon: e.target.checked,
+                                                                        accountId: e.target.checked ? "" : paymentData.accountId
+                                                                    })}
+                                                                    className="h-4 w-4 mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                                                                />
+                                                                <span>Beban sudah tercatat di Rekon Bank / mutasi 6xx sebelumnya (cegah beban ganda di Laba Rugi Akuntansi)</span>
+                                                            </label>
+                                                        )}
+                                                    </div>
                                                 </div>
                                                 <div className="flex gap-2">
                                                     <button 

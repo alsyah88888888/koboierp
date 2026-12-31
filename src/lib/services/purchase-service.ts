@@ -925,7 +925,8 @@ export async function executePurchaseRequestService(id: string, paymentData: any
         }
 
         const skipBankDeduction = Boolean(paymentData?.skipBankDeduction);
-        if (!paymentData?.accountId) {
+        const alreadyRecordedInRekon = skipBankDeduction && Boolean(paymentData?.alreadyRecordedInRekon);
+        if (!alreadyRecordedInRekon && !paymentData?.accountId) {
             throw new Error("Akun biaya wajib dipilih.");
         }
         if (!skipBankDeduction && !paymentData?.bankAccountId) {
@@ -933,12 +934,14 @@ export async function executePurchaseRequestService(id: string, paymentData: any
         }
 
         const [expenseAcc, bankAcc] = await Promise.all([
-            tx.financeAccount.findUnique({ where: { id: paymentData.accountId } }),
+            alreadyRecordedInRekon
+                ? Promise.resolve(null)
+                : tx.financeAccount.findUnique({ where: { id: paymentData.accountId } }),
             skipBankDeduction
                 ? tx.financeAccount.findUnique({ where: { code: "113" } })
                 : tx.financeAccount.findUnique({ where: { id: paymentData.bankAccountId } })
         ]);
-        if (!expenseAcc || !bankAcc) {
+        if ((!alreadyRecordedInRekon && !expenseAcc) || !bankAcc) {
             throw new Error(
                 skipBankDeduction
                     ? "Akun biaya atau Akun Kliring Operasional (113) tidak ditemukan."
@@ -973,13 +976,17 @@ export async function executePurchaseRequestService(id: string, paymentData: any
         });
 
         // 2. Journal Entries
-        // Debit Expense
+        // When the bank mutation/rekon import already booked 6xx expense, book the
+        // PR clearing entry symmetrically (Debit 113 / Credit 113) so Laba Rugi
+        // does not double-count the same expense while Operasional keeps PR visibility.
         await tx.journalEntry.create({
             data: {
-                description: `Execution PR: ${pr.number}`,
+                description: alreadyRecordedInRekon
+                    ? `Execution PR ${pr.number} (Kliring Rekon — beban sudah tercatat di Rekon Bank)`
+                    : `Execution PR: ${pr.number}`,
                 amount: totalAmount,
                 type: "DEBIT",
-                accountId: paymentData.accountId,
+                accountId: alreadyRecordedInRekon ? bankAcc.id : paymentData.accountId,
                 transactionId: transaction.id,
                 date: execDate,
                 createdById: userId
@@ -1010,6 +1017,7 @@ export async function executePurchaseRequestService(id: string, paymentData: any
         revalidatePath("/purchase");
         revalidatePath("/operational");
         revalidatePath("/finance");
+        revalidatePath("/accounting");
         revalidatePath("/");
 
         return { success: true, transactionId: transaction.id };
