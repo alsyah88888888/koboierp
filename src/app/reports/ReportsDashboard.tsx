@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { formatCurrency, cn } from "@/lib/utils";
+import { getNonOperationalCategoryLabel } from "@/lib/constants/finance";
 import {
     getComprehensiveDailyReportAction,
     getComprehensiveWeeklyReportAction,
@@ -1063,6 +1064,30 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
         });
     };
 
+    // ── Helper: Append "Mutasi Keuangan Non-Ops" sheet (PEMBELIAN_AP, PENJUALAN_AR, dll) ──
+    const appendNonOperationalFinanceSheet = (wb: XLSX.WorkBook, items?: any[]) => {
+        if (!Array.isArray(items) || items.length === 0) return;
+        const rows = items.map((o: any, i: number) => ({
+            'No': i + 1,
+            'Tanggal': fmtDate(o.date),
+            'Kategori': o.category || '-',
+            'Jenis Pelaporan': getNonOperationalCategoryLabel(o.category),
+            'Tipe Mutasi': o.transactionType || '-',
+            'Arus Dana': o.transactionType === 'INCOME' || o.transactionType === 'RECEIPT'
+                ? 'MASUK'
+                : o.transactionType === 'MUTATION' || o.transactionType === 'TRANSFER'
+                    ? 'MUTASI'
+                    : 'KELUAR',
+            'Bank / Kas': o.bank || '-',
+            'Jumlah': Number(o.amount || 0),
+            'No. Referensi': o.referenceNumber || '-',
+            'No. Invoice / SJ': o.invoiceNumber || '-',
+            'Keterangan': o.description || '-',
+            'Operator': o.operator || 'System',
+        }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Mutasi Keuangan Non-Ops');
+    };
+
     // ── Export Excel ──────────────────────────────────────────────────────
     const handleExportExcel = () => {
         const wb = XLSX.utils.book_new();
@@ -1155,6 +1180,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                 });
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Operasional');
             }
+            appendNonOperationalFinanceSheet(wb, data.details.nonOperationalFinance);
             // Stock Movements sheet
             if (data.details.stockMovements?.length) {
                 const rows = data.details.stockMovements.map((m: any, i: number) => ({
@@ -1259,6 +1285,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                 });
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Detail Operasional');
             }
+            appendNonOperationalFinanceSheet(wb, data.details?.nonOperationalFinance);
 
             // Traceability Mingguan
             if (data.details?.weeklyTraceability?.length) {
@@ -1400,6 +1427,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                 });
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Detail Operasional');
             }
+            appendNonOperationalFinanceSheet(wb, data.details?.nonOperationalFinance);
             if (data.details?.monthlyTraceability?.length) {
                 const traceRows = data.details.monthlyTraceability.map((row: any) => ({
                     'No.': row.NO,
@@ -1530,6 +1558,7 @@ export function ReportsDashboard({ userRole = 'USER' }: { userRole?: string }) {
                 });
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Detail Operasional');
             }
+            appendNonOperationalFinanceSheet(wb, cData.details?.nonOperationalFinance);
 
             // Traceability
             if (cData.details?.monthlyTraceability?.length) {
@@ -2239,6 +2268,8 @@ function DailyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, s
                 />
             )}
 
+            <NonOperationalFinanceSection items={d.nonOperationalFinance} isClient={isClient} fmtDate={fmtDate} />
+
             {/* Stock Movements */}
             {d.stockMovements?.length > 0 && (
                 <ReportTable
@@ -2607,6 +2638,8 @@ function WeeklyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix, 
                     </div>
                 </div>
             )}
+
+            <NonOperationalFinanceSection items={data.details?.nonOperationalFinance} isClient={isClient} fmtDate={fmtDate} />
 
             {/* Staff Activity */}
             <StaffActivitySection data={data} isClient={isClient} />
@@ -3141,6 +3174,8 @@ function MonthlyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix,
                 />
             )}
 
+            <NonOperationalFinanceSection items={data.details?.nonOperationalFinance} isClient={isClient} fmtDate={fmtDate} />
+
             {/* Staff Activity */}
             <StaffActivitySection data={data} isClient={isClient} />
         </div>
@@ -3151,6 +3186,46 @@ function MonthlyReport({ data, isClient, fmtDate, activePrefix, setActivePrefix,
 // ═══════════════════════════════════════════════════════════════════════════
 // REUSABLE SUB-COMPONENTS
 // ═══════════════════════════════════════════════════════════════════════════
+
+function NonOperationalFinanceSection({ items, isClient, fmtDate }: { items?: any[]; isClient: boolean; fmtDate: (d: any) => string }) {
+    if (!Array.isArray(items) || items.length === 0) return null;
+
+    return (
+        <ReportTable
+            title="Mutasi Keuangan Non-Ops (Pelaporan Keuangan)"
+            icon={<Banknote className="h-4 w-4 text-indigo-500" />}
+            count={items.length}
+            headers={['Tanggal', 'Kategori', 'Arus', 'Bank / Kas', 'Keterangan', 'Referensi', 'Jumlah']}
+            rows={items.map((row: any) => {
+                const txType = String(row.transactionType || '').toUpperCase();
+                const isInflow = txType === 'INCOME' || txType === 'RECEIPT';
+                const isMutation = txType === 'MUTATION' || txType === 'TRANSFER';
+                return [
+                    fmtDate(row.date),
+                    <div className="space-y-0.5">
+                        <span className="text-[9px] font-black uppercase px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded border border-indigo-100 inline-block">
+                            {row.category || '-'}
+                        </span>
+                        <p className="text-[10px] text-slate-400 font-medium">{getNonOperationalCategoryLabel(row.category)}</p>
+                    </div>,
+                    <span className={cn(
+                        "text-[9px] font-black uppercase px-2 py-0.5 rounded",
+                        isInflow ? "bg-emerald-50 text-emerald-700" : isMutation ? "bg-blue-50 text-blue-700" : "bg-rose-50 text-rose-700"
+                    )}>
+                        {isInflow ? 'MASUK' : isMutation ? 'MUTASI' : 'KELUAR'}
+                    </span>,
+                    <span className="text-xs font-medium text-slate-700">{row.bank || '-'}</span>,
+                    <span className="truncate max-w-[240px] block font-bold" title={row.description}>{row.description || '-'}</span>,
+                    <span className="font-mono text-[10px] text-slate-500">{row.referenceNumber || row.invoiceNumber || '-'}</span>,
+                    <span className={cn("tabular-nums font-black", isInflow ? "text-emerald-600" : isMutation ? "text-blue-600" : "text-rose-600")}>
+                        {isClient ? formatCurrency(Math.abs(Number(row.amount || 0))) : '...'}
+                    </span>,
+                ];
+            })}
+            isClient={isClient}
+        />
+    );
+}
 
 function KPICard({ icon, label, value, sub, color, trend, isClient }: any) {
     return (

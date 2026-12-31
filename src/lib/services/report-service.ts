@@ -1,6 +1,10 @@
 import { getPrisma } from "@/lib/prisma";
 import { getJakartaDayRange, getJakartaMonthRange } from "@/lib/utils";
 import { splitOpsAmountsByDelivery, buildDeliveriesByInvoiceMap } from "@/lib/utils/ops-split";
+import {
+    NON_OPERATIONAL_FINANCE_CATEGORIES,
+    NON_OPERATIONAL_REPORT_CATEGORIES,
+} from "@/lib/constants/finance";
 
 /**
  * Splits each linked operational transaction's amount across the ACTUAL SalesDelivery
@@ -55,7 +59,7 @@ async function fetchOpsForDeliveries(prisma: any, deliveryInvoices: string[]): P
         const chunkOps = await prisma.financeTransaction.findMany({
             where: {
                 OR: chunk.map((inv: string) => ({ invoiceNumber: { contains: inv } })),
-                category: { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER", "DEPOSIT_AR", "DEPOSIT_AP"] }
+                category: { notIn: [...NON_OPERATIONAL_FINANCE_CATEGORIES] }
             },
             include: { createdBy: { select: { name: true } } }
         });
@@ -74,7 +78,7 @@ async function fetchOpsForDeliveries(prisma: any, deliveryInvoices: string[]): P
  * BC/PF), tapi pemecahan itu TIDAK mengganti tanggalnya.
  */
 async function fetchHybridOperationalData(prisma: any, startDate: Date, endDate: Date) {
-    const categoryScope = { notIn: ["PEMBELIAN", "PENJUALAN", "TRANSFER", "DEPOSIT_AR", "DEPOSIT_AP"] };
+    const categoryScope = { notIn: [...NON_OPERATIONAL_FINANCE_CATEGORIES] };
 
     const opsInPeriod = await prisma.financeTransaction.findMany({
         where: {
@@ -92,6 +96,38 @@ async function fetchHybridOperationalData(prisma: any, startDate: Date, endDate:
 
     return [...withoutInvoice, ...splitLinked]
         .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+}
+
+async function fetchNonOperationalFinanceData(
+    prisma: any,
+    startDate: Date,
+    endDate: Date,
+    prefix?: 'PF' | 'BC' | 'OWEN' | 'ALL'
+) {
+    const isAll = !prefix || prefix === 'ALL';
+    const rows = await prisma.financeTransaction.findMany({
+        where: {
+            date: { gte: startDate, lte: endDate },
+            category: { in: [...NON_OPERATIONAL_REPORT_CATEGORIES] },
+            ...(isAll ? {} : { salesPerson: { startsWith: prefix } })
+        },
+        include: { createdBy: { select: { name: true } } },
+        orderBy: { date: 'asc' }
+    });
+
+    return rows.map((o: any) => ({
+        id: o.id,
+        date: o.date,
+        description: o.description || '-',
+        bank: o.bank || '-',
+        category: o.category || o.transactionType,
+        transactionType: o.transactionType,
+        amount: Number(o.amount || 0),
+        salesPerson: o.salesPerson || null,
+        referenceNumber: o.referenceNumber || null,
+        invoiceNumber: o.invoiceNumber || null,
+        operator: o.createdBy?.name || 'System',
+    }));
 }
 
 export async function distributeOperationalCosts(operationalData: any[], salesPersonPrefix: string | null, revenueShare?: number) {
@@ -834,7 +870,10 @@ export async function getMonthlyClosingReportService(month?: number, year?: numb
         // Operational Expenses — reuse the exact same hybrid fetch + split-by-delivery +
         // isExpense definition as the Bulanan report, so Closing and Bulanan never disagree
         // for the same month/prefix (see getComprehensiveMonthlyReportService).
-        const rawOperational = await fetchHybridOperationalData(prisma, startDate, endDate);
+        const [rawOperational, nonOperationalFinance] = await Promise.all([
+            fetchHybridOperationalData(prisma, startDate, endDate),
+            fetchNonOperationalFinanceData(prisma, startDate, endDate, prefix)
+        ]);
         // Revenue share for proportional Ops Umum in closing report
         let closingRevenueShare: number | undefined;
         if (!isAll && prefix) {
@@ -989,7 +1028,8 @@ export async function getMonthlyClosingReportService(month?: number, year?: numb
                     description: e.description,
                     category: e.category || e.transactionType,
                     amount: Number(e.amount || 0)
-                }))
+                })),
+                nonOperationalFinance
             },
             stats: {
                 salesCount: sales.length,
@@ -1401,7 +1441,10 @@ export async function getComprehensiveDailyReportService(date?: string, prefix?:
             })
         ]);
 
-        const rawOperational = await fetchHybridOperationalData(prisma, dayStart, dayEnd);
+        const [rawOperational, nonOperationalFinance] = await Promise.all([
+            fetchHybridOperationalData(prisma, dayStart, dayEnd),
+            fetchNonOperationalFinanceData(prisma, dayStart, dayEnd, prefix)
+        ]);
         // Revenue share for proportional Ops Umum
         let dailyRevenueShare: number | undefined;
         if (!isAll && prefix) {
@@ -1435,7 +1478,8 @@ export async function getComprehensiveDailyReportService(date?: string, prefix?:
                     where: {
                         OR: chunk.map((inv: string) => ({
                             invoiceNumber: { contains: inv }
-                        }))
+                        })),
+                        category: { notIn: [...NON_OPERATIONAL_FINANCE_CATEGORIES] }
                     },
                     select: { id: true, invoiceNumber: true, amount: true }
                 });
@@ -1630,7 +1674,8 @@ export async function getComprehensiveDailyReportService(date?: string, prefix?:
                     user: a.user?.name || a.user?.email || 'System',
                     date: a.createdAt, details: a.details
                 })),
-                dailyTraceability
+                dailyTraceability,
+                nonOperationalFinance
             }
         };
     } catch (error: any) {
@@ -1732,7 +1777,10 @@ export async function getComprehensiveWeeklyReportService(weekStartDate?: string
             })
         ]);
 
-        const rawOperational = await fetchHybridOperationalData(prisma, startDate, endDate);
+        const [rawOperational, nonOperationalFinance] = await Promise.all([
+            fetchHybridOperationalData(prisma, startDate, endDate),
+            fetchNonOperationalFinanceData(prisma, startDate, endDate, prefix)
+        ]);
         // Revenue share for proportional Ops Umum (weekly)
         let weeklyRevenueShare: number | undefined;
         if (!isAll && prefix) {
@@ -1982,6 +2030,7 @@ export async function getComprehensiveWeeklyReportService(weekStartDate?: string
                 sales: salesDetail,
                 purchases: purchaseDetail,
                 operational: opsDetail,
+                nonOperationalFinance,
                 weeklyTraceability
             },
             period: {
@@ -2140,7 +2189,10 @@ export async function getComprehensiveMonthlyReportService(month?: number, year?
             calculateProductTraceabilityInternal(startDate, endDate, prefix).catch(() => [])
         ]);
 
-        const rawOperational = await fetchHybridOperationalData(prisma, startDate, endDate);
+        const [rawOperational, nonOperationalFinance] = await Promise.all([
+            fetchHybridOperationalData(prisma, startDate, endDate),
+            fetchNonOperationalFinanceData(prisma, startDate, endDate, prefix)
+        ]);
 
         // Hitung revenue share untuk distribusi proporsional Ops Umum
         let revenueShare: number | undefined;
@@ -2477,6 +2529,7 @@ export async function getComprehensiveMonthlyReportService(month?: number, year?
                 sales: salesDetail,
                 purchases: purchaseDetail,
                 operational: opsDetail,
+                nonOperationalFinance,
                 monthlyTraceability
             },
             stats: {
